@@ -41,7 +41,7 @@ function fakeSearch(answer: () => Promise<SearchResponse>): SearchService & { in
 
 const empty: SearchResponse = {
   model: "gemini-embedding-2/1536", lists: ["text-photo", "text-text"], isComplete: true, hasCloseMatch: null, queryParse: null, tookMs: 5,
-  costUsd: 0, results: [],
+  costUsd: 0, featureChecks: [], results: [],
 };
 let app: ReturnType<typeof buildApp> | undefined;
 
@@ -186,6 +186,20 @@ describe("loggedSearch", () => {
     } });
     expect(rejected.isParseRejected).toBe(true);
     expect(rejected.warnings).toEqual(["the text was not parsed and went as it is"]);
+  });
+
+  it("logs each feature check by its counts or its reason, and warns of a failed one", () => {
+    const usage = { inputTokens: 900, outputTokens: 20 };
+    const checked = loggedSearch({ ...empty, featureChecks: [
+      { status: "ok", model: "claude-haiku-5-5", checked: 48, fits: 5, against: 7, usage },
+      { status: "unavailable", model: "claude-haiku-5-5", reason: "budget-spent", message: "the day's FEATURE_CHECK_BUDGET_USD is spent" },
+    ] });
+    expect(checked.logged.featureChecks).toEqual([
+      { model: "claude-haiku-5-5", status: "ok", checked: 48, fits: 5, against: 7, usage },
+      { model: "claude-haiku-5-5", status: "unavailable", reason: "budget-spent", message: "the day's FEATURE_CHECK_BUDGET_USD is spent" },
+    ]);
+    expect(checked.warnings).toEqual(["a feature check failed, its order stayed"]);
+    expect(checked.isParseRejected).toBe(false);
   });
 });
 

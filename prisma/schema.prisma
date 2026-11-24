@@ -552,6 +552,13 @@ model SearchJournal {
   photo           Bytes?
   // The size of the photo the search got, kept or not; null: no photo
   photoSizeBytes  Int?     @map("photo_size_bytes")
+  // The other photos of the same product, in the order the search got them (stage 5, feedback item 14), each kept up to
+  // MAX_JOURNAL_PHOTO_BYTES: one over it lies as no bytes, so each photo is at the place of its size. CHECK of migration
+  // search_journal_more_photos: sizes only beside a photo, at most 3 (MAX_QUERY_IMAGES - 1), positive, no more photos
+  // than sizes.
+  morePhotos      Bytes[]  @default([]) @map("more_photos")
+  // The size of each of them, kept or not
+  morePhotoSizes  Int[]    @default([]) @map("more_photo_sizes")
   embeddingModel  String   @map("embedding_model")
   filters         Json     @default("{}")
   // The rest of the request, so the search can be run again as it was

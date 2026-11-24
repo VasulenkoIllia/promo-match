@@ -73,8 +73,8 @@ export interface SearchFilters extends FactFilters {
 
 export interface SearchBody {
   text?: string;
-  // A data URL of a JPEG
-  image?: string;
+  // Data URLs of JPEGs: photos of one product, each cropped on its own (photos.ts, MAX_PHOTOS)
+  images?: string[];
   model: string;
   // The settings a user changed for this search (search-settings.ts); left out, the server's defaults hold
   settings?: Partial<SearchSettings>;
@@ -109,6 +109,12 @@ export type QueryParse =
   // englishText null: the query names nothing of the product, its text went as it is
   | { status: "ok"; englishText: string | null; conditions: Conditions[]; suggestedFilters: SuggestedFilters }
   | { status: "unavailable"; reason: ParseFailure };
+
+// Claude's check of the features of one product's first models (src/search/feature-check.ts): of those checked, fits
+// have every feature asked and go first, against are another product or go against a feature and go last
+export type FeatureCheck =
+  | { status: "ok"; model: string; checked: number; fits: number; against: number; usage: { inputTokens: number; outputTokens: number } }
+  | { status: "unavailable"; model: string; reason: ParseFailure; message: string };
 
 interface ResultPhoto {
   id: number | null;
@@ -196,6 +202,9 @@ export interface SearchResponse {
   // which may still answer while a deploy runs both copies
   settings?: SearchSettings;
   changedSettings?: SettingKey[];
+  // One per product of the query that was checked; empty with the setting off or nothing to check. Absent from a server
+  // of before the check, as settings
+  featureChecks?: FeatureCheck[];
 }
 
 export type Grade = "exact" | "suitable" | "wrong";

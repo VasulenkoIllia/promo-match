@@ -4,11 +4,12 @@
 import { thumbUrl } from "../photos/thumbs.js";
 import { supplierPageUrl } from "../suppliers/page-url.js";
 import type { OfferKind } from "../suppliers/types.js";
+import { type ColorVariant, colorVariants } from "./color-photos.js";
 import { colorGroupsOf } from "./colors.js";
 import type { ConditionMatch } from "./conditions.js";
 import { type Confidence, confidenceOf, type MeasuredQuery } from "./confidence.js";
 import type { ColorGroup } from "./query-parse-contract.js";
-import type { FusedModel, ListName } from "./rank.js";
+import { type FusedModel, type ListName, PHOTOS_PER_RESULT } from "./rank.js";
 import type { ModelRow, PhotoRow, VariantRow } from "./store.js";
 
 export interface ResultPhoto {
@@ -86,13 +87,38 @@ function variantOf(row: VariantRow): ResultVariant {
   };
 }
 
+function resultPhoto(photo: PhotoRow, similarity: number | null): ResultPhoto {
+  return {
+    id: photo.id, url: photo.url, urlLarge: photo.urlLarge, thumbUrl: thumbUrl(photo.thumbSha256), similarity, skus: photo.skus,
+  };
+}
+
+// The colour a query names, for the cards (src/search/color-photos.ts): its groups and each model's photo of it
+export interface ColorCards {
+  colors: ColorGroup[];
+  photos: Map<number, PhotoRow>;
+}
+
+const NO_COLOR_CARDS: ColorCards = { colors: [], photos: new Map() };
+
+// A card's photos with one of the colour asked first: a matched photo of a variant of it, else that variant's own photo;
+// as they were when the first already shows it or the model has none of it
+export function withColorFirst(photos: ResultPhoto[], colored: ColorVariant[], colorPhoto: ResultPhoto | undefined): ResultPhoto[] {
+  const skus = new Set(colored.map(({ sku }) => sku));
+  const shows = (photo: ResultPhoto) => photo.skus.some((sku) => skus.has(sku));
+  if (!skus.size || (photos[0] && shows(photos[0]))) return photos;
+  const first = photos.find(shows) ?? colorPhoto;
+  if (!first) return photos;
+  return [first, ...photos.filter((photo) => photo !== first && (photo.id === null || photo.id !== first.id))].slice(0, PHOTOS_PER_RESULT);
+}
+
 export function categoryOf(value: unknown): string[] {
   return Array.isArray(value) ? value.filter((name): name is string => typeof name === "string") : [];
 }
 
 // A model an import deactivated between the reads is left out (src/search/store.ts, readModels)
 export function assembleResults(fused: FusedModel[], models: ModelRow[], variants: VariantRow[], photos: PhotoRow[],
-  matches: Map<number, ConditionMatch>, query: MeasuredQuery): SearchResult[] {
+  matches: Map<number, ConditionMatch>, query: MeasuredQuery, colorCards = NO_COLOR_CARDS): SearchResult[] {
   const modelById = new Map(models.map((model) => [model.id, model]));
   const photoById = new Map(photos.map((photo) => [photo.id, photo]));
   const variantsByModel = new Map<number, VariantRow[]>();
@@ -107,16 +133,14 @@ export function assembleResults(fused: FusedModel[], models: ModelRow[], variant
     if (!model) continue;
     const matched = entry.photos.flatMap((match): ResultPhoto[] => {
       const photo = photoById.get(match.photoId);
-      return photo ? [{
-        id: photo.id, url: photo.url, urlLarge: photo.urlLarge, thumbUrl: thumbUrl(photo.thumbSha256), similarity: match.similarity,
-        skus: photo.skus,
-      }] : [];
+      return photo ? [resultPhoto(photo, match.similarity)] : [];
     });
     const cover: ResultPhoto[] = model.coverPhotoUrl ? [{
       id: null, url: model.coverPhotoUrl, urlLarge: null, thumbUrl: thumbUrl(model.coverThumbSha256), similarity: null, skus: [],
     }] : [];
     const rows = variantsByModel.get(model.id) ?? [];
     const paged = pagedVariant(rows, entry.matchedCode);
+    const colorPhoto = colorCards.photos.get(model.id);
     const found = {
       rank: results.length + 1, lists: entry.lists, matchedCode: entry.matchedCode ?? null,
       matchedCodeModels: entry.matchedCode === undefined ? null : entry.matchedCodeModels ?? 1, conditionMatch: matches.get(model.id) ?? null,
@@ -131,7 +155,8 @@ export function assembleResults(fused: FusedModel[], models: ModelRow[], variant
       name: model.name,
       category: categoryOf(model.category),
       pageUrl: paged ? supplierPageUrl(model.sourceCode, model.code, paged) : null,
-      photos: matched.length ? matched : cover,
+      photos: withColorFirst(matched.length ? matched : cover, colorVariants(rows, colorCards.colors),
+        colorPhoto && resultPhoto(colorPhoto, null)),
       variants: rows.map(variantOf),
     });
   }

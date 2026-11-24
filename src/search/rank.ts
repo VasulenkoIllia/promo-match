@@ -99,6 +99,41 @@ export function rankTextHits(hits: TextHit[]): ListEntry[] {
     .map((hit, index) => ({ modelId: hit.modelId, rank: index + 1, similarity: similarity(hit.distance), photos: [] }));
 }
 
+interface CombinedEntry {
+  entry: ListEntry;
+  score: number;
+  bestRank: number;
+}
+
+// Several photos of one product in a query (feedback item 14, owner's decision 2026-11-24): the lists of one kind, one
+// per photo, fused by RRF into one list, so a model near several of the photos goes higher, and the photos together
+// weigh against the text as one photo did. A model's similarity is its best, its matched photos the best of all lists.
+// One list comes back as it is.
+export function combineLists(lists: ListEntry[][]): ListEntry[] {
+  const [only, ...others] = lists;
+  if (!only || !others.length) return only ?? [];
+  const combined = new Map<number, CombinedEntry>();
+  for (const list of lists) {
+    for (const entry of list) {
+      const seen = combined.get(entry.modelId);
+      const score = (seen?.score ?? 0) + 1 / (RRF_K + entry.rank);
+      const photos = [...seen?.entry.photos ?? [], ...entry.photos];
+      const similarity = Math.max(seen?.entry.similarity ?? Number.NEGATIVE_INFINITY, entry.similarity);
+      combined.set(entry.modelId, {
+        entry: { modelId: entry.modelId, rank: 0, similarity, photos }, score, bestRank: Math.min(seen?.bestRank ?? entry.rank, entry.rank),
+      });
+    }
+  }
+  return [...combined.values()].map((each) => ({ ...each, score: Number(each.score.toFixed(SCORE_DIGITS)) }))
+    .sort((left, right) => right.score - left.score || left.bestRank - right.bestRank
+      || tieOrder(left.entry.modelId) - tieOrder(right.entry.modelId))
+    .map(({ entry }, index) => {
+      const photos: MatchedPhoto[] = [];
+      for (const photo of [...entry.photos].sort((left, right) => right.similarity - left.similarity)) addPhoto(photos, photo);
+      return { ...entry, rank: index + 1, photos };
+    });
+}
+
 function bestRank(model: FusedModel): number {
   return Math.min(...Object.values(model.lists).map((list) => list.rank));
 }

@@ -14,14 +14,18 @@ import { fittingEntries, passConditions, passFilters } from "./condition-pass.js
 import {
   conditionMatches, DEFAULT_DEMOTION, type Demotion, demoteByConditions, hasConditions, isDemoting, type ModelFacts, NO_CONDITIONS,
 } from "./conditions.js";
+import { colorVariants, readColorPhotos } from "./color-photos.js";
 import { measuredQuery } from "./confidence.js";
+import { checkFeatures, checksUsd, type FeatureCheck, type FeatureChecker, NO_UNWANTED, type Unwanted } from "./feature-check.js";
 import {
   DEFAULT_SEARCH_MODEL, SEARCH_MODEL_NAMES, SEARCH_MODELS, type SearchModelName, TEXT_VARIANTS, type TextVariantName,
 } from "./models.js";
 import {
-  addVotes, type FusedModel, fuseLists, hasCloseText, interleave, liftModels, type ListEntry, type ListName, rankPhotoHits, rankTextHits,
+  addVotes, combineLists, type FusedModel, fuseLists, hasCloseText, interleave, liftModels, type ListEntry, type ListName, rankPhotoHits,
+  rankTextHits,
 } from "./rank.js";
 import { ModelNotConfigured, SearchInputError, SearchTimedOut } from "./errors.js";
+import { sinkOtherTypes } from "./other-types.js";
 import { correctHubs, type Hubness } from "./hubness.js";
 import { type QueryParse, type QueryParser, readingUsd } from "./query-parse.js";
 import type { ColorGroup, Conditions } from "./query-parse-contract.js";
@@ -56,7 +60,7 @@ const EXACT_ROWS_PER_ROW_ASKED = 5;
 // The counters live in the process: a restart starts the day again.
 const DEFAULT_DAILY_BUDGET_USD = 1;
 
-export type BudgetName = "SEARCH_BUDGET_USD" | "QUERY_PARSE_BUDGET_USD";
+export type BudgetName = "SEARCH_BUDGET_USD" | "QUERY_PARSE_BUDGET_USD" | "FEATURE_CHECK_BUDGET_USD";
 
 function dailyLimitUsdFromEnv(name: BudgetName): number {
   const raw = process.env[name];
@@ -96,8 +100,14 @@ export function dailyBudgetFromEnv(name: BudgetName): DailyBudget {
 }
 
 interface QueryVectors {
-  image?: number[];
+  // One per photo of the query, in its order
+  images?: number[][];
   text?: number[];
+}
+
+// Every photo of the query, the first first
+export function queryImagesOf({ image, moreImages }: Pick<SearchInput, "image" | "moreImages">): QueryImage[] {
+  return image ? [image, ...moreImages ?? []] : [];
 }
 
 type ProviderFor = (model: SearchModelName) => EmbeddingProvider;
@@ -136,13 +146,13 @@ export class QueryEmbedder {
     }
   }
 
-  // Both calls are priced together before either goes, so a budget that allows one of them makes neither; the first
-  // failure stops the other call
-  async embed(model: SearchModelName, input: { text?: string; image?: QueryImage }, signal: AbortSignal):
+  // The calls are priced together before any goes, so a budget that allows some of them makes none; the first failure
+  // stops the other calls. A photo a call of its own: a provider's request holds a few photos of a few megabytes at most.
+  async embed(model: SearchModelName, input: { text?: string; images?: QueryImage[] }, signal: AbortSignal):
     Promise<QueryVectors & { priceUsd: number }> {
     const provider = this.provider(model);
-    const { text, image } = input;
-    const imagePixels = image ? [image.info.width * image.info.height] : [];
+    const { text, images = [] } = input;
+    const imagePixels = images.map((image) => image.info.width * image.info.height);
     const priceUsd = provider.priceUsd({ imagePixels, textChars: text?.length ?? 0 });
     this.budget.reserve(priceUsd);
     const firstFailure = new AbortController();
@@ -151,13 +161,15 @@ export class QueryEmbedder {
       firstFailure.abort(error);
       throw error;
     };
-    const [imageVector, textVector] = await Promise.all([
-      image ? provider.embedImages([{ bytes: image.bytes, mimeType: image.info.mimeType }], "query", callSignal)
-        .then((result) => result.vectors[0], stopOthersOnFailure) : undefined,
+    const [imageVectors, textVector] = await Promise.all([
+      Promise.all(images.map((image) => provider.embedImages([{ bytes: image.bytes, mimeType: image.info.mimeType }], "query", callSignal)
+        .then((result) => result.vectors[0], stopOthersOnFailure))),
       text ? provider.embedTexts([{ title: null, text }], "query", callSignal)
         .then((result) => result.vectors[0], stopOthersOnFailure) : undefined,
     ]);
-    return { image: imageVector, text: textVector, priceUsd };
+    const vectors = imageVectors.filter((vector) => vector !== undefined);
+    if (vectors.length < images.length) throw new Error(`${model} gave ${vectors.length} vectors for ${images.length} photos`);
+    return { ...(images.length ? { images: vectors } : {}), text: textVector, priceUsd };
   }
 }
 
@@ -171,8 +183,12 @@ export interface SearchResponse {
   // The text as Claude read it, with the filters it suggests; null when no list uses the text or the parse is off
   queryParse: QueryParse | null;
   tookMs: number;
-  // What this search paid at list prices: the vectors of the query and Claude's reading. An estimate, not the bill
+  // What this search paid at list prices: the vectors of the query, Claude's reading and its feature checks. An
+  // estimate, not the bill
   costUsd: number;
+  // Claude's check of the features of each product's first models (src/search/feature-check.ts); empty when the setting
+  // is off or no product has a phrase
+  featureChecks: FeatureCheck[];
   results: SearchResult[];
 }
 
@@ -228,15 +244,16 @@ async function listScans(db: PrismaClient, query: CandidateQuery, limits: Record
   return Object.fromEntries(scans);
 }
 
+// A photo's lists for each photo of the query (combined in readRanking), a text's once
 function nearestQueries(lists: ListName[], vectors: QueryVectors, candidates: CandidateQuery,
   limits: Record<ListKind, number>, scans: Partial<Record<ListKind, ListScan>>): ListQuery[] {
-  return lists.map((name) => {
-    const vector = name.startsWith("image-") ? vectors.image : vectors.text;
-    if (!vector) throw new Error(`no query vector for the list ${name}`);
+  return lists.flatMap((name) => {
+    const forList = name.startsWith("image-") ? vectors.images ?? [] : vectors.text ? [vectors.text] : [];
+    if (!forList.length) throw new Error(`no query vector for the list ${name}`);
     const kind = kindOf(name);
     const scan = scans[kind];
     if (!scan) throw new Error(`no scan for the list ${name}`);
-    return { name, kind, query: { ...candidates, vector, limit: limits[kind], scan } };
+    return forList.map((vector) => ({ name, kind, query: { ...candidates, vector, limit: limits[kind], scan } }));
   });
 }
 
@@ -261,12 +278,15 @@ async function readScan(db: PrismaClient, kind: ListKind, query: NearestQuery): 
 }
 
 // An exact list past its timeout (every candidate's vector is read, slow on a cold cache) goes through the index rather
-// than failing the search beside the paid call; an index list that stops short says so (isComplete)
+// than failing the search beside the paid call; an index list that stops short says so (isComplete). Not one over
+// models given by id: the index scan stops at its bound long before it meets a few hundred models among a catalogue,
+// so the list is left empty and incomplete instead.
 async function readList(db: PrismaClient, { kind, query }: ListQuery): Promise<ReadList> {
   try {
     return await readScan(db, kind, query);
   } catch (error) {
     if (query.scan !== "exact" || !(error instanceof SearchTimedOut)) throw error;
+    if (query.filters.modelIds) return { entries: [], isComplete: false };
     return readScan(db, kind, { ...query, scan: "index" });
   }
 }
@@ -301,6 +321,10 @@ interface QueryReading {
   lists: ListName[];
   // The categories a text beside a photo only named: it adds no lists, they lift what is in them
   namedCategories: string[];
+  // Claude's phrase of each of those products, which the feature check holds the models to; undefined: none
+  phrases: (string | undefined)[];
+  // The text orders only what the photo's lists found (the setting photoText «refine»)
+  isRefined: boolean;
 }
 
 type TextParser = Pick<QueryParser, "parse">;
@@ -319,21 +343,27 @@ async function readQuery(embedder: QueryEmbedder, parser: TextParser | undefined
   hasCodeHits: boolean, categories: CategoryEntry[], signal: AbortSignal): Promise<QueryReading> {
   embedder.provider(input.model);
   const text = lists.some((name) => name.startsWith("text-")) ? input.text : undefined;
-  const queryParse = text !== undefined && input.parseQuery && parser ? await parser.parse(text, signal) : null;
-  const products = queryParse?.status === "ok" ? queryParse.products : [];
+  const isRefined = Boolean(input.isPhotoRefine && input.image) && lists.some((name) => name.startsWith("image-"));
+  const queryParse = text !== undefined && input.parseQuery && parser
+    ? await parser.parse(text, signal, { isWithPhoto: isRefined }) : null;
+  const isRead = queryParse?.status === "ok";
+  // Beside a photo whose details it gives, a text has the photo's product alone; with none read, the text goes as it is,
+  // as it does without the setting: "300 ml" orders the photo's models by their texts
+  const products = isRead ? queryParse.products.slice(0, isRefined ? 1 : undefined) : [];
   const namedCategories = categoriesOfText(input, text, queryParse, categories);
-  const isTextEmpty = namedCategories.length > 0 || (hasCodeHits && queryParse?.status === "ok" && !products.length);
+  const isTextEmpty = namedCategories.length > 0 || (hasCodeHits && isRead && !products.length);
   const [firstProduct, ...otherProducts] = isTextEmpty ? [undefined] : products.length ? products : [text];
   const vectorSets = await Promise.all([
     embedder.embed(input.model, {
-      image: lists.some((name) => name.startsWith("image-")) ? input.image : undefined, text: firstProduct,
+      images: lists.some((name) => name.startsWith("image-")) ? queryImagesOf(input) : undefined, text: firstProduct,
     }, signal),
     ...otherProducts.map((product) => embedder.embed(input.model, { text: product }, signal)),
   ]);
-  const conditions = queryParse?.status === "ok" && queryParse.conditions.length ? queryParse.conditions : [NO_CONDITIONS];
+  const conditions = isRead && queryParse.conditions.length ? queryParse.conditions.slice(0, isRefined ? 1 : undefined) : [NO_CONDITIONS];
   return {
     vectorSets, embeddingUsd: vectorSets.reduce((sum, { priceUsd }) => sum + priceUsd, 0), conditions, queryParse, namedCategories,
     lists: isTextEmpty ? lists.filter((name) => !name.startsWith("text-")) : lists,
+    phrases: isTextEmpty || !products.length ? [undefined] : products, isRefined,
   };
 }
 
@@ -350,15 +380,44 @@ interface ProductRanking {
   isComplete: boolean;
 }
 
-// The lists side by side, so the search waits for the slowest of them rather than for their sum. Deep: the ranking keeps
-// every model the lists found, so whatever falls for a condition leaves its place to one from below the limit.
+interface RankedLists {
+  ranked: Partial<Record<ListName, ListEntry[]>>;
+  isComplete: boolean;
+}
+
+// The lists side by side, so the search waits for the slowest of them rather than for their sum. Each photo's list of a
+// kind is combined into one: what the fusion weighs is the list's kind.
+async function readLists(db: PrismaClient, queries: ListQuery[], hubness: Hubness | undefined): Promise<RankedLists> {
+  const read = await Promise.all(queries.map(async (each) => ({ name: each.name, ...await readList(db, each) })));
+  const names = [...new Set(read.map((list) => list.name))];
+  const ranked: Partial<Record<ListName, ListEntry[]>> = Object.fromEntries(names.map((name) => [name, combineLists(read
+    .filter((list) => list.name === name).map((list) => (hubness ? correctHubs(name, list.entries, hubness) : list.entries)))]));
+  return { ranked, isComplete: read.every((list) => list.isComplete) };
+}
+
+// Deep: the ranking keeps every model the lists found, so whatever falls for a condition leaves its place to one from
+// below the limit
 async function readRanking(db: PrismaClient, queries: ListQuery[], { limit, listWeights }: Pick<SearchInput, "limit" | "listWeights">,
   isDeep: boolean, hubness: Hubness | undefined): Promise<ProductRanking> {
-  const read = await Promise.all(queries.map(async (each) => ({ name: each.name, ...await readList(db, each) })));
-  const ranked: Partial<Record<ListName, ListEntry[]>> = Object.fromEntries(read.map((list) =>
-    [list.name, hubness ? correctHubs(list.name, list.entries, hubness) : list.entries]));
-  const isComplete = read.every((list) => list.isComplete);
+  const { ranked, isComplete } = await readLists(db, queries, hubness);
   return { fused: fuseLists(ranked, isDeep ? Number.POSITIVE_INFINITY : limit, listWeights), isComplete };
+}
+
+// «Текст поруч із фото: уточнення» (src/search/settings.ts, photoText): the photo's lists find the models, and the text's
+// lists, run over those models alone, only order them, so the text brings no model of its own. Exact: up to some 1500
+// models (4 photos, 388 rows each), and with all photos of a model tens of thousands of photo vectors, slow on a cold
+// cache; past the timeout the text list is left out (readList).
+async function readRefinedRanking(db: PrismaClient, queries: ListQuery[], input: Pick<SearchInput, "limit" | "listWeights">,
+  isDeep: boolean, hubness: Hubness | undefined): Promise<ProductRanking> {
+  const isPhotoList = (each: ListQuery) => each.name.startsWith("image-");
+  const photo = await readLists(db, queries.filter(isPhotoList), hubness);
+  const modelIds = [...new Set(Object.values(photo.ranked).flat().map(({ modelId }) => modelId))];
+  const textQueries = queries.filter((each) => !isPhotoList(each)).map((each) => ({
+    ...each, query: { ...each.query, scan: "exact" as const, filters: { ...each.query.filters, modelIds } },
+  }));
+  const text = modelIds.length && textQueries.length ? await readLists(db, textQueries, hubness) : { ranked: {}, isComplete: true };
+  const fused = fuseLists({ ...photo.ranked, ...text.ranked }, isDeep ? Number.POSITIVE_INFINITY : input.limit, input.listWeights);
+  return { fused, isComplete: photo.isComplete && text.isComplete };
 }
 
 // One read for the models of every product; each ranking ends cut to the limit
@@ -449,9 +508,27 @@ export interface SearchCandidate {
   textVariant?: TextVariantName;
 }
 
-// parser undefined: the text is embedded as it is. The screen has no candidate.
+// The models of other categories sunk in each ranking (src/search/other-types.ts)
+async function sinkRankings(db: PrismaClient, rankings: ProductRanking[], codes: string[]): Promise<ProductRanking[]> {
+  return Promise.all(rankings.map(async (ranking) => ({ ...ranking, fused: await sinkOtherTypes(db, ranking.fused, codes) })));
+}
+
+// The candidates of a product's second pass: beside a photo whose details the text gives, the models the photo found
+// What each product's query rules out, for the check of features while the exclusion sinks (isExclusionSink)
+function unwantedOf(conditions: Conditions[], tuning: SearchTuning): Unwanted[] {
+  return conditions.map(({ excludedMaterials = [], excludedColors = [] }) => (tuning.exclusionFactor === null ? NO_UNWANTED
+    : { materials: excludedMaterials, colors: excludedColors }));
+}
+
+function passCandidates(candidates: CandidateQuery, ranking: ProductRanking, isRefined: boolean): CandidateQuery {
+  return isRefined ? { ...candidates, filters: { ...candidates.filters, modelIds: ranking.fused.map(({ modelId }) => modelId) } }
+    : candidates;
+}
+
+// parser undefined: the text is embedded as it is; checker undefined: no feature check, whatever the setting. The screen
+// has no candidate.
 export function createSearchService(db: PrismaClient, embedder: QueryEmbedder, parser?: TextParser,
-  { hubness, textVariant }: SearchCandidate = {}): SearchService {
+  { hubness, textVariant }: SearchCandidate = {}, checker?: FeatureChecker): SearchService {
   const categories = loadTaxonomy().entries;
   return {
     async search(input, signal) {
@@ -466,9 +543,10 @@ export function createSearchService(db: PrismaClient, embedder: QueryEmbedder, p
       };
       const listRows = input.isAllPhotos ? ALL_PHOTOS_LIST_ROWS : LIST_ROWS;
       // The candidates are counted while the query is read and embedded; codes alone leave nothing to read
-      const [{ vectorSets, embeddingUsd, conditions, queryParse, lists, namedCategories }, scans] = await Promise.all([
+      const [{ vectorSets, embeddingUsd, conditions, queryParse, lists, namedCategories, phrases, isRefined }, scans] = await Promise.all([
         inputLists.length ? readQuery(embedder, parser, searched, inputLists, hits.length > 0, categories, signal)
-          : { vectorSets: [{}], embeddingUsd: 0, conditions: [NO_CONDITIONS], queryParse: null, lists: inputLists, namedCategories: [] },
+          : { vectorSets: [{}], embeddingUsd: 0, conditions: [NO_CONDITIONS], queryParse: null, lists: inputLists, namedCategories: [],
+            phrases: [undefined], isRefined: false },
         listScans(db, candidates, listRows, [...new Set(inputLists.map(kindOf))]),
       ]);
       // The reference photo's lists go with the first product alone
@@ -482,20 +560,26 @@ export function createSearchService(db: PrismaClient, embedder: QueryEmbedder, p
       const pass = input.conditionPass ?? null;
       const passAsked = vectorSets.map(({ text: vector }: QueryVectors, index) => (vector
         ? passConditions(conditions[index] ?? NO_CONDITIONS, pass, filters) : null));
-      const rankings = await Promise.all(vectorSets.map((vectors, index) => readRanking(db,
+      const isSinking = Boolean(input.isOtherTypeSink) && liftCodes.length > 0;
+      const rankings = await Promise.all(vectorSets.map((vectors, index) => (isRefined && !index ? readRefinedRanking : readRanking)(db,
         nearestQueries(index ? lists.filter((name) => name.startsWith("text-")) : lists, vectors, candidates, listRows, scans),
-        input, lift > 1 || isDemoting(conditions[index] ?? NO_CONDITIONS, demotion) || Boolean(passAsked[index]) || hasTraits,
+        input, lift > 1 || isSinking || isDemoting(conditions[index] ?? NO_CONDITIONS, demotion) || Boolean(passAsked[index]) || hasTraits,
         hubness?.model === input.model ? hubness : undefined)));
       const lifted = lift > 1 ? await Promise.all(rankings.map((ranking) => liftNamedCategories(db, ranking, liftCodes, lift))) : rankings;
-      const voted = await Promise.all(lifted.map(async (ranking, index) => {
+      const sunk = isSinking ? await sinkRankings(db, lifted, liftCodes) : lifted;
+      const voted = await Promise.all(sunk.map(async (ranking, index) => {
         const held = passAsked[index];
-        return held && pass ? voteByConditions(db, ranking, lists, vectorSets[index] ?? {},
-          { candidates, limits: listRows, conditions: held, asked: conditions[index] ?? NO_CONDITIONS, weight: pass.weight }).catch(keepRankingOnTimeout(ranking)) : ranking;
+        return held && pass ? voteByConditions(db, ranking, lists, vectorSets[index] ?? {}, {
+          candidates: passCandidates(candidates, ranking, isRefined && !index), limits: listRows, conditions: held,
+          asked: conditions[index] ?? NO_CONDITIONS, weight: pass.weight,
+        }).catch(keepRankingOnTimeout(ranking)) : ranking;
       }));
       const traited = hasTraits ? await Promise.all(voted.map((ranking, index) =>
         applyTraits(db, ranking, colors, conditions[index] ?? NO_CONDITIONS, tuning).catch(keepRankingOnTimeout(ranking)))) : voted;
       const demoted = await applyConditions(db, traited, conditions, demotion, input.limit);
-      const fused = withCodeHits(interleave(demoted, input.limit), hits, input.limit);
+      const { rankings: checked, checks } = checker && input.isFeatureCheck
+        ? await checkFeatures(db, checker, demoted, phrases, unwantedOf(conditions, tuning), signal) : { rankings: demoted, checks: [] };
+      const fused = withCodeHits(interleave(checked, input.limit), hits, input.limit);
       const modelIds = fused.map((model) => model.modelId);
       // The facts come after the order is settled: they fill the cards and move nothing
       const [models, variants, photos, facts] = await Promise.all([
@@ -503,15 +587,18 @@ export function createSearchService(db: PrismaClient, embedder: QueryEmbedder, p
         readPhotos(db, fused.flatMap((model) => model.photos.map((photo) => photo.photoId))),
         readModelFacts(db, conditions.some(hasConditions) ? modelIds : []),
       ]);
+      // The cards show the colour the text names first (src/search/color-photos.ts); it moves nothing
+      const colorPhotos = await readColorPhotos(db, colorVariants(variants, colors));
       const hasCloseMatch = hasCloseText(input.model, rankings.map(({ fused: each }) => each), !hits.length && canTellCloseness(input, queryParse));
       return {
         model: input.model, lists, isComplete: rankings.every((ranking) => ranking.isComplete),
         hasCloseMatch,
         queryParse,
         tookMs: Math.round(performance.now() - started),
-        costUsd: embeddingUsd + readingUsd(queryParse),
+        costUsd: embeddingUsd + readingUsd(queryParse) + checksUsd(checks),
+        featureChecks: checks,
         results: assembleResults(fused, models, variants, photos, conditionMatches(fused, conditions, facts),
-          measuredQuery(input.model, input.text, lists, queryParse, hasCloseMatch)),
+          measuredQuery(input.model, input.text, lists, queryParse, hasCloseMatch), { colors, photos: colorPhotos }),
       };
     },
 

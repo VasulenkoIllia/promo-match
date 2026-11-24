@@ -4,6 +4,7 @@ import { Filters } from "./Filters";
 import { apiFilters, type FilterState, MAX_RESULTS, parseMinStock, type SharedCategoryEntry, sharedCategoryIndex } from "./format";
 import { encodeJpeg, fullRect } from "./image";
 import { type Photo, PhotoInput } from "./PhotoInput";
+import { NO_PHOTOS, type PhotoChoice } from "./photos";
 import { changedKeys, hasNoListFor } from "./search-settings";
 import { SearchSettingsBlock } from "./SearchSettingsBlock";
 import { ErrorNote, type SearchState, SearchView } from "./SearchView";
@@ -45,22 +46,22 @@ function initialModel(options: SearchOptions): string {
 }
 
 // The body of a search from the form, or what is missing from it
-function searchBody(query: string, photo: Photo | null, filters: FilterState, settings: SearchSettingsChoice): SearchBody | string {
+function searchBody(query: string, photos: Photo[], filters: FilterState, settings: SearchSettingsChoice): SearchBody | string {
   const trimmed = query.trim();
-  if (!trimmed && !photo) return text.search.needInput;
+  if (!trimmed && !photos.length) return text.search.needInput;
   if (!filters.model) return text.search.noModel;
   const minStock = parseMinStock(filters.minStock);
   if (minStock === "invalid") return text.filters.minStockInvalid;
-  let image: string | undefined;
+  let images: string[];
   try {
-    image = photo ? encodeJpeg(photo.image, photo.crop ?? fullRect(photo)) : undefined;
+    images = photos.map((photo) => encodeJpeg(photo.image, photo.crop ?? fullRect(photo)));
   } catch (error) {
     console.error(error);
     return text.search.imageFailed;
   }
   return {
     ...(trimmed ? { text: trimmed } : {}),
-    ...(image ? { image } : {}),
+    ...(images.length ? { images } : {}),
     model: filters.model,
     ...(Object.keys(settings.overrides).length ? { settings: settings.overrides } : {}),
     filters: apiFilters(filters, minStock),
@@ -72,12 +73,14 @@ function searchBody(query: string, photo: Photo | null, filters: FilterState, se
 export function App({ own, settingsSource }: { own: OwnProducts; settingsSource: SettingsSource }) {
   const [optionsState, setOptionsState] = useState<OptionsState>({ kind: "loading" });
   const [optionsLoad, setOptionsLoad] = useState(0);
-  const [photo, setPhoto] = useState<Photo | null>(null);
+  const [photoChoice, setPhotoChoice] = useState<PhotoChoice>(NO_PHOTOS);
   const [query, setQuery] = useState("");
   const [filters, setFilters] = useState<FilterState>(EMPTY_FILTERS);
   const [searchState, setSearchState] = useState<SearchState>({ kind: "idle" });
   const [formError, setFormError] = useState<string | null>(null);
   const settings = useSearchSettings(settingsSource);
+  // Selecting another photo to crop keeps this array: the search shown still matches the form
+  const photos = photoChoice.photos;
   // Each search is paid: a second click before the answer sends nothing
   const isSearching = useRef(false);
   const searchCount = useRef(0);
@@ -104,7 +107,7 @@ export function App({ own, settingsSource }: { own: OwnProducts; settingsSource:
 
   const runSearch = async (searchFilters: FilterState) => {
     if (isSearching.current || optionsState.kind !== "ok") return;
-    const body = searchBody(query, photo, searchFilters, settings);
+    const body = searchBody(query, photos, searchFilters, settings);
     if (typeof body === "string") {
       setFormError(body);
       return;
@@ -116,14 +119,14 @@ export function App({ own, settingsSource }: { own: OwnProducts; settingsSource:
       const response = await search(body);
       searchCount.current += 1;
       setSearchState({ kind: "done", shown: {
-        id: searchCount.current, response, query: query.trim(), photo, categories: searchFilters.sharedCategories,
+        id: searchCount.current, response, query: query.trim(), photos, categories: searchFilters.sharedCategories,
         facts: searchFilters.facts, filters: body.filters,
       } });
       own.showModels(response.results.map((result) => result.modelId));
       // Ran with other settings than the screen shows: the defaults changed on the server since they were read
       if (response.settings && settings.value && changedKeys(response.settings, settings.value).length) settingsSource.refresh();
     } catch (error) {
-      setSearchState({ kind: "error", error: searchFailureOf(error, settings, photo !== null) });
+      setSearchState({ kind: "error", error: searchFailureOf(error, settings, photos.length > 0) });
     } finally {
       isSearching.current = false;
     }
@@ -156,8 +159,8 @@ export function App({ own, settingsSource }: { own: OwnProducts; settingsSource:
     void runSearch(next);
   };
 
-  const changePhoto = (next: Photo | null) => {
-    setPhoto(next);
+  const changePhotos = (next: PhotoChoice) => {
+    setPhotoChoice(next);
     setFormError(null);
   };
 
@@ -171,7 +174,7 @@ export function App({ own, settingsSource }: { own: OwnProducts; settingsSource:
     <div className="layout">
       <form className="query-panel" onSubmit={onSubmit}>
         <h1>{text.title}</h1>
-        <PhotoInput photo={photo} onChange={changePhoto} />
+        <PhotoInput value={photoChoice} onChange={changePhotos} />
         <div className="panel-block">
           <label htmlFor={queryId} className="label">{text.query.heading}</label>
           <textarea
@@ -218,7 +221,7 @@ export function App({ own, settingsSource }: { own: OwnProducts; settingsSource:
           state={searchState}
           categories={categories}
           query={query}
-          photo={photo}
+          photos={photos}
           onApplyCategory={applyCategory}
           onApplyFact={applyFact}
           own={own}

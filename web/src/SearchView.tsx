@@ -2,14 +2,18 @@ import { type ReactNode, useState } from "react";
 import type { FactFilters, SearchFilters, SearchResponse, SearchResult } from "./api";
 import { countChoices, DEFAULT_RESULT_COUNT, type SharedCategoryEntry } from "./format";
 import type { Photo } from "./PhotoInput";
-import { QueryParseNote } from "./QueryParseNote";
+import { FeatureCheckNote, QueryParseNote } from "./QueryParseNote";
 import { Results } from "./Results";
 import { settingsText } from "./settings-text";
-import { colorOrder, DEFAULT_ORDER, isResultOrder, PLAIN_ORDERS, type ResultOrder } from "./sort";
+import {
+  colorFirstOrder, colorOrder, DEFAULT_ORDER, isResultOrder, type PickedOrder, PLAIN_ORDERS, type ResultOrder, shownOrder,
+} from "./sort";
 import { colorGroupNames, type ErrorText, text } from "./text";
 import type { OwnProducts } from "./useOwnProducts";
 
 const NO_RESULTS: SearchResult[] = [];
+// The colours the order picker offers
+const COLOR_GROUPS = colorGroupNames().map(([group]) => group);
 
 // A search on screen and what it was made of: its suggestions apply to that form only
 export interface ShownSearch {
@@ -17,7 +21,7 @@ export interface ShownSearch {
   id: number;
   response: SearchResponse;
   query: string;
-  photo: Photo | null;
+  photos: Photo[];
   categories: string[];
   // The fact filters of the search shown
   facts: FactFilters;
@@ -47,7 +51,7 @@ interface SearchViewProps {
   categories: Map<string, SharedCategoryEntry>;
   // The form as it is now, to tell whether the search shown still matches it
   query: string;
-  photo: Photo | null;
+  photos: Photo[];
   onApplyCategory: (code: string) => void;
   onApplyFact: (facts: FactFilters) => void;
   own: OwnProducts;
@@ -70,11 +74,12 @@ function OrderPicker({ value, onChange }: { value: ResultOrder; onChange: (order
   );
 }
 
-export function SearchView({ state, categories, query, photo, onApplyCategory, onApplyFact, own }: SearchViewProps) {
+export function SearchView({ state, categories, query, photos, onApplyCategory, onApplyFact, own }: SearchViewProps) {
   // Both stay from one search to the next: a manager picks them once
   const [count, setCount] = useState(DEFAULT_RESULT_COUNT);
-  const [order, setOrder] = useState<ResultOrder>(DEFAULT_ORDER);
+  const [picked, setPicked] = useState<PickedOrder>({ order: DEFAULT_ORDER, searchId: null });
   const shown = state.kind === "done" ? state.shown : state.kind === "pending" ? state.previous : null;
+  const order = shown ? shownOrder(picked, shown.id, colorFirstOrder(shown.response, COLOR_GROUPS)) : picked.order;
   const found = shown ? shown.response.results : NO_RESULTS;
   const choices = countChoices(found.length);
   // The count picked may be past what this search has, or between its choices
@@ -89,7 +94,9 @@ export function SearchView({ state, categories, query, photo, onApplyCategory, o
       <div className="results-head">
         <p className="summary" role="status">{summary}</p>
         <div className="results-controls">
-          {found.length > 1 && <OrderPicker value={order} onChange={setOrder} />}
+          {found.length > 1 && (
+            <OrderPicker value={order} onChange={(next) => setPicked({ order: next, searchId: shown?.id ?? null })} />
+          )}
           {choices.length > 1 && (
             <label className="result-count">
               {text.results.count}
@@ -110,11 +117,12 @@ export function SearchView({ state, categories, query, photo, onApplyCategory, o
               appliedFacts={shown.facts}
               hasCodeHit={shown.response.results.some((result) => result.matchedCode !== null)}
               isPending={isPending}
-              isStale={shown.query !== query.trim() || shown.photo !== photo}
+              isStale={shown.query !== query.trim() || shown.photos !== photos}
               onApplyCategory={onApplyCategory}
               onApplyFact={onApplyFact}
             />
           )}
+          {shown.response.featureChecks && <FeatureCheckNote checks={shown.response.featureChecks} />}
           {shown.response.settings && shown.response.changedSettings?.length ? (
             <p className="note quiet">{settingsText.changedNote(shown.response.changedSettings, shown.response.settings)}</p>
           ) : null}
@@ -124,7 +132,7 @@ export function SearchView({ state, categories, query, photo, onApplyCategory, o
           {found.some((result) => result.confidence) && (
             <p className="hint confidence-note">
               {text.results.confidenceNote}
-              {shown.photo && ` ${text.results.confidenceNotePhoto}`}
+              {shown.photos.length > 0 && ` ${text.results.confidenceNotePhoto}`}
             </p>
           )}
           <Results key={shown.id} results={found} count={visibleCount} order={order} own={own} search={shown} />

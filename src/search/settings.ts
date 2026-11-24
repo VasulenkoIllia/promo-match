@@ -10,6 +10,8 @@ import { DEFAULT_TUNING, type SearchTuning } from "./tuning.js";
 
 const PHOTO_ORDERS = ["mixed", "photo-heavier", "photo-decides"] as const;
 export type PhotoOrder = (typeof PHOTO_ORDERS)[number];
+const PHOTO_TEXTS = ["separate", "refine"] as const;
+export type PhotoText = (typeof PHOTO_TEXTS)[number];
 const LIFT_LEVELS = ["off", "weak", "strong"] as const;
 export type LiftLevel = (typeof LIFT_LEVELS)[number];
 const BOOLEANS = [false, true] as const;
@@ -17,6 +19,9 @@ const BOOLEANS = [false, true] as const;
 export interface SearchSettings {
   // «Порядок, коли є фото»: the weight of the photo-to-photo list in the fusion
   photoOrder: PhotoOrder;
+  // «Текст поруч із фото» (stage 5, owner's decision 2026-11-24): a query of its own, as before, or details of the
+  // photo's product, which order only what the photo found (src/search/search.ts, refineByPhoto)
+  photoText: PhotoText;
   // «Усі фото товару»: the photo lists read every photo of a model rather than its 3 (owner's decision 2026-11-24)
   isAllModelPhotos: boolean;
   // The lists beside it: the reference photo against the model texts, the text against the photos and the texts
@@ -27,10 +32,16 @@ export interface SearchSettings {
   isParseQuery: boolean;
   // The second pass over the models whose catalogue confirms what the query asks (src/search/condition-pass.ts)
   isConditionPass: boolean;
+  // Claude reads the texts of the first models and puts those with every feature asked first (src/search/feature-check.ts)
+  isFeatureCheck: boolean;
   // The colour the query names lifts the models that have it (src/search/traits.ts)
   colorLift: LiftLevel;
+  // The screen orders the models shown with the colour the query names first (web/src/sort.ts); the server orders nothing
+  isColorFirst: boolean;
   // The category the text names lifts its models (src/search/category-word.ts and tuning.ts, textCategoryLift)
   categoryLift: LiftLevel;
+  // A model of another category than the text names sinks (src/search/search.ts, sinkOtherTypes)
+  isOtherTypeSink: boolean;
   // What the query rules out sinks (src/search/traits.ts)
   isExclusionSink: boolean;
 }
@@ -40,14 +51,18 @@ export type SettingKey = keyof SearchSettings;
 // Every value a setting takes, in the order of the screens; an unknown key or value is refused
 const SETTING_VALUES = {
   photoOrder: PHOTO_ORDERS,
+  photoText: PHOTO_TEXTS,
   isAllModelPhotos: BOOLEANS,
   hasImageTextList: BOOLEANS,
   hasTextPhotoList: BOOLEANS,
   hasTextTextList: BOOLEANS,
   isParseQuery: BOOLEANS,
   isConditionPass: BOOLEANS,
+  isFeatureCheck: BOOLEANS,
   colorLift: LIFT_LEVELS,
+  isColorFirst: BOOLEANS,
   categoryLift: LIFT_LEVELS,
+  isOtherTypeSink: BOOLEANS,
   isExclusionSink: BOOLEANS,
 } as const satisfies Record<SettingKey, readonly (string | boolean)[]>;
 
@@ -57,14 +72,18 @@ export const SETTING_KEYS = Object.keys(SETTING_VALUES) as SettingKey[];
 // hold falls back to it
 export const CODE_DEFAULT_SETTINGS: SearchSettings = {
   photoOrder: "mixed",
+  photoText: "separate",
   isAllModelPhotos: false,
   hasImageTextList: true,
   hasTextPhotoList: true,
   hasTextTextList: true,
   isParseQuery: true,
   isConditionPass: false,
+  isFeatureCheck: false,
   colorLift: "weak",
+  isColorFirst: false,
   categoryLift: "weak",
+  isOtherTypeSink: false,
   isExclusionSink: true,
 };
 
@@ -145,6 +164,9 @@ export interface SettingsInput {
   listWeights?: Partial<Record<ListName, number>>;
   offLists?: ListName[];
   isAllPhotos?: boolean;
+  isPhotoRefine?: boolean;
+  isOtherTypeSink?: boolean;
+  isFeatureCheck?: boolean;
 }
 
 function isDefaultTuning(tuning: SearchTuning): boolean {
@@ -169,5 +191,8 @@ export function settingsInput(settings: SearchSettings): SettingsInput {
     ...(photoWeight === 1 ? {} : { listWeights: { "image-photo": photoWeight } }),
     ...(offLists.length ? { offLists } : {}),
     ...(settings.isAllModelPhotos ? { isAllPhotos: true } : {}),
+    ...(settings.photoText === "refine" ? { isPhotoRefine: true } : {}),
+    ...(settings.isOtherTypeSink ? { isOtherTypeSink: true } : {}),
+    ...(settings.isFeatureCheck ? { isFeatureCheck: true } : {}),
   };
 }

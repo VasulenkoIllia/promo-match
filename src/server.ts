@@ -12,7 +12,8 @@ import { createArchivePhotos } from "./photos/archive.js";
 import { createMakitoPhotos, type SupplierPhotos } from "./photos/proxy.js";
 import { createSearchJournal } from "./search/journal.js";
 import { journalWriter, pruneSearchJournal, scheduleJournalPrune } from "./search/journal-store.js";
-import { type QueryParser, queryParserFromEnv } from "./search/query-parse.js";
+import { FeatureChecker } from "./search/feature-check.js";
+import { createMessageFromEnv, type QueryParser, queryParserFromEnv, queryParseModelFromEnv } from "./search/query-parse.js";
 import { postgresReadings } from "./search/query-readings.js";
 import { createSearchService, dailyBudgetFromEnv, QueryEmbedder, type SearchService } from "./search/search.js";
 import { createSearchSettingsService } from "./search/settings-store.js";
@@ -24,8 +25,8 @@ import { MakitoSession } from "./suppliers/makito/api.js";
 const SHUTDOWN_TIMEOUT_MS = 10_000;
 const IDLE_SWEEP_MS = 500;
 
-function searchService(prisma: ReturnType<typeof createPrisma>, parser: QueryParser): SearchService {
-  return createSearchService(prisma, new QueryEmbedder(dailyBudgetFromEnv("SEARCH_BUDGET_USD")), parser);
+function searchService(prisma: ReturnType<typeof createPrisma>, parser: QueryParser, checker: FeatureChecker): SearchService {
+  return createSearchService(prisma, new QueryEmbedder(dailyBudgetFromEnv("SEARCH_BUDGET_USD")), parser, {}, checker);
 }
 
 // Makito gives its photos only with its token; without its keys the screen shows them as broken pictures
@@ -44,7 +45,12 @@ export async function startServer(): Promise<void> {
   }
 
   const prisma = createPrisma(config.databaseUrl, (error) => app.log.error({ err: error }, "database pool error"));
-  const parser = queryParserFromEnv(dailyBudgetFromEnv("QUERY_PARSE_BUDGET_USD"), postgresReadings(prisma));
+  // The reading and the feature check share Claude's key, each with a day's limit of its own: any user may turn the
+  // check on for a search, and a spent check must not leave everyone's text unread
+  const createMessage = createMessageFromEnv();
+  const parser = queryParserFromEnv(dailyBudgetFromEnv("QUERY_PARSE_BUDGET_USD"), postgresReadings(prisma),
+    queryParseModelFromEnv(), createMessage);
+  const checker = new FeatureChecker(parser.model, dailyBudgetFromEnv("FEATURE_CHECK_BUDGET_USD"), createMessage);
   const supplierPhotos = makitoPhotos();
   const searchJournal = createSearchJournal(journalWriter(prisma));
   const app = buildApp({
@@ -53,7 +59,7 @@ export async function startServer(): Promise<void> {
     checkDatabase: () => prisma.$queryRaw`SELECT 1`,
     auth: { service: createAuthService(prisma), isCookieSecure: !isLoopbackHostname(config.host) },
     users: createUsersService(prisma),
-    search: searchService(prisma, parser),
+    search: searchService(prisma, parser, checker),
     searchRatePerMinute: config.searchRatePerMinute,
     searchJournal,
     searchSettings: createSearchSettingsService(prisma),

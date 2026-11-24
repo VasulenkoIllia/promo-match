@@ -31,6 +31,10 @@ export interface JournalEntry {
   hasPhoto: boolean;
   photo: Uint8Array | null;
   photoSizeBytes: number | null;
+  // The other photos of the same product, each kept as photo is, one over the bound as no bytes, so each lies at the
+  // place of its size
+  morePhotos: Uint8Array[];
+  morePhotoSizes: number[];
   embeddingModel: string;
   filters: SearchFilters;
   resultLimit: number;
@@ -52,9 +56,13 @@ export interface SearchJournal {
   settle(): Promise<void>;
 }
 
+// An empty photo in more_photos: one over MAX_JOURNAL_PHOTO_BYTES, its size alone kept
+const NOT_KEPT = new Uint8Array();
+
 export function journalEntry(searchId: string, userId: number, input: SearchInput, response: SearchResponse,
   settings: SearchSettings): JournalEntry {
   const photo = input.image?.bytes;
+  const morePhotos = (input.moreImages ?? []).map((image) => image.bytes);
   return {
     searchId,
     userId,
@@ -63,6 +71,8 @@ export function journalEntry(searchId: string, userId: number, input: SearchInpu
     hasPhoto: photo !== undefined,
     photo: photo && photo.length <= MAX_JOURNAL_PHOTO_BYTES ? photo : null,
     photoSizeBytes: photo?.length ?? null,
+    morePhotos: morePhotos.map((bytes) => (bytes.length <= MAX_JOURNAL_PHOTO_BYTES ? bytes : NOT_KEPT)),
+    morePhotoSizes: morePhotos.map((bytes) => bytes.length),
     embeddingModel: input.model,
     filters: input.filters,
     resultLimit: input.limit,

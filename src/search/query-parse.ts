@@ -169,29 +169,72 @@ async function callWithRetry(create: CreateMessage, body: Anthropic.MessageCreat
   }
 }
 
+// A call at list prices before it goes: the prompt and the input counted generously, the output at its cap
+export function callPriceUsd(model: QueryParseModel, chars: number, maxTokens: number): number {
+  const { inputUsdPerMTok, outputUsdPerMTok } = QUERY_PARSE_MODELS[model];
+  return (Math.ceil(chars / CHARS_PER_TOKEN) * inputUsdPerMTok + maxTokens * outputUsdPerMTok) / 1_000_000;
+}
+
+// One call of the model within the deadline, with the one retry, its failures in our own words: the reading's and the
+// feature check's (src/search/feature-check.ts). The answer's JSON comes back as text, to be checked by the caller.
+export async function askModel(create: CreateMessage, body: Anthropic.MessageCreateParamsNonStreaming, signal: AbortSignal,
+  timeoutMs: number): Promise<{ json: string; usage: Usage }> {
+  const deadline = AbortSignal.any([signal, AbortSignal.timeout(timeoutMs)]);
+  let answer: unknown;
+  try {
+    answer = await callWithRetry(create, body, deadline, performance.now() + timeoutMs);
+  } catch (error) {
+    if (signal.aborted) throw signal.reason;
+    throw callFailure(error, deadline, timeoutMs);
+  }
+  const json = answerText(answer);
+  const { usage } = answer as Anthropic.Message;
+  return { json, usage: { inputTokens: Number(usage.input_tokens), outputTokens: Number(usage.output_tokens) } };
+}
+
+type ParseRequest = Omit<Anthropic.MessageCreateParamsNonStreaming, "model" | "messages">;
+
+// A text read alone, or as details of the photo beside it (src/search/query-parse-contract.ts, systemPrompt)
+interface Prompt {
+  system: string;
+  // All a call sends but the model and the text; a change in any of it but the cap reads every text again
+  request: ParseRequest;
+  promptSha256: string;
+}
+
+export interface ParseOptions {
+  isWithPhoto?: boolean;
+}
+
 export class QueryParser {
-  readonly #system: string;
   readonly #schema: Record<string, unknown>;
   readonly #codes: ReadonlySet<string>;
-  // All a call sends but the model and the text; a change in any of it but the cap reads every text again
-  readonly #request: Omit<Anthropic.MessageCreateParamsNonStreaming, "model" | "messages">;
-  readonly #promptSha256: string;
+  readonly #alone: Prompt;
+  readonly #withPhoto: Prompt;
 
   // createMessage undefined: no key, a text not read before is unavailable and the search runs on the text as it is
   constructor(readonly model: QueryParseModel, private readonly budget: DailyBudget, categories: CategoryEntry[],
     private readonly readings: QueryReadings, private readonly createMessage: CreateMessage | undefined,
     private readonly timeoutMs = PARSE_TIMEOUT_MS) {
     const codes = categories.map((entry) => entry.code);
-    this.#system = systemPrompt(categories);
     this.#schema = outputSchema(codes);
     this.#codes = new Set(codes);
-    this.#request = {
+    this.#alone = this.#prompt(systemPrompt(categories));
+    this.#withPhoto = this.#prompt(systemPrompt(categories, true));
+  }
+
+  #prompt(system: string): Prompt {
+    const request: ParseRequest = {
       max_tokens: MAX_TOKENS,
-      system: this.#system,
+      system,
       // Thinking stays adaptive (it cannot be turned off on Opus 5.5); low effort keeps it short
       output_config: { effort: "low", format: { type: "json_schema", schema: this.#schema } },
     };
-    this.#promptSha256 = sha256(JSON.stringify({ ...this.#request, max_tokens: KEYED_MAX_TOKENS }));
+    return { system, request, promptSha256: sha256(JSON.stringify({ ...request, max_tokens: KEYED_MAX_TOKENS })) };
+  }
+
+  #promptOf({ isWithPhoto }: ParseOptions): Prompt {
+    return isWithPhoto ? this.#withPhoto : this.#alone;
   }
 
   get isConfigured(): boolean {
@@ -200,20 +243,19 @@ export class QueryParser {
 
   // A call at list prices before it goes: the prompt, the schema and the query counted generously, the output at its
   // cap. The retry is counted once, though the API may bill each attempt.
-  priceUsd(text: string): number {
-    const chars = this.#system.length + JSON.stringify(this.#schema).length + text.length;
-    const { inputUsdPerMTok, outputUsdPerMTok } = QUERY_PARSE_MODELS[this.model];
-    return (Math.ceil(chars / CHARS_PER_TOKEN) * inputUsdPerMTok + MAX_TOKENS * outputUsdPerMTok) / 1_000_000;
+  priceUsd(text: string, options: ParseOptions = {}): number {
+    const chars = this.#promptOf(options).system.length + JSON.stringify(this.#schema).length + text.length;
+    return callPriceUsd(this.model, chars, MAX_TOKENS);
   }
 
   // Never fails the search for the model's sake, only for a mistake of ours, the database's among them; the search's own
   // deadline or a stop still stops it. A kept answer the check has outgrown is unavailable like any answer out of shape.
-  async parse(text: string, signal: AbortSignal): Promise<QueryParse> {
-    const key = readingKey(this.model, this.#promptSha256, text);
+  async parse(text: string, signal: AbortSignal, options: ParseOptions = {}): Promise<QueryParse> {
+    const key = readingKey(this.model, this.#promptOf(options).promptSha256, text);
     try {
       const kept = await this.readings.find(key);
       if (kept !== undefined) return this.#reading(kept, null);
-      const { answer, usage } = await this.#ask(text, signal);
+      const { answer, usage } = await this.#ask(text, signal, options);
       return this.#reading(await this.readings.keep(key, answer), usage);
     } catch (error) {
       if (signal.aborted) throw signal.reason;
@@ -233,27 +275,16 @@ export class QueryParser {
   }
 
   // The answer comes back checked: one out of the contract is not kept
-  async #ask(text: string, signal: AbortSignal) {
+  async #ask(text: string, signal: AbortSignal, options: ParseOptions) {
     if (!this.createMessage) throw new ParseFailed("not-configured", "ANTHROPIC_API_KEY is not set");
     signal.throwIfAborted();
-    this.budget.reserve(this.priceUsd(text));
+    this.budget.reserve(this.priceUsd(text, options));
     const body: Anthropic.MessageCreateParamsNonStreaming = {
-      model: this.model, ...this.#request, messages: [{ role: "user", content: text }],
+      model: this.model, ...this.#promptOf(options).request, messages: [{ role: "user", content: text }],
     };
-    const deadline = AbortSignal.any([signal, AbortSignal.timeout(this.timeoutMs)]);
-    let answer: unknown;
-    try {
-      answer = await callWithRetry(this.createMessage, body, deadline, performance.now() + this.timeoutMs);
-    } catch (error) {
-      if (signal.aborted) throw signal.reason;
-      throw callFailure(error, deadline, this.timeoutMs);
-    }
-    const json = answerText(answer);
+    const { json, usage } = await askModel(this.createMessage, body, signal, this.timeoutMs);
     readParsedQuery(json, this.#codes);
-    const { usage } = answer as Anthropic.Message;
-    return {
-      answer: json, usage: { inputTokens: Number(usage.input_tokens), outputTokens: Number(usage.output_tokens) },
-    };
+    return { answer: json, usage };
   }
 }
 
@@ -269,7 +300,7 @@ export function queryParseModelFromEnv(): QueryParseModel {
 // The key comes from ANTHROPIC_API_KEY only, never from a login profile of the machine. The address and the log level
 // are set here rather than taken from ANTHROPIC_BASE_URL and ANTHROPIC_LOG: a proxy of the shell would get the key and
 // the text, and the SDK's debug log prints the request's body. ANTHROPIC_CUSTOM_HEADERS the SDK cannot be told to skip.
-export function queryParserFromEnv(budget: DailyBudget, readings: QueryReadings, model = queryParseModelFromEnv()): QueryParser {
+export function createMessageFromEnv(): CreateMessage | undefined {
   const apiKey = process.env.ANTHROPIC_API_KEY;
   if (apiKey && !API_KEY_SHAPE.test(apiKey)) {
     throw new ConfigError("ANTHROPIC_API_KEY has a character a header cannot carry (a space or a line break?)");
@@ -277,6 +308,10 @@ export function queryParserFromEnv(budget: DailyBudget, readings: QueryReadings,
   const client = apiKey
     ? new Anthropic({ apiKey, baseURL: API_URL, logLevel: "off", maxRetries: 0, timeout: ATTEMPT_TIMEOUT_MS })
     : undefined;
-  const createMessage: CreateMessage | undefined = client && ((body, signal) => client.messages.create(body, { signal }));
+  return client && ((body, signal) => client.messages.create(body, { signal }));
+}
+
+export function queryParserFromEnv(budget: DailyBudget, readings: QueryReadings, model = queryParseModelFromEnv(),
+  createMessage = createMessageFromEnv()): QueryParser {
   return new QueryParser(model, budget, loadTaxonomy().entries, readings, createMessage);
 }

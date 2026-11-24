@@ -17,6 +17,7 @@ import { signedInUser } from "../auth/routes.js";
 import { InputRejected, ProviderError } from "../embeddings/api.js";
 import { BudgetReached } from "../embeddings/batch.js";
 import { ModelNotConfigured, SearchInputError, SearchTimedOut } from "./errors.js";
+import type { FeatureCheck } from "./feature-check.js";
 import { journalEntry, journalFailure, type SearchJournal } from "./journal.js";
 import type { QueryParse } from "./query-parse.js";
 import {
@@ -64,6 +65,12 @@ function loggedParse(parse: QueryParse | null): Record<string, unknown> | null {
   return { model: parse.model, status: parse.status, usage: parse.usage, dropped: parse.dropped };
 }
 
+// A feature check by its counts or the reason it failed: neither the phrase nor the texts it read
+function loggedCheck(check: FeatureCheck): Record<string, unknown> {
+  if (check.status === "unavailable") return { model: check.model, status: check.status, reason: check.reason, message: check.message };
+  return { model: check.model, status: check.status, checked: check.checked, fits: check.fits, against: check.against, usage: check.usage };
+}
+
 interface LoggedSearch {
   logged: Record<string, unknown>;
   warnings: string[];
@@ -74,10 +81,12 @@ interface LoggedSearch {
 export function loggedSearch(response: SearchResponse): LoggedSearch {
   const parse = response.queryParse;
   const logged = { model: response.model, lists: response.lists, results: response.results.length,
-    isComplete: response.isComplete, queryParse: loggedParse(parse), tookMs: response.tookMs };
+    isComplete: response.isComplete, queryParse: loggedParse(parse), featureChecks: response.featureChecks.map(loggedCheck),
+    tookMs: response.tookMs };
   const warnings = [
     ...(response.isComplete ? [] : ["a list through the index stopped short, the results may be incomplete"]),
     ...(parse?.status === "unavailable" ? ["the text was not parsed and went as it is"] : []),
+    ...(response.featureChecks.some((check) => check.status === "unavailable") ? ["a feature check failed, its order stayed"] : []),
   ];
   return { logged, warnings, isParseRejected: parse?.status === "unavailable" && parse.reason === "rejected" };
 }

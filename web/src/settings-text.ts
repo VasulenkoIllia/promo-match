@@ -1,18 +1,26 @@
 // The words of the search settings (SettingsFields.tsx, SearchSettingsView.tsx, SearchSettingsBlock.tsx), kept beside
 // text.ts, whose rules they follow
 import type { ApiFailure } from "./api";
-import type { LiftLevel, PhotoOrder, SearchSettings, SettingKey } from "./search-settings";
+import type { LiftLevel, PhotoOrder, PhotoText, SearchSettings, SettingKey } from "./search-settings";
 import type { ErrorText } from "./text";
 import { defaultStatusText, momentText, statusErrorText } from "./users-text";
 
-const PHOTO_ORDER_NAMES: Record<PhotoOrder, string> = { mixed: "Змішаний", "photo-heavier": "Фото важливіше", "photo-decides": "Фото вирішує" };
-const LEVEL_NAMES: Record<LiftLevel, string> = { off: "Вимкнено", weak: "Слабко", strong: "Сильно" };
+// The values of every choice: no two settings share a value
+const CHOICE_NAMES: Record<PhotoOrder | PhotoText | LiftLevel, string> = {
+  mixed: "Змішаний", "photo-heavier": "Фото важливіше", "photo-decides": "Фото вирішує",
+  separate: "Окремий запит", refine: "Уточнює фото",
+  off: "Вимкнено", weak: "Слабко", strong: "Сильно",
+};
 
 // A name and one line of what it does, per setting
 const SETTINGS: Record<SettingKey, { name: string; hint: string }> = {
   photoOrder: {
     name: "Порядок, коли є фото",
     hint: "Скільки важить схожість фото поруч з описами й текстом запиту: однаково, у 5 разів більше чи лише вона.",
+  },
+  photoText: {
+    name: "Текст поруч із фото",
+    hint: "Окремий запит: текст шукає сам, поруч із фото. Уточнює фото: текст описує товар на фото й лише міняє порядок того, що знайшло фото.",
   },
   isAllModelPhotos: {
     name: "Усі фото товару",
@@ -29,10 +37,22 @@ const SETTINGS: Record<SettingKey, { name: string; hint: string }> = {
     name: "Суворі умови з тексту",
     hint: "Піднімати товари, де каталог підтверджує об'єм, розмір, друк чи аркуші з опису. Каталоги кажуть про це неоднаково повно.",
   },
+  isFeatureCheck: {
+    name: "Перевіряти ознаки через Claude",
+    hint: "Claude читає перші 48 результатів і ставить першими ті, що мають усі ознаки з запиту. Пошук з текстом триває на кілька секунд довше, і кожен такий пошук робить невеликий платний запит до Claude.",
+  },
   colorLift: { name: "Піднімати названий колір", hint: "Товари, що мають варіант кольору з запиту, стоять вище." },
+  isColorFirst: {
+    name: "Спершу названий колір",
+    hint: "Коли запит називає колір, показані результати починаються з цього кольору («Порядок показаних»). Порядок можна змінити.",
+  },
   categoryLift: {
     name: "Піднімати названу категорію",
     hint: "Товари категорії з запиту стоять вище. Слово категорії поруч із фото не змішується з фото.",
+  },
+  isOtherTypeSink: {
+    name: "Опускати інші типи товару",
+    hint: "Товари іншої категорії, ніж названа в тексті, стоять нижче. Товари без категорії лишаються на своєму місці.",
   },
   isExclusionSink: { name: "Опускати те, що запит виключає", hint: "Товари з матеріалом чи кольором, який запит виключає, стоять нижче." },
 };
@@ -47,7 +67,7 @@ export function settingHint(key: SettingKey): string {
 
 export function valueName(value: SearchSettings[SettingKey]): string {
   if (typeof value === "boolean") return value ? "увімкнено" : "вимкнено";
-  return value in PHOTO_ORDER_NAMES ? PHOTO_ORDER_NAMES[value as PhotoOrder] : LEVEL_NAMES[value as LiftLevel];
+  return CHOICE_NAMES[value];
 }
 
 function settingsStatusText(status: number): string {

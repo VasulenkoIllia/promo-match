@@ -58,6 +58,8 @@ export type StoreFilters = Omit<SearchFilters, "sharedCategories"> & {
   // Facts no screen filters by: only the second pass holds a list to them (src/search/condition-pass.ts)
   printTechniques?: PrintTechnique[];
   sheets?: Partial<ValueRange>;
+  // Only these models: a text beside a photo orders what the photo's lists found (src/search/search.ts, refined)
+  modelIds?: number[];
 };
 
 // The last complete import of each source (source id to sync_run id), read once per search (readFreshRuns)
@@ -160,6 +162,7 @@ function factFilters({ volumeMl, materials, sizeCm, printTechniques, sheets }: S
 // active variant (with fresh stock when asked). On product_model m joined with source s.
 function modelFilter(filters: StoreFilters, freshRuns: FreshRuns): Prisma.Sql {
   const parts = [Prisma.sql`m.is_active`];
+  if (filters.modelIds) parts.push(Prisma.sql`m.id = ANY(${filters.modelIds}::integer[])`);
   if (filters.sources?.length) {
     parts.push(Prisma.sql`s.code IN (SELECT jsonb_array_elements_text(${jsonParam(filters.sources)}::jsonb))`);
   }
@@ -397,15 +400,16 @@ export async function readModelColors(db: PrismaClient, modelIds: number[]): Pro
   return new Map(rows.map(({ modelId, colors }) => [modelId, colors ?? []]));
 }
 
-// The given models that the categories cover, by the same mapping as the filter; one read per search, bounded by the
-// rows of its lists
-export async function readModelsInCategories(db: PrismaClient, modelIds: number[], categoryIds: number[]): Promise<Set<number>> {
+// The given models that the categories cover, by the same mapping as the filter, or that any category covers (null);
+// one read per search, bounded by the rows of its lists
+export async function readModelsInCategories(db: PrismaClient, modelIds: number[], categoryIds: number[] | null):
+  Promise<Set<number>> {
   if (!modelIds.length) return new Set();
+  const inCategories = categoryIds === null ? Prisma.empty : Prisma.sql`AND sc.category_id = ANY(${categoryIds}::integer[])`;
   const rows = await db.$queryRaw<{ id: number }[]>`
     SELECT m.id FROM product_model m
     WHERE m.id = ANY(${modelIds}::integer[]) AND EXISTS (SELECT 1 FROM source_category sc
-      WHERE sc.source_id = m.source_id AND sc.path = m.category->'en'
-        AND sc.category_id = ANY(${categoryIds}::integer[]))`;
+      WHERE sc.source_id = m.source_id AND sc.path = m.category->'en' ${inCategories})`;
   return new Set(rows.map((row) => row.id));
 }
 

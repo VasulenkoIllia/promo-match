@@ -2,10 +2,11 @@
 // POST /api/search (src/search/), against the database of DATABASE_URL. Reads only; the text is read by Claude
 // (QUERY_PARSE_MODEL, under QUERY_PARSE_BUDGET_USD) and the query embedded by the paid provider of the model, under
 // SEARCH_BUDGET_USD.
-//   pnpm run search [--text "<text>"] [--image <file.jpg|png>] [--model <name>|all] [--source axpol|midocean]...
+//   pnpm run search [--text "<text>"] [--image <file.jpg|png>]... [--model <name>|all] [--source axpol|midocean]...
 //     [--category "<source>:<level 1>[ > <level 2>...]"]... [--shared-category <code>]... [--min-stock <n>]
 //     [--limit <n>] [--lists image-photo,image-text,text-photo,text-text] [--no-parse-query] [--parse-model <name>]
 //     [--condition-pass] [--settings '<json>'] [--json]
+// --image up to 4 times: photos of one product, each with lists of its own (src/search/rank.ts, combineLists).
 // --shared-category takes a code of the shared list (pnpm run categories:sync, src/categories/taxonomy.json): a group
 // ("drinkware") or a category ("drinkware.mugs"). --model all runs the query through every model, one after the
 // other, with the text read once. --no-parse-query embeds the text as it is; --parse-model reads it with another
@@ -24,12 +25,13 @@ import {
 } from "../src/search/models.js";
 import { isListName, type ListName } from "../src/search/rank.js";
 import { ModelNotConfigured, SearchInputError } from "../src/search/errors.js";
+import { FeatureChecker } from "../src/search/feature-check.js";
 import {
-  isQueryParseModel, QUERY_PARSE_MODEL_NAMES, type QueryParse, type QueryParseModel, queryParseModelFromEnv,
+  createMessageFromEnv, isQueryParseModel, QUERY_PARSE_MODEL_NAMES, type QueryParse, type QueryParseModel, queryParseModelFromEnv,
   queryParserFromEnv,
 } from "../src/search/query-parse.js";
 import { postgresReadings } from "../src/search/query-readings.js";
-import { queryImage, searchInput, type SearchInput } from "../src/search/request.js";
+import { MAX_QUERY_IMAGES, queryImage, searchInput, type SearchInput } from "../src/search/request.js";
 import {
   CODE_DEFAULT_SETTINGS, mergeSettings, type SearchSettings, settingsInput, storedSettings,
 } from "../src/search/settings.js";
@@ -89,7 +91,7 @@ async function parseOptions(argv: string[]): Promise<Options> {
     allowNegative: true,
     options: {
       text: { type: "string" },
-      image: { type: "string" },
+      image: { type: "string", multiple: true },
       model: { type: "string" },
       source: { type: "string", multiple: true },
       category: { type: "string", multiple: true },
@@ -119,7 +121,9 @@ async function parseOptions(argv: string[]): Promise<Options> {
   }
   const lists = values.lists?.split(",").map((name) => name.trim());
   if (lists?.some((name) => !isListName(name))) throw new ConfigError(`--lists takes names from image-photo, image-text, text-photo, text-text`);
-  const image = values.image === undefined ? undefined : queryImage(await readFile(values.image));
+  const images = await Promise.all((values.image ?? []).map(async (file) => queryImage(await readFile(file))));
+  if (images.length > MAX_QUERY_IMAGES) throw new ConfigError(`--image at most ${MAX_QUERY_IMAGES} times, got ${images.length}`);
+  const [image, ...moreImages] = images;
   const filters = {
     sources: values.source, categories: values.category?.map(parseCategory), sharedCategories: values["shared-category"],
     minStock: positiveInteger("min-stock", values["min-stock"]),
@@ -127,7 +131,7 @@ async function parseOptions(argv: string[]): Promise<Options> {
   const settings = mergeSettings(CODE_DEFAULT_SETTINGS, parseSettings(values.settings),
     { isParseQuery: values["parse-query"], isConditionPass: values["condition-pass"] });
   const inputs = models.map((model) => searchInput({
-    text: values.text, image, model, filters, limit: positiveInteger("limit", values.limit),
+    text: values.text, image, ...(moreImages.length ? { moreImages } : {}), model, filters, limit: positiveInteger("limit", values.limit),
     lists: lists as ListName[] | undefined, ...settingsInput(settings),
   }));
   return { inputs, parseModel, isJson: values.json };
@@ -170,6 +174,11 @@ function parseLine(parse: QueryParse): string {
 function print(response: SearchResponse): void {
   console.log(`\n${response.model}: ${response.results.length} models, lists ${response.lists.join(", ")}, ${response.tookMs} ms`);
   if (response.queryParse) console.log(`  query: ${parseLine(response.queryParse)}`);
+  for (const check of response.featureChecks) {
+    console.log(check.status === "ok"
+      ? `  features: ${check.model} checked ${check.checked}, ${check.fits} fit, ${check.against} against`
+      : `  features: not checked, ${check.model} unavailable (${check.reason}): ${check.message}`);
+  }
   if (!response.isComplete) console.log("  may be incomplete: a list through the index stopped short of its rows");
   for (const result of response.results) {
     const lists = Object.entries(result.lists).map(([name, list]) => `${name} #${list.rank} ${list.similarity.toFixed(3)}`);
@@ -192,8 +201,11 @@ async function main(): Promise<number> {
     const embedder = new QueryEmbedder(dailyBudgetFromEnv("SEARCH_BUDGET_USD"));
     // Every model's key before the first paid call, so --model all does not stop after paying for the first
     for (const input of inputs) embedder.provider(input.model);
-    const parser = queryParserFromEnv(dailyBudgetFromEnv("QUERY_PARSE_BUDGET_USD"), postgresReadings(db), parseModel);
-    const service = createSearchService(db, embedder, parser);
+    // The reading and the feature check share Claude's key, each with a day's limit of its own, as on the server
+    const createMessage = createMessageFromEnv();
+    const parser = queryParserFromEnv(dailyBudgetFromEnv("QUERY_PARSE_BUDGET_USD"), postgresReadings(db), parseModel, createMessage);
+    const checker = new FeatureChecker(parseModel, dailyBudgetFromEnv("FEATURE_CHECK_BUDGET_USD"), createMessage);
+    const service = createSearchService(db, embedder, parser, {}, checker);
     const responses: SearchResponse[] = [];
     for (const input of inputs) {
       const signal = AbortSignal.any([controller.signal, AbortSignal.timeout(SEARCH_TIMEOUT_MS)]);

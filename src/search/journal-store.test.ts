@@ -85,7 +85,7 @@ describe("pruneSearchJournal", () => {
 describe("journalWriter", () => {
   const entry: JournalEntry = {
     searchId: "3f2b1c9e-7a46-4e0b-9d11-2c5a8f6e1b70", userId: 4, queryText: "mug", queryParse: null, hasPhoto: true,
-    photo: Buffer.from([0xff, 0xd8, 0xff, 0xe0]), photoSizeBytes: 4, embeddingModel: "gemini-embedding-2/1536",
+    photo: Buffer.from([0xff, 0xd8, 0xff, 0xe0]), photoSizeBytes: 4, morePhotos: [], morePhotoSizes: [], embeddingModel: "gemini-embedding-2/1536",
     filters: { minStock: 10 }, resultLimit: 100, isParseQuery: true, isConditionPass: false,
     settings: { ...CODE_DEFAULT_SETTINGS, photoOrder: "photo-decides" },
     results: [{ modelId: 7, rank: 1, confidencePercent: 90, photos: 2 }], tookMs: 812,

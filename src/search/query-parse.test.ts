@@ -100,6 +100,29 @@ describe("QueryParser", () => {
     expect(again.status === "ok" && again.suggestedFilters.colors).toEqual(["red"]);
   });
 
+  it("reads a text beside a photo with a prompt of its own, kept apart from the reading of the text alone", async () => {
+    const { create, bodies } = fakeCreate(answered({}));
+    const reader = parser(create);
+    await reader.parse("нержавейка черная", signal());
+    await reader.parse("нержавейка черная", signal(), { isWithPhoto: true });
+    await reader.parse("нержавейка черная", signal(), { isWithPhoto: true });
+    expect(bodies).toHaveLength(2);
+    expect(bodies[0]?.system).not.toContain("comes with a photo of one product");
+    expect(bodies[1]?.system).toContain("comes with a photo of one product");
+    expect(reader.priceUsd("x", { isWithPhoto: true })).toBeGreaterThan(reader.priceUsd("x"));
+  });
+
+  it("tells a reading beside a photo that a part the text names is the photo's product's, and the text alone nothing new", async () => {
+    const { create, bodies } = fakeCreate(answered({}));
+    const reader = parser(create);
+    await reader.parse("цветная ручка карабин", signal());
+    await reader.parse("цветная ручка карабин", signal(), { isWithPhoto: true });
+    expect(bodies[0]?.system).not.toContain("never a pen or a product of its own");
+    expect(bodies[0]?.system).toContain("names only a price, a quantity, a colour, a material or a print technique stays empty");
+    expect(bodies[1]?.system).toContain("never a pen or a product of its own");
+    expect(bodies[1]?.system).toContain("names only a price or a quantity stays empty");
+  });
+
   it("does not remember a failure: the next search with the text asks again", async () => {
     const { create, bodies } = fakeCreate(new BadRequestError(400, {}, "bad", headers()), answered({}));
     const reader = parser(create);

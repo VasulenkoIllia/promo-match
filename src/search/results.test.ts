@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { assembleResults } from "./results.js";
+import { colorVariants } from "./color-photos.js";
+import { assembleResults, type ResultPhoto, withColorFirst } from "./results.js";
 import type { ModelRow, VariantRow } from "./store.js";
 
 const model = (id: number, coverPhotoUrl: string | null = null, coverThumbSha256: string | null = null): ModelRow => ({
@@ -80,5 +81,35 @@ describe("assembleResults", () => {
       expect(pageOf([runOut])).toBe("https://axpol.com/de/search/m1-02.html");
       expect(pageOf([])).toBeNull();
     });
+  });
+});
+
+describe("withColorFirst", () => {
+  const photo = (id: number | null, skus: string[]): ResultPhoto => ({
+    id, url: `https://cdn.test/${String(id)}.jpg`, urlLarge: null, thumbUrl: null, similarity: id === null ? null : 0.9, skus,
+  });
+  const green = [{ modelId: 1, sku: "M1-09" }];
+
+  it("keeps the photos when the first shows the colour, or the model has none of it", () => {
+    const photos = [photo(1, ["M1-09"]), photo(2, ["M1-05"])];
+    expect(withColorFirst(photos, green, photo(3, ["M1-09"]))).toBe(photos);
+    expect(withColorFirst(photos, [], photo(3, ["M1-09"]))).toBe(photos);
+  });
+
+  it("puts a matched photo of the colour first, else the colour's own photo, three at most", () => {
+    const matched = [photo(1, ["M1-05"]), photo(2, ["M1-09"])];
+    expect(withColorFirst(matched, green, photo(3, ["M1-09"])).map(({ id }) => id)).toEqual([2, 1]);
+    const red = [photo(1, ["M1-05"]), photo(2, ["M1-05"]), photo(4, ["M1-05"])];
+    expect(withColorFirst(red, green, photo(3, ["M1-09"])).map(({ id }) => id)).toEqual([3, 1, 2]);
+    expect(withColorFirst([photo(null, [])], green, photo(3, ["M1-09"])).map(({ id }) => id)).toEqual([3, null]);
+    expect(withColorFirst(red, green, undefined)).toBe(red);
+  });
+});
+
+describe("colorVariants", () => {
+  it("takes the variants of a colour asked by the search's own rule of colour names", () => {
+    const rows = [variant, { ...variant, sku: "M1-09", color: "Dark green" }, { ...variant, sku: "M1-10", color: null }];
+    expect(colorVariants(rows, ["green"])).toEqual([{ modelId: 1, sku: "M1-09" }]);
+    expect(colorVariants(rows, [])).toEqual([]);
   });
 });

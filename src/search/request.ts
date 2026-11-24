@@ -20,10 +20,17 @@ export const MAX_LIMIT = 100;
 export const MAX_TEXT_CHARS = 1_000;
 // The web app of stage 5 crops and shrinks the photo first; a phone photo as it is still fits
 export const MAX_QUERY_IMAGE_BYTES = 8 * 1024 * 1024;
+// Several photos of one product in a query (feedback item 14, owner's decision 2026-11-24): up to 4, all of them together
+// at most two phone photos as they are; the screen sends each as a JPEG of a few hundred kilobytes. The journal's CHECK
+// takes at most 3 after the first (migration search_journal_more_photos): a higher bound needs a migration too.
+export const MAX_QUERY_IMAGES = 4;
+const MAX_QUERY_IMAGES_BYTES = 2 * MAX_QUERY_IMAGE_BYTES;
 const MAX_IMAGE_BASE64_CHARS = Math.ceil(MAX_QUERY_IMAGE_BYTES / 3) * 4;
+const MAX_IMAGES_BASE64_CHARS = Math.ceil(MAX_QUERY_IMAGES_BYTES / 3) * 4;
 const DATA_URL_PREFIX = /^data:image\/(?:jpeg|png);base64,/;
-// Room for the base64 image and the rest of the body
-export const SEARCH_BODY_LIMIT_BYTES = MAX_IMAGE_BASE64_CHARS + 64 * 1024;
+const DATA_URL_ROOM = 32;
+// Room for the base64 images and the rest of the body
+export const SEARCH_BODY_LIMIT_BYTES = MAX_IMAGES_BASE64_CHARS + MAX_QUERY_IMAGES * DATA_URL_ROOM + 64 * 1024;
 const MAX_SOURCE_FILTERS = 50;
 const MAX_CATEGORY_FILTERS = 50;
 const MAX_CATEGORY_DEPTH = 5;
@@ -49,7 +56,10 @@ export interface QueryImage {
 
 export interface SearchInput {
   text?: string;
+  // The reference photo, the first when there are several: what has a photo or not reads it
   image?: QueryImage;
+  // The other photos of the same product, each with lists of its own (src/search/rank.ts, combineLists)
+  moreImages?: QueryImage[];
   model: SearchModelName;
   filters: SearchFilters;
   limit: number;
@@ -77,6 +87,13 @@ export interface SearchInput {
   offLists?: ListName[];
   // The photo lists read every photo of a model (the setting isAllModelPhotos), not its 3 in the search
   isAllPhotos?: boolean;
+  // A text beside a photo is read as details of the photo's product and orders only what the photo lists found (the
+  // setting photoText «refine»)
+  isPhotoRefine?: boolean;
+  // A model of another category than the reading names sinks (the setting isOtherTypeSink)
+  isOtherTypeSink?: boolean;
+  // Claude checks the features of the first models against the text (the setting isFeatureCheck)
+  isFeatureCheck?: boolean;
 }
 
 export const searchBodySchema = {
@@ -85,7 +102,12 @@ export const searchBodySchema = {
   properties: {
     text: { type: "string", maxLength: MAX_TEXT_CHARS },
     // Base64 of a JPEG or PNG, or a data URL of one
-    image: { type: "string", minLength: 1, maxLength: MAX_IMAGE_BASE64_CHARS + 32 },
+    image: { type: "string", minLength: 1, maxLength: MAX_IMAGE_BASE64_CHARS + DATA_URL_ROOM },
+    // Photos of one product, each as image; not with image
+    images: {
+      type: "array", minItems: 1, maxItems: MAX_QUERY_IMAGES,
+      items: { type: "string", minLength: 1, maxLength: MAX_IMAGE_BASE64_CHARS + DATA_URL_ROOM },
+    },
     model: { type: "string", enum: SEARCH_MODEL_NAMES },
     limit: { type: "integer", minimum: 1, maximum: MAX_LIMIT },
     parseQuery: { type: "boolean" },
@@ -145,12 +167,22 @@ export const searchBodySchema = {
 export interface SearchBody {
   text?: string;
   image?: string;
+  images?: string[];
   model?: SearchModelName;
   limit?: number;
   parseQuery?: boolean;
   conditionPass?: boolean;
   settings?: Partial<SearchSettings>;
   filters?: SearchFilters;
+}
+
+// The photos of a body: image, or images, never both; together within MAX_QUERY_IMAGES_BYTES
+function queryImages({ image, images }: Pick<SearchBody, "image" | "images">): QueryImage[] {
+  if (image !== undefined && images !== undefined) throw new SearchInputError("give image or images, not both");
+  const decoded = (images ?? (image === undefined ? [] : [image])).map(decodeBase64);
+  const bytes = decoded.reduce((sum, each) => sum + each.length, 0);
+  if (bytes > MAX_QUERY_IMAGES_BYTES) throw new SearchInputError(`the images are ${bytes} bytes, over ${MAX_QUERY_IMAGES_BYTES}`);
+  return decoded.map(queryImage);
 }
 
 // The photo's type and size come from its bytes (src/embeddings/image.ts), never from a name or a header
@@ -217,9 +249,11 @@ export function searchSettingsOf(body: Pick<SearchBody, "parseQuery" | "conditio
 
 // settings: the search's own, the route's searchSettingsOf over the admin's defaults; left out, the body's over the code's
 export function parseSearchBody(body: SearchBody, settings = searchSettingsOf(body, CODE_DEFAULT_SETTINGS)): SearchInput {
+  const [image, ...moreImages] = queryImages(body);
   return searchInput({
     text: body.text,
-    image: body.image === undefined ? undefined : queryImage(decodeBase64(body.image)),
+    image,
+    ...(moreImages.length ? { moreImages } : {}),
     model: body.model,
     limit: body.limit,
     ...settingsInput(settings),

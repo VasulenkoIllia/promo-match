@@ -29,7 +29,7 @@ const queryParse = {
 
 const response: SearchResponse = {
   model: "gemini-embedding-2/1536", lists: ["image-photo", "text-text"], isComplete: true, hasCloseMatch: true, queryParse,
-  tookMs: 812, costUsd: 0.0004, results: [result(1, 7, 90, 2), result(2, 3, null, 0)],
+  tookMs: 812, costUsd: 0.0004, featureChecks: [], results: [result(1, 7, 90, 2), result(2, 3, null, 0)],
 };
 
 // Not the defaults: the entry keeps what the search ran with
@@ -46,11 +46,18 @@ describe("journalEntry", () => {
     const entry = journalEntry(SEARCH_ID, 4, input, response, settings);
     expect(entry).toEqual({
       searchId: SEARCH_ID, userId: 4, queryText: "червона чашка", queryParse, hasPhoto: true, photo: jpeg(2_000),
-      photoSizeBytes: 2_000, embeddingModel: "gemini-embedding-2/1536", filters: { sources: ["axpol"], minStock: 10 },
+      photoSizeBytes: 2_000, morePhotos: [], morePhotoSizes: [], embeddingModel: "gemini-embedding-2/1536", filters: { sources: ["axpol"], minStock: 10 },
       resultLimit: 100, isParseQuery: true, isConditionPass: false, settings,
       results: [{ modelId: 7, rank: 1, confidencePercent: 90, photos: 2 }, { modelId: 3, rank: 2, confidencePercent: null, photos: 0 }],
       tookMs: 812,
     } satisfies JournalEntry);
+  });
+
+  it("keeps the other photos of the product at the places of their sizes, one over the bound as no bytes", () => {
+    const input = searchInput({ image: image(10), moreImages: [image(20), image(MAX_JOURNAL_PHOTO_BYTES + 1), image(30)], filters: {} });
+    const entry = journalEntry(SEARCH_ID, 4, input, response, settings);
+    expect(entry.morePhotos).toEqual([jpeg(20), new Uint8Array(), jpeg(30)]);
+    expect(entry.morePhotoSizes).toEqual([20, MAX_JOURNAL_PHOTO_BYTES + 1, 30]);
   });
 
   it("keeps no purchase price, variant or link of a result", () => {

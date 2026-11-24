@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
+import type { FeatureCheck } from "./api";
 import {
-  ownProductErrorText, priceSpanText, priceText, searchErrorText, signInErrorText, suggestedPriceText, text,
+  featureCheckText, ownProductErrorText, priceSpanText, priceText, searchErrorText, signInErrorText, suggestedPriceText, text,
 } from "./text";
 
 // Intl puts no-break spaces between digit groups and before units
@@ -42,6 +43,30 @@ describe("parse notes", () => {
       expect(text.parse.unavailable(reason)).not.toContain(reason);
     }
     expect(text.parse.unavailable("overloaded")).toContain("overloaded");
+  });
+});
+
+describe("featureCheckText", () => {
+  const usage = { inputTokens: 1, outputTokens: 1 };
+  const ok = (checked: number, fits: number, against: number): FeatureCheck =>
+    ({ status: "ok", model: "claude", checked, fits, against, usage });
+  const unavailable = (reason: string): FeatureCheck =>
+    ({ status: "unavailable", model: "claude", reason, message: "x" }) as FeatureCheck;
+
+  it("says how many of the first results Claude checked have every feature and how many are something else", () => {
+    expect(plain(featureCheckText([ok(48, 12, 9)]) ?? "")).toBe("Claude перевірив ознаки перших 48: 12 мають усі, 9 інший товар чи не те.");
+    expect(plain(featureCheckText([ok(10, 1, 0)]) ?? "")).toBe("Claude перевірив ознаки перших 10: 1 має усі, 0 інший товар чи не те.");
+  });
+
+  it("sums the products of the query checked, and says why one was not", () => {
+    expect(plain(featureCheckText([ok(30, 2, 1), ok(18, 3, 2), unavailable("timed-out")]) ?? ""))
+      .toBe("Claude перевірив ознаки перших 48: 5 мають усі, 3 інший товар чи не те. Ознаки не перевірено: Claude не відповів вчасно.");
+  });
+
+  it("explains a reason in the parse note's words, shows one it does not know as it is, and nothing for no check", () => {
+    expect(featureCheckText([unavailable("budget-spent")])).toBe("Ознаки не перевірено: денний ліміт Claude вичерпано.");
+    expect(featureCheckText([unavailable("overloaded")])).toBe("Ознаки не перевірено: overloaded.");
+    expect(featureCheckText([])).toBeNull();
   });
 });
 

@@ -6,6 +6,7 @@ import { NO_CONDITIONS } from "./conditions.js";
 import { SearchInputError } from "./errors.js";
 import type { QueryParse, QueryParser } from "./query-parse.js";
 import type { Conditions } from "./query-parse-contract.js";
+import { FeatureChecker } from "./feature-check.js";
 import { searchInput, type SearchInput } from "./request.js";
 import { createSearchService, DailyBudget, QueryEmbedder } from "./search.js";
 import { CODE_DEFAULT_SETTINGS, type SearchSettings, settingsInput } from "./settings.js";
@@ -14,6 +15,8 @@ import { CODE_DEFAULT_SETTINGS, type SearchSettings, settingsInput } from "./set
 vi.mock("../config.js", () => ({ ConfigError: class extends Error {}, required: () => "" }));
 
 const IMAGE_VECTOR = "[1,0]";
+// The vector of another photo of the product: any bytes but "x"
+const SECOND_IMAGE_VECTOR = "[1,1]";
 
 // The image's vector and the text's differ, so a list knows which input it compares
 function fakeProvider(): EmbeddingProvider & { calls: string[] } {
@@ -21,9 +24,9 @@ function fakeProvider(): EmbeddingProvider & { calls: string[] } {
   return {
     calls, name: "gemini-embedding-2/1536", dimensions: 2, maxImagesPerRequest: 1, maxTextsPerRequest: 1, maxImageBytesPerRequest: 1,
     maxImagePixels: 1, priceUsd: () => 0,
-    embedImages: () => {
+    embedImages: (images) => {
       calls.push("image");
-      return Promise.resolve({ vectors: [[1, 0]], usage: {} });
+      return Promise.resolve({ vectors: [images[0]?.bytes.toString() === "x" ? [1, 0] : [1, 1]], usage: {} });
     },
     embedTexts: (texts) => {
       calls.push(`text ${texts[0]?.text}`);
@@ -33,21 +36,33 @@ function fakeProvider(): EmbeddingProvider & { calls: string[] } {
 }
 
 interface Catalogue {
-  // Each list's models, best first
-  lists: { imagePhoto?: number[]; imageText?: number[]; textPhoto?: number[]; textText?: number[] };
+  // Each list's models, best first; secondPhoto: the photo-to-photo list of another photo of the product
+  lists: { imagePhoto?: number[]; imageText?: number[]; textPhoto?: number[]; textText?: number[]; secondPhoto?: number[] };
   colors?: Record<number, string[]>;
   materials?: Record<number, string[]>;
   inCategory?: number[];
+  // The models any shared category maps; inCategory when left out
+  mapped?: number[];
+}
+
+// The models a list is held to (src/search/store.ts, filters.modelIds): the one array of numbers among the values
+function heldTo(sql: string, values: unknown[]): number[] | undefined {
+  if (!sql.includes("m.id = ANY(")) return undefined;
+  return values.find((value): value is number[] => Array.isArray(value) && value.every((each) => typeof each === "number"));
 }
 
 // A database whose nearest queries find the catalogue's lists, and which knows its models' colours, materials and the
 // category drinkware.mugs (id 4)
-function fakeDb({ lists, colors = {}, materials = {}, inCategory = [] }: Catalogue): PrismaClient {
+function fakeDb({ lists, colors = {}, materials = {}, inCategory = [], mapped = inCategory }: Catalogue): PrismaClient {
   const ids = [...new Set(Object.values(lists).flat())];
   const nearest = (sql: string, values: unknown[]) => {
     const isPhoto = sql.includes("FROM photo_embedding");
-    const isImage = values.includes(IMAGE_VECTOR);
-    const found = (isPhoto ? (isImage ? lists.imagePhoto : lists.textPhoto) : (isImage ? lists.imageText : lists.textText)) ?? [];
+    const isSecond = values.includes(SECOND_IMAGE_VECTOR);
+    const isImage = isSecond || values.includes(IMAGE_VECTOR);
+    const photoList = isSecond ? lists.secondPhoto : lists.imagePhoto;
+    const all = (isPhoto ? (isImage ? photoList : lists.textPhoto) : (isImage ? lists.imageText : lists.textText)) ?? [];
+    const held = heldTo(sql, values);
+    const found = held ? all.filter((modelId) => held.includes(modelId)) : all;
     return found.map((modelId, index) => (isPhoto
       ? { modelId, photoId: modelId * 10, imageSha256: `p${modelId}`, distance: 0.1 + index / 100 }
       : { modelId, distance: 0.1 + index / 100 }));
@@ -63,12 +78,18 @@ function fakeDb({ lists, colors = {}, materials = {}, inCategory = [] }: Catalog
       return ids.map((id) => ({ id, volumeMl: null, materials: materials[id] ?? [], sizesCm: [], printTechniques: [], sheets: null, gsm: null }));
     }
     if (sql.includes("FROM category g")) return [{ code: "drinkware.mugs", categoryId: 4 }];
-    if (sql.includes("source_category sc")) return inCategory.map((id) => ({ id }));
+    if (sql.includes("source_category sc")) return (sql.includes("category_id = ANY") ? inCategory : mapped).map((id) => ({ id }));
+    if (sql.includes("AS description")) {
+      return ids.map((modelId) => ({ modelId, name: `Mug ${modelId}`, description: null, materials: [], volumeMl: null, colors: [] }));
+    }
     return [];
   };
   return {
-    $queryRaw: (query: readonly string[] | Prisma.Sql, ...values: unknown[]) => Promise.resolve(query instanceof Prisma.Sql
-      ? answer(query.sql, query.values) : answer(query.join(""), values)),
+    // A tagged template is put together as Prisma does it, the fragments inside it included
+    $queryRaw: (query: readonly string[] | Prisma.Sql, ...values: unknown[]) => {
+      const sql = query instanceof Prisma.Sql ? query : new Prisma.Sql(query, values);
+      return Promise.resolve(answer(sql.sql, sql.values));
+    },
     $transaction: (queries: Promise<unknown>[]) => Promise.all(queries),
   } as unknown as PrismaClient;
 }
@@ -83,19 +104,21 @@ function reading(products: string[], suggested: { colors?: string[]; sharedCateg
   };
 }
 
-function run(catalogue: Catalogue, input: Pick<SearchInput, "text" | "image">, settings: Partial<SearchSettings> = {},
-  parse: QueryParse = reading(["red mug"])) {
+function run(catalogue: Catalogue, input: Pick<SearchInput, "text" | "image" | "moreImages">, settings: Partial<SearchSettings> = {},
+  parse: QueryParse = reading(["red mug"]), checker?: FeatureChecker) {
   const provider = fakeProvider();
   const texts: string[] = [];
+  const withPhoto: boolean[] = [];
   const parser: Pick<QueryParser, "parse"> = {
-    parse: (text) => {
+    parse: (text, _signal, options) => {
       texts.push(text);
+      withPhoto.push(Boolean(options?.isWithPhoto));
       return Promise.resolve(parse);
     },
   };
-  const service = createSearchService(fakeDb(catalogue), new QueryEmbedder(new DailyBudget(1), () => provider), parser);
+  const service = createSearchService(fakeDb(catalogue), new QueryEmbedder(new DailyBudget(1), () => provider), parser, {}, checker);
   const searched = searchInput({ ...input, filters: {}, ...settingsInput({ ...CODE_DEFAULT_SETTINGS, ...settings }) });
-  return { provider, texts, response: service.search(searched, AbortSignal.timeout(1000)) };
+  return { provider, texts, withPhoto, response: service.search(searched, AbortSignal.timeout(1000)) };
 }
 
 const idsOf = async ({ response }: ReturnType<typeof run>) => (await response).results.map((result) => result.modelId);
@@ -215,5 +238,119 @@ describe("«Опускати те, що запит виключає»", () => {
     const parse = reading(["mug"], {}, { ...NO_CONDITIONS, excludedColors: ["black"] });
     expect(await idsOf(run(black, text, {}, parse))).toEqual([1, 2]);
     expect(await idsOf(run(black, text, { isExclusionSink: false }, parse))).toEqual([2, 1]);
+  });
+});
+
+describe("several photos of one product", () => {
+  const side = { bytes: Buffer.from("y"), info: image.info };
+  const catalogue: Catalogue = { lists: { imagePhoto: [1, 2, 3], secondPhoto: [2, 3, 4] } };
+
+  it("combines each photo's list into one, a model near both photos first", async () => {
+    const search = run(catalogue, { image, moreImages: [side] });
+    const response = await search.response;
+    expect(response.results.map((result) => result.modelId)).toEqual([2, 3, 1, 4]);
+    expect(response.lists).toEqual(["image-photo", "image-text"]);
+    expect(search.provider.calls).toEqual(["image", "image"]);
+  });
+
+  it("searches by one photo as before", async () => {
+    expect(await idsOf(run(catalogue, { image }))).toEqual([1, 2, 3]);
+  });
+});
+
+describe("«Текст поруч із фото»", () => {
+  // The photo finds 1 and 2; the text alone 3 first, then 2 over 1
+  const catalogue: Catalogue = { lists: { imagePhoto: [1, 2], imageText: [2, 1], textPhoto: [3, 2, 1], textText: [3, 2, 1] } };
+
+  it("reads the text as a query of its own by default, which brings a model the photo did not find", async () => {
+    const search = run(catalogue, both);
+    expect(await idsOf(search)).toEqual([2, 1, 3]);
+    expect(search.withPhoto).toEqual([false]);
+  });
+
+  it("orders only what the photo found when the text refines it, read as the details of the photo's product", async () => {
+    const search = run(catalogue, both, { photoText: "refine" });
+    expect(await idsOf(search)).toEqual([2, 1]);
+    expect(search.withPhoto).toEqual([true]);
+  });
+
+  it("takes the photo's product alone, and a text of no product as it is, over the photo's models too", async () => {
+    const two = run(catalogue, both, { photoText: "refine" }, reading(["mug", "pen"]));
+    await two.response;
+    expect(two.provider.calls.sort()).toEqual(["image", "text mug"]);
+    const none = run(catalogue, both, { photoText: "refine" }, reading([]));
+    expect(await idsOf(none)).toEqual([2, 1]);
+    expect(none.provider.calls.sort()).toEqual(["image", "text червона чашка"]);
+  });
+
+  it("reads a text without a photo as before", async () => {
+    const search = run(catalogue, text, { photoText: "refine" });
+    expect(await idsOf(search)).toEqual([3, 2, 1]);
+    expect(search.withPhoto).toEqual([false]);
+  });
+});
+
+describe("«Опускати інші типи товару»", () => {
+  // By the text 1 a little above 3 and 3 above 2; 1 is of another category, 2 a mug, 3 of no category
+  const catalogue: Catalogue = { lists: { textPhoto: [1, 3, 2], textText: [1, 3, 2] }, inCategory: [2], mapped: [1, 2] };
+  const parse = reading(["mug with a carabiner handle"], { sharedCategories: ["drinkware.mugs"] });
+
+  it("sinks a model of another category, keeps one no category maps, and moves nothing when off", async () => {
+    expect(await idsOf(run(catalogue, text, { categoryLift: "off" }, parse))).toEqual([1, 3, 2]);
+    expect(await idsOf(run(catalogue, text, { categoryLift: "off", isOtherTypeSink: true }, parse))).toEqual([3, 2, 1]);
+  });
+
+  it("sinks nothing when the reading names no category", async () => {
+    expect(await idsOf(run(catalogue, text, { isOtherTypeSink: true }, reading(["mug"])))).toEqual([1, 3, 2]);
+  });
+});
+
+describe("«Перевіряти ознаки через Claude»", () => {
+  const catalogue: Catalogue = { lists: { textPhoto: [1, 2, 3], textText: [1, 2, 3] } };
+  const answer = (json: unknown) => ({
+    content: [{ type: "text", text: JSON.stringify(json) }], usage: { input_tokens: 900, output_tokens: 40 }, stop_reason: "end_turn",
+  });
+  const checkerOf = (reply: () => unknown) => new FeatureChecker("claude-haiku-5-5", new DailyBudget(1), () => Promise.resolve(reply()));
+
+  it("puts the models with every feature first and those against last, and says what it found", async () => {
+    const response = await run(catalogue, text, { isFeatureCheck: true }, reading(["mug"]),
+      checkerOf(() => answer({ fits: [3], against: [1] }))).response;
+    expect(response.results.map((result) => result.modelId)).toEqual([3, 2, 1]);
+    expect(response.featureChecks).toEqual([{
+      status: "ok", model: "claude-haiku-5-5", checked: 3, fits: 1, against: 1, usage: { inputTokens: 900, outputTokens: 40 },
+    }]);
+    expect(response.costUsd).toBeCloseTo((900 * 0.1 + 40 * 0.5) / 1_000_000, 12);
+  });
+
+  it("keeps the order and says why when the answer is out of shape", async () => {
+    const response = await run(catalogue, text, { isFeatureCheck: true }, reading(["mug"]),
+      checkerOf(() => answer({ fits: [9], against: [] }))).response;
+    expect(response.results.map((result) => result.modelId)).toEqual([1, 2, 3]);
+    expect(response.featureChecks).toMatchObject([{ status: "unavailable", reason: "bad-answer" }]);
+  });
+
+  it("asks nothing when off, or for a photo alone", async () => {
+    let asked = 0;
+    const checker = checkerOf(() => {
+      asked += 1;
+      return answer({ fits: [], against: [] });
+    });
+    expect((await run(catalogue, text, {}, reading(["mug"]), checker).response).featureChecks).toEqual([]);
+    expect((await run({ lists: { imagePhoto: [1] } }, { image }, { isFeatureCheck: true }, reading(["mug"]), checker).response)
+      .featureChecks).toEqual([]);
+    expect(asked).toBe(0);
+  });
+
+  it("tells Claude what the query rules out while the exclusion sinks, so a model ruled out does not go first", async () => {
+    const sent: unknown[] = [];
+    const checker = new FeatureChecker("claude-haiku-5-5", new DailyBudget(1), (body) => {
+      sent.push(body.messages[0]?.content);
+      return Promise.resolve(answer({ fits: [], against: [] }));
+    });
+    const ruledOut: Conditions = { ...NO_CONDITIONS, excludedMaterials: ["plastic"] };
+    await run(catalogue, text, { isFeatureCheck: true }, reading(["mug"], {}, ruledOut), checker).response;
+    await run(catalogue, text, { isFeatureCheck: true, isExclusionSink: false }, reading(["mug"], {}, ruledOut), checker).response;
+    expect(sent[0]).toContain("Product asked: mug\nNot wanted: materials plastic\n");
+    expect(sent[1]).not.toContain("Not wanted");
   });
 });

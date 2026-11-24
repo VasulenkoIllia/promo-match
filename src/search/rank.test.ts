@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
-  addVotes, hasCloseText, fuseLists, interleave, liftModels, PHOTOS_PER_RESULT, rankPhotoHits, rankTextHits, RRF_K, tieOrder,
+  addVotes, combineLists, hasCloseText, fuseLists, interleave, liftModels, PHOTOS_PER_RESULT, rankPhotoHits, rankTextHits, RRF_K,
+  tieOrder,
 } from "./rank.js";
 
 // A photo hit whose picture is its own unless said otherwise
@@ -24,6 +25,33 @@ describe("rankPhotoHits", () => {
     // The same picture under three URLs of the model
     const copies = [hit(1, 1, 0.1, "same"), hit(1, 2, 0.1, "same"), hit(1, 3, 0.1, "same"), hit(1, 4, 0.3)];
     expect(rankPhotoHits(copies)[0]?.photos.map((photo) => photo.photoId)).toEqual([1, 4]);
+  });
+});
+
+describe("combineLists", () => {
+  const entry = (modelId: number, rank: number, similarity: number, photoIds: number[] = []) => ({
+    modelId, rank, similarity, photos: photoIds.map((photoId) => ({ photoId, imageSha256: `sha${photoId}`, similarity })),
+  });
+
+  it("gives one photo's list back as it is", () => {
+    const list = [entry(1, 1, 0.9), entry(2, 2, 0.8)];
+    expect(combineLists([list])).toBe(list);
+    expect(combineLists([])).toEqual([]);
+  });
+
+  it("puts a model near several photos over one nearest to a single photo, by RRF", () => {
+    const front = [entry(1, 1, 0.9, [10]), entry(2, 2, 0.8, [20]), entry(3, 3, 0.7)];
+    const side = [entry(2, 1, 0.85, [21]), entry(3, 2, 0.84), entry(4, 3, 0.6)];
+    const combined = combineLists([front, side]);
+    expect(combined.map(({ modelId, rank, similarity }) => [modelId, rank, similarity]))
+      .toEqual([[2, 1, 0.85], [3, 2, 0.84], [1, 3, 0.9], [4, 4, 0.6]]);
+    expect(combined[0]?.photos.map((photo) => photo.photoId)).toEqual([21, 20]);
+  });
+
+  it("keeps the best few matched photos of a model over all the lists, each picture once", () => {
+    const lists = [[entry(1, 1, 0.9, [1, 2])], [entry(1, 1, 0.95, [2, 3, 4])]];
+    expect(combineLists(lists)[0]?.photos.map((photo) => [photo.photoId, photo.similarity]))
+      .toEqual([[2, 0.95], [3, 0.95], [4, 0.95]]);
   });
 });
 

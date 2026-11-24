@@ -35,6 +35,22 @@ describe("parseSearchBody", () => {
     }
   });
 
+  it("reads several photos of one product, the first as the query's photo, never beside image", () => {
+    const [front, side] = [png(640, 480), png(320, 240)].map((bytes) => bytes.toString("base64"));
+    const input = parseSearchBody({ images: [front ?? "", side ?? ""] });
+    expect(input.image?.info.width).toBe(640);
+    expect(input.moreImages?.map((each) => each.info.width)).toEqual([320]);
+    expect(parseSearchBody({ images: [front ?? ""] }).moreImages).toBeUndefined();
+    expect(() => parseSearchBody({ image: front, images: [side ?? ""] })).toThrow("give image or images, not both");
+  });
+
+  it("refuses photos over their bound together, though each is within its own", () => {
+    const large = Buffer.alloc(MAX_QUERY_IMAGE_BYTES - 1);
+    png(1, 1).copy(large);
+    expect(() => parseSearchBody({ images: [large, large, large].map((bytes) => bytes.toString("base64")) }))
+      .toThrow(/the images are \d+ bytes, over/);
+  });
+
   it("refuses a request without a text or an image, and an image it cannot read", () => {
     expect(() => parseSearchBody({ text: "   " })).toThrow(SearchInputError);
     expect(() => parseSearchBody({ image: "not base64!" })).toThrow("the image is not base64");

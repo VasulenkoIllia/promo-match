@@ -1,6 +1,6 @@
-import type { FactFilters, QueryParse } from "./api";
+import type { FactFilters, FeatureCheck, QueryParse } from "./api";
 import { factChoices, isFactApplied, type SharedCategoryEntry } from "./format";
-import { colorName, factText, materialName, suggestedPriceText, text } from "./text";
+import { colorName, factText, featureCheckText, materialName, suggestedPriceText, text } from "./text";
 
 interface QueryParseNoteProps {
   parse: QueryParse;
@@ -89,4 +89,10 @@ export function QueryParseNote({ parse, categories, appliedCategories, appliedFa
       {other.length > 0 && <p className="hint">{text.parse.other} {other.join(", ")}.</p>}
     </div>
   );
+}
+
+// Claude's check of the features of the first results («Перевіряти ознаки через Claude»), told beside its reading
+export function FeatureCheckNote({ checks }: { checks: FeatureCheck[] }) {
+  const line = featureCheckText(checks);
+  return line ? <p className="note quiet">{line}</p> : null;
 }

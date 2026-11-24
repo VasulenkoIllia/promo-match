@@ -1,10 +1,11 @@
 import { describe, expect, it } from "vitest";
 import { changedKeys, hasNoListFor, overridesOf, type SearchSettings, SETTING_KEYS } from "./search-settings";
-import { settingName, settingsText, valueName } from "./settings-text";
+import { settingHint, settingName, settingsText, valueName } from "./settings-text";
 
 const defaults: SearchSettings = {
-  photoOrder: "mixed", isAllModelPhotos: false, hasImageTextList: true, hasTextPhotoList: true, hasTextTextList: true, isParseQuery: true,
-  isConditionPass: false, colorLift: "weak", categoryLift: "weak", isExclusionSink: true,
+  photoOrder: "mixed", photoText: "separate", isAllModelPhotos: false, hasImageTextList: true, hasTextPhotoList: true,
+  hasTextTextList: true, isParseQuery: true, isConditionPass: false, isFeatureCheck: false, colorLift: "weak",
+  isColorFirst: false, categoryLift: "weak", isOtherTypeSink: false, isExclusionSink: true,
 };
 
 describe("overridesOf", () => {
@@ -26,14 +27,17 @@ describe("hasNoListFor", () => {
 });
 
 describe("the words of the settings", () => {
-  it("names every setting and every value, without long dashes", () => {
+  it("names and explains every setting and names every value, without long dashes", () => {
     const words = [
       ...SETTING_KEYS.map(settingName),
-      ...(["mixed", "photo-heavier", "photo-decides", "off", "weak", "strong", true, false] as const).map(valueName),
+      ...SETTING_KEYS.map(settingHint),
+      ...(["mixed", "photo-heavier", "photo-decides", "separate", "refine", "off", "weak", "strong", true, false] as const)
+        .map(valueName),
     ];
     expect(words.every((word) => word.length > 0 && !/[—–]/.test(word))).toBe(true);
     expect(valueName("photo-heavier")).toBe("Фото важливіше");
     expect(valueName("strong")).toBe("Сильно");
+    expect(valueName("refine")).toBe("Уточнює фото");
   });
 
   it("says which settings a search ran with changed", () => {

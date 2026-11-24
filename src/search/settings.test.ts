@@ -48,6 +48,15 @@ describe("settingsInput", () => {
     expect(DEFAULT_CATEGORY_LIFT).toBe(3);
   });
 
+  it("turns each switch of stage 5 on alone, all of them off by default", () => {
+    expect(changed({ photoText: "refine" })).toEqual({ parseQuery: true, conditionPass: null, isPhotoRefine: true });
+    expect(changed({ isOtherTypeSink: true })).toEqual({ parseQuery: true, conditionPass: null, isOtherTypeSink: true });
+    expect(changed({ isFeatureCheck: true })).toEqual({ parseQuery: true, conditionPass: null, isFeatureCheck: true });
+    // The screen's alone: the search gets the very input it gets without it
+    expect(changed({ isColorFirst: true })).toEqual(settingsInput(CODE_DEFAULT_SETTINGS));
+    expect(CODE_DEFAULT_SETTINGS).toMatchObject({ photoText: "separate", isOtherTypeSink: false, isFeatureCheck: false, isColorFirst: false });
+  });
+
   it("turns the sinking of what the query rules out off", () => {
     expect(changed({ isExclusionSink: false }).tuning).toEqual({ ...DEFAULT_TUNING, exclusionFactor: null });
   });
@@ -107,7 +116,7 @@ describe("storedSettings", () => {
 
   it("reads every setting of the code's defaults back as it is", () => {
     expect(storedSettings(JSON.parse(JSON.stringify(CODE_DEFAULT_SETTINGS)))).toEqual({ settings: CODE_DEFAULT_SETTINGS, dropped: [] });
-    expect(SETTING_KEYS).toHaveLength(10);
+    expect(SETTING_KEYS).toHaveLength(14);
   });
 });
 

@@ -1,9 +1,13 @@
-import { type ChangeEvent, type DragEvent, type PointerEvent, useEffect, useEffectEvent, useRef, useState } from "react";
+import {
+  type ChangeEvent, type DragEvent, type PointerEvent, useEffect, useEffectEvent, useLayoutEffect, useRef, useState,
+} from "react";
 import { cropRect, fullRect, MIN_CROP_SIDE_PX, outputSize, type Point, type Rect } from "./image";
+import { addPhotos, MAX_PHOTOS, NO_PHOTOS, type PhotoChoice, removePhoto, selectedPhoto, withCrop } from "./photos";
+import { PhotoStrip } from "./PhotoStrip";
 import { text } from "./text";
 import "./photo.css";
 
-// The photo as chosen, before the crop is applied (image.ts, encodeJpeg): its object URL is revoked when it is replaced
+// A photo as chosen, before its crop is applied (image.ts, encodeJpeg): its object URL is revoked when it is removed
 export interface Photo {
   url: string;
   image: HTMLImageElement;
@@ -122,54 +126,83 @@ function CropArea({ photo, onCrop }: CropAreaProps) {
   );
 }
 
-interface PhotoInputProps {
-  photo: Photo | null;
-  onChange: (photo: Photo | null) => void;
+// What went wrong in adding photos: the first file that did not load, and the limit when some did not fit
+function addError(failed: PromiseRejectedResult | undefined, isOverLimit: boolean): string | null {
+  const messages: string[] = [];
+  if (failed) messages.push(failed.reason instanceof PhotoError ? failed.reason.message : text.photo.unreadable);
+  if (isOverLimit) messages.push(text.photo.tooMany(MAX_PHOTOS));
+  return messages.length ? messages.join(" ") : null;
 }
 
-export function PhotoInput({ photo, onChange }: PhotoInputProps) {
+interface PhotoInputProps {
+  value: PhotoChoice;
+  onChange: (value: PhotoChoice) => void;
+}
+
+export function PhotoInput({ value, onChange }: PhotoInputProps) {
   const [error, setError] = useState<string | null>(null);
   const [isDragOver, setIsDragOver] = useState(false);
   const fileInput = useRef<HTMLInputElement>(null);
-  // A file chosen while another still loads wins, whichever finishes first
-  const loadCount = useRef(0);
+  // The photos as last changed here: loads finish one after another, before the page draws each change
+  const latest = useRef(value);
+  // Photos still loading when all are removed are let go rather than added after it
+  const clearCount = useRef(0);
 
-  const replace = (next: Photo | null) => {
-    if (photo) URL.revokeObjectURL(photo.url);
+  useLayoutEffect(() => {
+    latest.current = value;
+  }, [value]);
+
+  const commit = (next: PhotoChoice) => {
+    latest.current = next;
     onChange(next);
   };
 
-  const take = async (file: File) => {
-    const load = ++loadCount.current;
-    setError(null);
-    try {
-      const next = await loadPhoto(file);
-      if (load !== loadCount.current) {
-        URL.revokeObjectURL(next.url);
-        return;
-      }
-      replace(next);
-    } catch (caught) {
-      if (load !== loadCount.current) return;
-      if (!(caught instanceof PhotoError)) console.error(caught);
-      setError(caught instanceof PhotoError ? caught.message : text.photo.unreadable);
+  // Every file loads and is added, past the limit none: a file chosen while another loads adds to it
+  const add = async (files: File[]) => {
+    if (!files.length) return;
+    const clear = clearCount.current;
+    const room = MAX_PHOTOS - latest.current.photos.length;
+    if (room <= 0) {
+      setError(text.photo.tooMany(MAX_PHOTOS));
+      return;
     }
+    setError(null);
+    const loads = await Promise.allSettled(files.slice(0, room).map(loadPhoto));
+    const loaded = loads.flatMap((load) => (load.status === "fulfilled" ? [load.value] : []));
+    if (clear !== clearCount.current) {
+      for (const photo of loaded) URL.revokeObjectURL(photo.url);
+      return;
+    }
+    const { rejected, ...next } = addPhotos(latest.current, loaded);
+    for (const photo of rejected) URL.revokeObjectURL(photo.url);
+    if (rejected.length < loaded.length) commit(next);
+    const failures = loads.filter((load): load is PromiseRejectedResult => load.status === "rejected");
+    for (const { reason } of failures) {
+      if (!(reason instanceof PhotoError)) console.error(reason);
+    }
+    setError(addError(failures[0], files.length > room || rejected.length > 0));
   };
 
-  const remove = () => {
-    // A photo still loading would come back after it
-    loadCount.current += 1;
+  const remove = (url: string) => {
+    URL.revokeObjectURL(url);
     setError(null);
-    replace(null);
+    commit(removePhoto(latest.current, url));
+  };
+
+  const removeAll = () => {
+    clearCount.current += 1;
+    for (const photo of latest.current.photos) URL.revokeObjectURL(photo.url);
+    setError(null);
+    commit(NO_PHOTOS);
   };
 
   // A screenshot pasted anywhere on the page; pasted text goes where the cursor is, as usual
   const onPaste = useEffectEvent((event: ClipboardEvent) => {
     if (isTextPaste(event)) return;
-    const file = [...event.clipboardData?.files ?? []].find((each) => each.type.startsWith("image/"));
-    if (!file) return;
+    const files = [...event.clipboardData?.files ?? []].filter((each) => each.type.startsWith("image/"));
+    if (!files.length) return;
     event.preventDefault();
-    void take(file);
+    void add(files);
   });
 
   useEffect(() => {
@@ -189,17 +222,16 @@ export function PhotoInput({ photo, onChange }: PhotoInputProps) {
   }, []);
 
   const onFileChange = (event: ChangeEvent<HTMLInputElement>) => {
-    const file = event.target.files?.[0];
+    const files = [...event.target.files ?? []];
     // The same file chosen again fires change again
     event.target.value = "";
-    if (file) void take(file);
+    void add(files);
   };
 
   const onDrop = (event: DragEvent<HTMLElement>) => {
     event.preventDefault();
     setIsDragOver(false);
-    const file = event.dataTransfer.files[0];
-    if (file) void take(file);
+    void add([...event.dataTransfer.files]);
   };
 
   const onDragOver = (event: DragEvent<HTMLElement>) => {
@@ -207,7 +239,9 @@ export function PhotoInput({ photo, onChange }: PhotoInputProps) {
     setIsDragOver(true);
   };
 
-  const size = photo ? outputSize(photo.crop ?? fullRect(photo)) : null;
+  const selected = selectedPhoto(value);
+  const count = value.photos.length;
+  const size = selected ? outputSize(selected.crop ?? fullRect(selected)) : null;
   return (
     <section
       className={isDragOver ? "panel-block drop-target is-over" : "panel-block drop-target"}
@@ -219,23 +253,40 @@ export function PhotoInput({ photo, onChange }: PhotoInputProps) {
       onDrop={onDrop}
     >
       <h2>{text.photo.heading}</h2>
-      {photo ? (
+      {selected ? (
         <>
-          <CropArea key={photo.url} photo={photo} onCrop={(crop) => onChange({ ...photo, crop })} />
+          <CropArea
+            key={selected.url}
+            photo={selected}
+            onCrop={(crop) => commit(withCrop(latest.current, selected.url, crop))}
+          />
+          <PhotoStrip
+            photos={value.photos}
+            selectedUrl={selected.url}
+            onSelect={(url) => commit({ ...latest.current, selectedUrl: url })}
+            onRemove={remove}
+          />
           <p className="hint">{text.photo.cropHint}</p>
           {size && <p className="hint">{text.photo.output(size.width, size.height)}</p>}
         </>
       ) : (
         <p className="hint">{text.photo.drop}</p>
       )}
+      <p className="hint">{text.photo.several(MAX_PHOTOS)}</p>
       <div className="row">
-        <button type="button" onClick={() => fileInput.current?.click()}>
-          {photo ? text.photo.replace : text.photo.choose}
+        <button type="button" disabled={count >= MAX_PHOTOS} onClick={() => fileInput.current?.click()}>
+          {count ? text.photo.add : text.photo.choose}
         </button>
-        {photo?.crop && <button type="button" onClick={() => onChange({ ...photo, crop: null })}>{text.photo.wholePhoto}</button>}
-        {photo && <button type="button" onClick={remove}>{text.photo.remove}</button>}
+        {selected?.crop && (
+          <button type="button" onClick={() => commit(withCrop(latest.current, selected.url, null))}>
+            {text.photo.wholePhoto}
+          </button>
+        )}
+        {count > 0 && (
+          <button type="button" onClick={removeAll}>{count > 1 ? text.photo.removeAll : text.photo.remove}</button>
+        )}
       </div>
-      <input ref={fileInput} type="file" accept="image/jpeg,image/png,image/webp" hidden onChange={onFileChange} />
+      <input ref={fileInput} type="file" accept="image/jpeg,image/png,image/webp" multiple hidden onChange={onFileChange} />
       {error && <p className="error-text" role="alert">{error}</p>}
     </section>
   );

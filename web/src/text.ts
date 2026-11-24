@@ -1,8 +1,8 @@
 // Every word the UI shows, in one place: the interface is Ukrainian for the demo, while its language is still the
 // client's call (docs/requirements.md, open question 8)
 import {
-  ApiError, type ApiFailure, type ConfidenceLevel, type FactFilters, type LinkType, type Match, type OfferKind, type OwnProduct,
-  type PriceRange,
+  ApiError, type ApiFailure, type ConfidenceLevel, type FactFilters, type FeatureCheck, type LinkType, type Match, type OfferKind,
+  type OwnProduct, type PriceRange,
 } from "./api";
 import { amountOf, formatDate, type MatchKey, MAX_MIN_STOCK, type PriceSpan } from "./format";
 
@@ -110,6 +110,21 @@ export function colorName(group: string): string {
 // [group, name] of every colour group, in the parse's order
 export function colorGroupNames(): [string, string][] {
   return Object.entries(COLOR_NAMES);
+}
+
+// Claude's feature checks of a search in one line: the products of the query checked in one sum (each its first models),
+// and why one was not checked; null when nothing was
+export function featureCheckText(checks: FeatureCheck[]): string | null {
+  const sentences: string[] = [];
+  const done = checks.filter((check) => check.status === "ok");
+  if (done.length) {
+    const sum = (key: "checked" | "fits" | "against") => done.reduce((total, check) => total + check[key], 0);
+    const fits = plural(sum("fits"), { one: "має", few: "мають", many: "мають" });
+    sentences.push(`Claude перевірив ознаки перших ${formatNumber(sum("checked"))}: ${fits} усі, ${formatNumber(sum("against"))} інший товар чи не те.`);
+  }
+  const failed = checks.find((check) => check.status === "unavailable");
+  if (failed) sentences.push(`Ознаки не перевірено: ${PARSE_FAILURES[failed.reason] ?? failed.reason}.`);
+  return sentences.length ? sentences.join(" ") : null;
 }
 
 export function linkTypeName(type: LinkType): string {
@@ -268,10 +283,15 @@ export const text = {
   photo: {
     heading: "Фото-референс",
     choose: "Обрати фото",
-    replace: "Інше фото",
+    add: "Додати фото",
     remove: "Прибрати",
+    removeAll: "Прибрати всі",
+    removeOne: (index: number) => `Прибрати фото ${index}`,
+    show: (index: number) => `Показати фото ${index}`,
     wholePhoto: "Усе фото",
-    drop: "Перетягніть фото сюди, вставте з буфера (Ctrl+V) чи оберіть файл.",
+    drop: "Перетягніть фото сюди, вставте з буфера (Ctrl+V) чи оберіть файли.",
+    several: (count: number) => `Можна додати до ${count} фото одного товару, наприклад чашку з різних боків. Кожне фото обрізається окремо.`,
+    tooMany: (count: number) => `Можна додати до ${count} фото, решту я не додав.`,
     cropHint: "Обведіть товар мишкою, щоб обрізати фото. Без рамки в пошук піде все фото.",
     output: (width: number, height: number) => `У пошук піде ${width}×${height} px.`,
     notImage: "Це не фото. Підійдуть JPEG, PNG чи WebP.",

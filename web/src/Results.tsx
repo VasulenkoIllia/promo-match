@@ -179,7 +179,7 @@ export const Results = memo(function Results({ results, count, order, own, searc
   const changeGrade = async (result: SearchResult, grade: Grade | null) => {
     const { searchId, model } = search.response;
     if (grade) {
-      const made = { text: search.query, hasPhoto: search.photo !== null, model, filters: search.filters };
+      const made = { text: search.query, hasPhoto: search.photos.length > 0, model, filters: search.filters };
       await setGrade(searchId, result.modelId, gradeBody(grade, made, result));
     } else {
       await removeGrade(searchId, result.modelId);
