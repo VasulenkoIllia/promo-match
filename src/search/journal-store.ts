@@ -10,9 +10,10 @@ import type { SearchFilters } from "./store.js";
 // The owner's decision of 2026-11-23 (docs/decisions.md)
 export const JOURNAL_DAYS = 90;
 const DAY_MS = 86_400_000;
-// Rows per transaction: deleting a row deletes its photo's TOAST chunks too (some 150 for 300 KB), so a batch stays
-// well inside PRUNE_TRANSACTION_MS even on a cold cache, and a deploy's migration never waits long behind it
-const PRUNE_BATCH_ROWS = 500;
+// Rows per transaction: deleting a row deletes its photos' TOAST chunks too (some 150 for 300 KB, a row holds up to 4
+// photos since stage 5), so a batch stays well inside PRUNE_TRANSACTION_MS even on a cold cache, and a deploy's
+// migration never waits long behind it. 125 rows of 4 photos are the chunks 500 rows of one photo were.
+const PRUNE_BATCH_ROWS = 125;
 // Bounds one run; what is left goes on the next
 const PRUNE_MAX_BATCHES = 100;
 // Prisma's own bound of an interactive transaction is 5 s; the statement's is below it, so the database cancels a slow

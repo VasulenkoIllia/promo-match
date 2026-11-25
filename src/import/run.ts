@@ -32,7 +32,9 @@ export async function checkDatabase(db: PrismaClient, log: (line: string) => voi
   }
 }
 
-async function readAndPlan(db: PrismaClient, adapter: SupplierAdapter, sourceId: number | null, options: ImportOptions) {
+// counts: the run's, given what was read and planned before the guard can stop it, so a stopped run keeps its checks
+async function readAndPlan(db: PrismaClient, adapter: SupplierAdapter, sourceId: number | null, options: ImportOptions,
+  counts: Record<string, unknown> = {}) {
   const { log } = options.context;
   const code = adapter.source.code;
   const snapshot = await adapter.fetchCatalog(options.context);
@@ -40,11 +42,17 @@ async function readAndPlan(db: PrismaClient, adapter: SupplierAdapter, sourceId:
   const rows = rowsOf(snapshot);
   const state = sourceId === null ? emptyState() : await readState(db, sourceId);
   const plan = planImport(state, rows);
+  Object.assign(counts, { fetched: snapshot.fetched, checks: snapshot.checks, examples: snapshot.examples,
+    warnings: snapshot.warnings, isComplete: snapshot.isComplete, plan });
   for (const line of planLines(code, plan)) log(line);
   // An incomplete snapshot marks nothing inactive, so its missing rows are no danger
   const refusal = snapshot.isComplete ? massDeactivation(plan) : undefined;
-  if (refusal && !options.allowMassDeactivation) throw new ImportStopped(`${code}: ${refusal}`);
-  return { snapshot, rows, state, plan };
+  if (refusal) {
+    if (!options.allowMassDeactivation) throw new ImportStopped(`${code}: ${refusal}`);
+    log(`${code}: let through by --allow-mass-deactivation: ${refusal}`);
+    counts.massDeactivationAllowed = refusal;
+  }
+  return { snapshot, rows, state };
 }
 
 async function importSource(db: PrismaClient, adapter: SupplierAdapter, options: ImportOptions): Promise<void> {
@@ -61,9 +69,7 @@ async function importSource(db: PrismaClient, adapter: SupplierAdapter, options:
   try {
     const holder = await takeLease(db, sourceId, runId);
     if (holder) throw new ImportStopped(`${code}: ${holder}`);
-    const { snapshot, rows, state, plan } = await readAndPlan(db, adapter, sourceId, options);
-    Object.assign(counts, { fetched: snapshot.fetched, checks: snapshot.checks, examples: snapshot.examples,
-      warnings: snapshot.warnings, isComplete: snapshot.isComplete, plan });
+    const { snapshot, rows, state } = await readAndPlan(db, adapter, sourceId, options, counts);
     // Renewed now: reading a catalogue can take minutes
     await renewLease(db, sourceId, runId);
     const written: WrittenCounts = {};

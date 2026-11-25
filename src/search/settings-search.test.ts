@@ -40,6 +40,7 @@ interface Catalogue {
   lists: { imagePhoto?: number[]; imageText?: number[]; textPhoto?: number[]; textText?: number[]; secondPhoto?: number[] };
   colors?: Record<number, string[]>;
   materials?: Record<number, string[]>;
+  volumes?: Record<number, number>;
   inCategory?: number[];
   // The models any shared category maps; inCategory when left out
   mapped?: number[];
@@ -53,7 +54,7 @@ function heldTo(sql: string, values: unknown[]): number[] | undefined {
 
 // A database whose nearest queries find the catalogue's lists, and which knows its models' colours, materials and the
 // category drinkware.mugs (id 4)
-function fakeDb({ lists, colors = {}, materials = {}, inCategory = [], mapped = inCategory }: Catalogue): PrismaClient {
+function fakeDb({ lists, colors = {}, materials = {}, volumes = {}, inCategory = [], mapped = inCategory }: Catalogue): PrismaClient {
   const ids = [...new Set(Object.values(lists).flat())];
   const nearest = (sql: string, values: unknown[]) => {
     const isPhoto = sql.includes("FROM photo_embedding");
@@ -75,7 +76,9 @@ function fakeDb({ lists, colors = {}, materials = {}, inCategory = [], mapped = 
     }
     if (sql.includes("array_agg(DISTINCT v.color")) return Object.entries(colors).map(([modelId, names]) => ({ modelId: Number(modelId), colors: names }));
     if (sql.includes("volume_ml AS")) {
-      return ids.map((id) => ({ id, volumeMl: null, materials: materials[id] ?? [], sizesCm: [], printTechniques: [], sheets: null, gsm: null }));
+      return ids.map((id) => ({
+        id, volumeMl: volumes[id] ?? null, materials: materials[id] ?? [], sizesCm: [], printTechniques: [], sheets: null, gsm: null,
+      }));
     }
     if (sql.includes("FROM category g")) return [{ code: "drinkware.mugs", categoryId: 4 }];
     if (sql.includes("source_category sc")) return (sql.includes("category_id = ANY") ? inCategory : mapped).map((id) => ({ id }));
@@ -281,6 +284,24 @@ describe("«Текст поруч із фото»", () => {
     const none = run(catalogue, both, { photoText: "refine" }, reading([]));
     expect(await idsOf(none)).toEqual([2, 1]);
     expect(none.provider.calls.sort()).toEqual(["image", "text червона чашка"]);
+  });
+
+  it("holds the pass over the models that fit to what the photo found", async () => {
+    const sized = { ...catalogue, volumes: { 1: 500, 2: 100, 3: 500 } };
+    const parse = reading(["mug"], {}, { ...NO_CONDITIONS, volumeMl: { min: 400, max: null } });
+    const refined = await run(sized, both, { photoText: "refine", isConditionPass: true }, parse).response;
+    expect(refined.results.map((result) => result.modelId)).toEqual([1, 2]);
+    expect(refined.results[0]?.conditionMatch?.volumeMl).toBe("fits");
+    expect(await idsOf(run(sized, both, { isConditionPass: true }, parse))).toContain(3);
+  });
+
+  it("reads a text that only names the category beside the photo by the category alone, over the photo's models", async () => {
+    const mugs = { ...catalogue, inCategory: [1] };
+    const search = run(mugs, both, { photoText: "refine" }, reading(["mug"], { sharedCategories: ["drinkware.mugs"] }));
+    const response = await search.response;
+    expect(response.lists).toEqual(["image-photo", "image-text"]);
+    expect(response.results.map((result) => result.modelId)).toEqual([1, 2]);
+    expect(search.provider.calls).toEqual(["image"]);
   });
 
   it("reads a text without a photo as before", async () => {

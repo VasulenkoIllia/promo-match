@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { Checks } from "../checks.js";
 import { bluecollectionPrintTechniques, markingNames } from "./dictionaries.js";
-import { bluecollectionPrices, modelCodeOf, normalizeBluecollection } from "./normalize.js";
+import { bluecollectionPrices, bluecollectionStock, modelCodeOf, normalizeBluecollection } from "./normalize.js";
 
 // Records shaped like client-products of 2026-11-04; prices made up
 const additional = (colour: string, extra: Record<string, unknown> = {}) => Object.entries({
@@ -178,5 +178,26 @@ describe("normalizeBluecollection", () => {
     expect(catalog.fetched).toMatchObject({ promotions: 2 });
     expect(catalog.checks).toMatchObject({ "promotions not current, left out": 1, "promotions of an index not in the products": 1 });
     expect(() => normalizeBluecollection({ products, categories, subcategories, promotions: null })).toThrow("promotions: no array");
+  });
+});
+
+describe("bluecollectionStock", () => {
+  it("puts the arrivals in date order, the one without a date last, and counts those without a date or quantity", () => {
+    const checks = new Checks();
+    const stock = bluecollectionStock({ index: "x", quantity: 3, future_delivery: [
+      { quantity: 5 }, { quantity: 9, date: "2027-01-05" }, { quantity: 2, date: "2026-12-11" }, {},
+    ] }, checks);
+    expect(stock?.arrivals).toEqual([
+      { date: "2026-12-11", quantity: 2 }, { date: "2027-01-05", quantity: 9 }, { date: null, quantity: 5 },
+    ]);
+    expect(stock?.nextArrivalQuantity).toBe(2);
+    expect(checks.counts["arrivals without a date or quantity"]).toBe(2);
+  });
+
+  it("leaves a variant without stock when its quantity does not read, and counts it", () => {
+    const checks = new Checks();
+    expect(bluecollectionStock({ index: "x", quantity: null }, checks)).toBeNull();
+    expect(bluecollectionStock({ index: "y", quantity: "many" }, checks)).toBeNull();
+    expect(checks.counts["variants left without stock: the quantity does not read"]).toBe(2);
   });
 });

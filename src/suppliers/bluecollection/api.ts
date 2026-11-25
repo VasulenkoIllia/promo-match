@@ -18,7 +18,11 @@ const LOGIN_TIMEOUT_MS = 30_000;
 const LOGIN_MAX_BYTES = BYTES_PER_MB;
 // 1911 records in 20 pages (2026-11-04): a list ten times larger is a loop, not a catalogue
 const MAX_PAGES = 200;
+// A page refused with 401 before its token's 5 minutes takes a new login once and is asked again; more of them in one
+// run are a refused account, not an early end of a token
+const MAX_FORCED_LOGINS = 3;
 const HTTP_OK = 200;
+const UNAUTHORIZED = 401;
 
 export interface Credentials {
   username: string;
@@ -67,6 +71,7 @@ export class BluecollectionClient {
   private access = "";
   private refresh = "";
   private accessSinceMs = 0;
+  private forcedLogins = 0;
 
   constructor(
     private readonly credentials: Credentials,
@@ -83,8 +88,11 @@ export class BluecollectionClient {
     let count: number | null = null;
     let pages = 0;
     let bytes = 0;
+    const read = new Set<string>();
     while (url) {
       if (pages >= MAX_PAGES) throw new BluecollectionError(`${path}: more than ${MAX_PAGES} pages`);
+      if (read.has(url.href)) throw new BluecollectionError(`${path}: page ${pages + 1} is a page already read`);
+      read.add(url.href);
       const answer = await this.get(url, `${path} page ${pages + 1}`);
       const page = parseJson(answer, `${path} page ${pages + 1}`);
       if (!isRecord(page) || !Array.isArray(page.results)) throw new BluecollectionError(`${path}: a page without results`);
@@ -103,15 +111,21 @@ export class BluecollectionClient {
 
   private async get(url: URL, label: string): Promise<HttpResult> {
     readUrl(url.pathname);
-    const token = await this.accessToken();
-    return this.call(url, {
-      method: "GET", headers: { Accept: "application/json", Authorization: `Bearer ${token}` },
+    const read = async () => this.call(url, {
+      method: "GET", headers: { Accept: "application/json", Authorization: `Bearer ${await this.accessToken()}` },
       timeoutMs: READ_TIMEOUT_MS, maxBytes: READ_MAX_BYTES, maxAttempts: READ_ATTEMPTS,
     }, label);
+    const answer = await read();
+    if (answer.status !== UNAUTHORIZED || this.forcedLogins >= MAX_FORCED_LOGINS) return answer;
+    // Both tokens are dropped: the refresh token may be refused as well
+    this.forcedLogins += 1;
+    this.access = "";
+    this.refresh = "";
+    return read();
   }
 
   // A login once and a renewal by the refresh token after 4 minutes; neither is repeated on a failure, so a wrong
-  // password cannot lock the account
+  // password cannot lock the account. A page refused with 401 logs in again (get), only after a login that worked.
   private async accessToken(): Promise<string> {
     if (this.access && Date.now() - this.accessSinceMs < ACCESS_RENEW_AFTER_MS) return this.access;
     const isRenewal = Boolean(this.refresh);

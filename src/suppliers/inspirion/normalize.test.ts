@@ -64,6 +64,15 @@ describe("inspirionPrices", () => {
     expect(prices).toEqual([]);
     expect(checks.counts).toEqual({ "price steps without an ISO currency": 1 });
   });
+
+  it("takes the first step of a quantity and counts a repeat", () => {
+    const checks = new Checks();
+    const prices = inspirionPrices({ article_id: "x", pricelist: [
+      { price: "1.30", currency: "EUR", bulk_volume: 1 }, { price: "1.10", currency: "EUR", bulk_volume: 1 },
+    ] }, checks);
+    expect(prices).toEqual([{ kind: "net", currency: "EUR", minQuantity: 1, amount: "1.30", isPrimary: true, validUntil: null }]);
+    expect(checks.counts).toEqual({ "price steps with a repeated quantity, the first taken": 1 });
+  });
 });
 
 describe("inspirionStock", () => {
@@ -72,6 +81,22 @@ describe("inspirionStock", () => {
       inStock: 5468, reserved: null, onOrder: 108, nextArrivalQuantity: 144, nextArrivalDate: "2026-11-09", leadTime: null,
       arrivals: [{ date: "2026-11-09", quantity: 144 }, { date: "2026-11-18", quantity: 36 }], sourceUpdatedAt: null,
     });
+  });
+
+  it("puts the arrivals in date order whatever the feed's, the one without a date last", () => {
+    const stock = inspirionStock({ article_id: "x", stock_dach: 1, inventory_arrival: [
+      { arrival_date: "2026-12-20", arrival_quantity: 5 }, { arrival_quantity: 7 }, { arrival_date: "2026-12-01", arrival_quantity: 9 },
+    ] }, new Checks());
+    expect(stock?.arrivals).toEqual([
+      { date: "2026-12-01", quantity: 9 }, { date: "2026-12-20", quantity: 5 }, { date: null, quantity: 7 },
+    ]);
+    expect(stock?.nextArrivalDate).toBe("2026-12-01");
+  });
+
+  it("leaves a variant without stock when its quantity does not read, and counts it", () => {
+    const checks = new Checks();
+    expect(inspirionStock({ article_id: "x", stock_dach: "" }, checks)).toBeNull();
+    expect(checks.counts).toEqual({ "variants left without stock: the quantity does not read": 1 });
   });
 });
 

@@ -118,7 +118,8 @@ async function runSource(db: PrismaClient, code: string, sourceId: number, optio
   const [provider] = options.providers;
   const { budget } = options;
   if (!provider || !budget) throw new ImportStopped("a run needs EMBED_PROVIDER and EMBED_BUDGET_USD");
-  const runId = await startRun(db, sourceId, "embed");
+  // The screen «Постачальники» finds an embeddings run by its provider (src/suppliers/overview.ts), running ones too
+  const runId = await startRun(db, sourceId, "embed", { provider: provider.name });
   const name = leaseName(code);
   const spentBefore = budget.spentUsd;
   const texts = emptyTextCounts();
@@ -182,7 +183,10 @@ function isRunWide(error: unknown): boolean {
 export async function runEmbeddings(db: PrismaClient, options: EmbedOptions): Promise<boolean> {
   const { log, signal, secrets } = options.context;
   await checkDatabase(db, log);
-  if (!options.isDryRun && options.storeDir) await checkStore(options.storeDir);
+  if (!options.isDryRun && options.storeDir) {
+    const leftovers = await checkStore(options.storeDir);
+    if (leftovers) log(`photo store: ${leftovers} partial files of a stopped run deleted`);
+  }
   let isOk = true;
   let isStopped = false;
   for (const [index, code] of options.codes.entries()) {

@@ -97,4 +97,44 @@ describe("BluecollectionClient", () => {
       : json({ next: null, results: [{ index: "a" }] })));
     await expect(client().readAll("client-products/")).rejects.toThrow("client-products/: the first page gives no count");
   });
+
+  it("logs in again once when a page is refused with 401 and asks for the page again", async () => {
+    let logins = 0;
+    serve((call) => {
+      if (call.url.endsWith("/token/")) {
+        logins += 1;
+        return json({ access: `access-${logins}`, refresh: `refresh-${logins}` });
+      }
+      return call.authorization === "Bearer access-1" ? json({ detail: "token not valid" }, 401)
+        : json({ count: 1, next: null, results: [{ index: "a" }] });
+    });
+    expect(await client().readAll("client-products/")).toMatchObject({ count: 1, pages: 1, records: [{ index: "a" }] });
+    expect(calls.map((call) => `${call.method} ${call.authorization ?? ""}`)).toEqual([
+      "POST ", "GET Bearer access-1", "POST ", "GET Bearer access-2",
+    ]);
+  });
+
+  it("stops when the page is refused again after the new login, and after 3 new logins in one run", async () => {
+    serve((call) => (call.url.endsWith("/token/") ? json({ access: "access-1", refresh: "refresh-1" })
+      : json({ detail: "token not valid" }, 401)));
+    const reader = client();
+    await expect(reader.readAll("client-products/")).rejects.toThrow("client-products/ page 1: HTTP 401");
+    expect(calls.filter((call) => call.method === "POST")).toHaveLength(2);
+    await reader.readAll("categories/").catch(() => undefined);
+    await reader.readAll("subcategories/").catch(() => undefined);
+    calls = [];
+    await expect(reader.readAll("promo-prices/")).rejects.toThrow("promo-prices/ page 1: HTTP 401");
+    expect(calls.filter((call) => call.method === "POST")).toHaveLength(0);
+  });
+
+  it("stops when a page leads back to a page already read", async () => {
+    serve((call) => {
+      if (call.url.endsWith("/token/")) return json({ access: "access-1", refresh: "refresh-1" });
+      return call.url.endsWith("?page=2") ? json({ count: 4, next: `${BASE}client-products/`, results: [{}] })
+        : json({ count: 4, next: `${BASE}client-products/?page=2`, results: [{}] });
+    });
+    await expect(client().readAll("client-products/")).rejects.toThrow("client-products/: page 3 is a page already read");
+    expect(calls.filter((call) => call.method === "GET")).toHaveLength(2);
+  });
 });
+

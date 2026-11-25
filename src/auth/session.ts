@@ -5,6 +5,8 @@ import { createHash, randomBytes } from "node:crypto";
 
 const COOKIE_NAME = "session";
 const TOKEN_BYTES = 32;
+// Each candidate costs a lookup: past this, the rest of the header's session cookies are not read
+const MAX_SESSION_COOKIES = 3;
 const SESSION_DAYS = 7;
 const SECONDS_IN_DAY = 86_400;
 const MS_IN_SECOND = 1000;
@@ -20,13 +22,16 @@ export function tokenHash(token: string): string {
   return createHash("sha256").update(token).digest("hex");
 }
 
-// The token is base64url, so there is nothing to decode
-export function sessionTokenOf(cookieHeader: string | undefined): string | undefined {
+// The token is base64url, so there is nothing to decode. A sibling subdomain may set a cookie of the same name, which
+// the browser may send first: each is a candidate, up to a few, and the caller takes the one that opens a session.
+export function sessionTokensOf(cookieHeader: string | undefined): string[] {
+  const tokens: string[] = [];
   for (const cookie of cookieHeader?.split(";") ?? []) {
     const [name, value] = cookie.trim().split("=", 2);
-    if (name === COOKIE_NAME && value) return value;
+    if (name === COOKIE_NAME && value && !tokens.includes(value)) tokens.push(value);
+    if (tokens.length === MAX_SESSION_COOKIES) break;
   }
-  return undefined;
+  return tokens;
 }
 
 // Path /api: the web app's files need no session

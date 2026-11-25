@@ -64,9 +64,10 @@ export interface EntityPlan {
 
 const KEY_SEPARATOR = "\u0000";
 // A complete catalogue that would mark more than this share of a source's active models, variants, photos or prices
-// inactive is not trusted: the import stops before writing (--allow-mass-deactivation lets it through)
+// inactive, or leave this share of its fresh stock out, is not trusted: the import stops before writing
+// (--allow-mass-deactivation lets it through)
 const MAX_DEACTIVATED_SHARE = 0.2;
-const GUARDED: Entity[] = ["models", "variants", "photos", "prices"];
+const GUARDED: Entity[] = ["models", "variants", "photos", "prices", "stock"];
 const PERCENT = 100;
 
 function hashOf(value: unknown): string {
@@ -201,8 +202,10 @@ export function massDeactivation(plan: Record<Entity, EntityPlan>): string | und
   for (const entity of GUARDED) {
     const share = deactivatedShare(plan[entity]);
     if (share > MAX_DEACTIVATED_SHARE) {
-      return `${plan[entity].missing} of ${plan[entity].active} active ${entity} (${Math.round(share * PERCENT)}%) would be`
-        + ` marked inactive, over ${MAX_DEACTIVATED_SHARE * PERCENT}%: check the feed, or run with --allow-mass-deactivation`;
+      // A variant missing from the stock feed keeps its old row, which the search no longer takes as fresh
+      const outcome = entity === "stock" ? "would lose their fresh stock" : "would be marked inactive";
+      return `${plan[entity].missing} of ${plan[entity].active} active ${entity} (${Math.round(share * PERCENT)}%) ${outcome},`
+        + ` over ${MAX_DEACTIVATED_SHARE * PERCENT}%: check the feed, or run with --allow-mass-deactivation`;
     }
   }
   return undefined;

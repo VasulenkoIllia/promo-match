@@ -146,31 +146,40 @@ export class QueryEmbedder {
     }
   }
 
-  // The calls are priced together before any goes, so a budget that allows some of them makes none; the first failure
-  // stops the other calls. A photo a call of its own: a provider's request holds a few photos of a few megabytes at most.
-  async embed(model: SearchModelName, input: { text?: string; images?: QueryImage[] }, signal: AbortSignal):
-    Promise<QueryVectors & { priceUsd: number }> {
+  // The calls of one search (each product of the query, each photo) are priced together before any goes, so a budget
+  // that allows some of them makes none and no call is paid for an answer the budget then refuses; the first failure
+  // stops all the others. A photo a call of its own: a provider's request holds a few photos of a few megabytes at most.
+  async embed(model: SearchModelName, inputs: QueryInput[], signal: AbortSignal):
+    Promise<(QueryVectors & { priceUsd: number })[]> {
     const provider = this.provider(model);
-    const { text, images = [] } = input;
-    const imagePixels = images.map((image) => image.info.width * image.info.height);
-    const priceUsd = provider.priceUsd({ imagePixels, textChars: text?.length ?? 0 });
-    this.budget.reserve(priceUsd);
+    const prices = inputs.map(({ text, images = [] }) => provider.priceUsd({
+      imagePixels: images.map((image) => image.info.width * image.info.height), textChars: text?.length ?? 0,
+    }));
+    this.budget.reserve(prices.reduce((sum, price) => sum + price, 0));
     const firstFailure = new AbortController();
     const callSignal = AbortSignal.any([signal, firstFailure.signal]);
     const stopOthersOnFailure = (error: unknown) => {
       firstFailure.abort(error);
       throw error;
     };
-    const [imageVectors, textVector] = await Promise.all([
-      Promise.all(images.map((image) => provider.embedImages([{ bytes: image.bytes, mimeType: image.info.mimeType }], "query", callSignal)
-        .then((result) => result.vectors[0], stopOthersOnFailure))),
-      text ? provider.embedTexts([{ title: null, text }], "query", callSignal)
-        .then((result) => result.vectors[0], stopOthersOnFailure) : undefined,
-    ]);
-    const vectors = imageVectors.filter((vector) => vector !== undefined);
-    if (vectors.length < images.length) throw new Error(`${model} gave ${vectors.length} vectors for ${images.length} photos`);
-    return { ...(images.length ? { images: vectors } : {}), text: textVector, priceUsd };
+    return Promise.all(inputs.map(async ({ text, images = [] }, index) => {
+      const [imageVectors, textVector] = await Promise.all([
+        Promise.all(images.map((image) => provider.embedImages([{ bytes: image.bytes, mimeType: image.info.mimeType }], "query", callSignal)
+          .then((result) => result.vectors[0], stopOthersOnFailure))),
+        text ? provider.embedTexts([{ title: null, text }], "query", callSignal)
+          .then((result) => result.vectors[0], stopOthersOnFailure) : undefined,
+      ]);
+      const vectors = imageVectors.filter((vector) => vector !== undefined);
+      if (vectors.length < images.length) throw new Error(`${model} gave ${vectors.length} vectors for ${images.length} photos`);
+      return { ...(images.length ? { images: vectors } : {}), text: textVector, priceUsd: prices[index] ?? 0 };
+    }));
   }
+}
+
+// What one call set embeds: a product's text, the query's photos beside the first
+interface QueryInput {
+  text?: string;
+  images?: QueryImage[];
 }
 
 export interface SearchResponse {
@@ -353,12 +362,10 @@ async function readQuery(embedder: QueryEmbedder, parser: TextParser | undefined
   const namedCategories = categoriesOfText(input, text, queryParse, categories);
   const isTextEmpty = namedCategories.length > 0 || (hasCodeHits && isRead && !products.length);
   const [firstProduct, ...otherProducts] = isTextEmpty ? [undefined] : products.length ? products : [text];
-  const vectorSets = await Promise.all([
-    embedder.embed(input.model, {
-      images: lists.some((name) => name.startsWith("image-")) ? queryImagesOf(input) : undefined, text: firstProduct,
-    }, signal),
-    ...otherProducts.map((product) => embedder.embed(input.model, { text: product }, signal)),
-  ]);
+  const vectorSets = await embedder.embed(input.model, [
+    { images: lists.some((name) => name.startsWith("image-")) ? queryImagesOf(input) : undefined, text: firstProduct },
+    ...otherProducts.map((product) => ({ text: product })),
+  ], signal);
   const conditions = isRead && queryParse.conditions.length ? queryParse.conditions.slice(0, isRefined ? 1 : undefined) : [NO_CONDITIONS];
   return {
     vectorSets, embeddingUsd: vectorSets.reduce((sum, { priceUsd }) => sum + priceUsd, 0), conditions, queryParse, namedCategories,

@@ -1,7 +1,7 @@
 // Makito feeds in the shared model (docs/integrations.md, «Makito API B2B»): the catalogue holds models with their
 // variants; stock joins by the 11-digit variant code, prices by the model's ref, colours and sizes by their codes. Each
 // feed is a whole file read in one piece.
-import { Checks, compareCodes, hasLeftoverEntity, recordsByKey, requiredRecords } from "../checks.js";
+import { arrivalsInOrder, Checks, compareCodes, hasLeftoverEntity, recordsByKey, requiredRecords } from "../checks.js";
 import { FeedError } from "../errors.js";
 import {
   cleanText, isBlank, isRecord, localized, parseDate, parseDecimal, parseInteger, parseMinQuantity, parseTimestamp, parseUrl,
@@ -109,17 +109,24 @@ export function makitoPrices(row: Row | undefined, checks: Checks): PriceInput[]
   return prices;
 }
 
-// The rows of one variant: the one without a date is the stock now, the dated ones are arrivals
+// The rows of one variant: the one without a date is the stock now, the dated ones are arrivals. A quantity of now that
+// is blank or does not read leaves the variant without stock, unknown as one the feed leaves out (as Blue Collection and Inspirion
+// do), rather than 0 in stock, and is counted.
 export function makitoStock(rows: Row[] | undefined, generatedAt: string | null, checks: Checks, sku: string): StockInput | null {
   if (!rows?.length) return null;
   const now = rows.filter((row) => isBlank(row.availableDate));
   if (now.length > 1) checks.add("variants with more than one stock row without a date", sku);
   if (!now.length) checks.add("variants with arrivals only", sku);
-  const inStock = now.reduce((sum, row) => sum + (checks.read("stock quantities", row.quantity, parseInteger, sku) ?? 0), 0);
-  const arrivals: ArrivalInput[] = rows.filter((row) => !isBlank(row.availableDate)).map((row) => ({
+  const quantities = now.map((row) => checks.read("stock quantities", row.quantity, parseInteger, sku));
+  if (quantities.some((quantity) => quantity === null)) {
+    checks.add("variants left without stock: a quantity of now does not read", sku);
+    return null;
+  }
+  const inStock = quantities.reduce<number>((sum, quantity) => sum + (quantity ?? 0), 0);
+  const arrivals: ArrivalInput[] = arrivalsInOrder(rows.filter((row) => !isBlank(row.availableDate)).map((row) => ({
     date: checks.read("arrival dates", row.availableDate, (value) => parseDate(cleanText(value)?.match(DATE_PREFIX)?.[0]), sku),
     quantity: checks.read("arrival quantities", row.quantity, parseInteger, sku),
-  })).sort((left, right) => compareCodes(left.date ?? "", right.date ?? ""));
+  })), checks, sku);
   return {
     inStock, reserved: null, onOrder: null,
     nextArrivalQuantity: arrivals[0]?.quantity ?? null, nextArrivalDate: arrivals[0]?.date ?? null,

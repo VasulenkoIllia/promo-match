@@ -12,8 +12,8 @@
 import type { FastifyInstance, FastifyReply, FastifyRequest } from "fastify";
 import type { UsersService } from "./admin.js";
 import { attemptAddress } from "./client-ip.js";
-import { LinkNotUsable, LoginTaken, OwnAccountChange, UserNotFound } from "./errors.js";
-import { longestWait, RateLimiter } from "./rate-limit.js";
+import { AdminGone, LinkNotUsable, LoginTaken, OwnAccountChange, UserDisabled, UserNotFound } from "./errors.js";
+import { firstWait, RateLimiter } from "./rate-limit.js";
 import {
   type ActiveBody, activeBodySchema, type InviteBody, inviteBodySchema, loginProblem, type NewInviteBody,
   newInviteBodySchema, passwordProblem, type ResetBody, resetBodySchema, tidiedLogin, type UserParams,
@@ -31,7 +31,10 @@ const LINK_BODY_LIMIT_BYTES = 4096;
 
 function sendFailure(reply: FastifyReply, error: unknown): FastifyReply {
   if (error instanceof LinkNotUsable) return reply.code(410).send({ error: error.message });
-  if (error instanceof LoginTaken || error instanceof OwnAccountChange) return reply.code(409).send({ error: error.message });
+  if (error instanceof LoginTaken || error instanceof OwnAccountChange || error instanceof UserDisabled) {
+    return reply.code(409).send({ error: error.message });
+  }
+  if (error instanceof AdminGone) return reply.code(403).send({ error: error.message });
   if (error instanceof UserNotFound) return reply.code(404).send({ error: error.message });
   throw error;
 }
@@ -85,10 +88,11 @@ export function registerLinkRoutes(app: FastifyInstance, service: UsersService):
 
   // Counted before anything is checked, so parallel attempts cannot slip past; true: refused with 429
   function isRefused(request: FastifyRequest, reply: FastifyReply, token: string): boolean {
-    // The token's hash, so the memory of the process does not hold the token either
-    const waitSeconds = longestWait([
-      attemptsOfLink.take(tokenHash(token)),
-      attemptsOfAddress.take(attemptAddress(request)),
+    // The address first: one address makes no more keys of links than its own limit. The token's hash, so the memory of
+    // the process does not hold the token either.
+    const waitSeconds = firstWait([
+      () => attemptsOfAddress.take(attemptAddress(request)),
+      () => attemptsOfLink.take(tokenHash(token)),
     ]);
     if (waitSeconds === 0) return false;
     request.log.warn({ waitSeconds }, "link refused: too many attempts");

@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it } from "vitest";
 import { buildApp } from "../app.js";
-import { sessionTokenOf } from "./session.js";
+import { sessionTokensOf } from "./session.js";
 import type { AuthOptions } from "./routes.js";
 import type { AuthService } from "./store.js";
 
@@ -109,7 +109,7 @@ describe("POST /api/auth/login", () => {
 });
 
 describe("the limit on sign-in attempts", () => {
-  it("stops a login after 5 attempts with the wait, without trying the 6th", async () => {
+  it("stops a login on one address after 5 attempts with the wait, without trying the 6th", async () => {
     const { service, signIns } = fakeAuth();
     appWith(service);
     for (let attempt = 0; attempt < 5; attempt += 1) await signIn("tester", "wrong");
@@ -117,6 +117,54 @@ describe("the limit on sign-in attempts", () => {
     expect(refused?.statusCode).toBe(429);
     expect(Number(refused?.headers["retry-after"])).toBeGreaterThan(0);
     expect(signIns).toHaveLength(5);
+  });
+
+  it("lets the login in from another address, so whoever knows it cannot keep its owner out", async () => {
+    appWith(fakeAuth().service);
+    for (let attempt = 0; attempt < 5; attempt += 1) await signIn("tester", "wrong", {}, "203.0.113.5");
+    expect((await signIn("tester", PASSWORD, {}, "203.0.113.5"))?.statusCode).toBe(429);
+    expect((await signIn("tester", PASSWORD, {}, "203.0.113.6"))?.statusCode).toBe(200);
+  });
+
+  it("stops a login after 50 attempts from many addresses", async () => {
+    const { service, signIns } = fakeAuth();
+    appWith(service);
+    for (let address = 1; address <= 10; address += 1) {
+      for (let attempt = 0; attempt < 5; attempt += 1) await signIn("tester", "wrong", {}, `203.0.113.${address}`);
+    }
+    expect((await signIn("tester", PASSWORD, {}, "203.0.113.11"))?.statusCode).toBe(429);
+    expect(signIns).toHaveLength(50);
+  });
+
+  it("does not count against a login the attempts its address refuses", async () => {
+    appWith(fakeAuth().service);
+    for (let attempt = 0; attempt < 30; attempt += 1) await signIn(`login${attempt}`, "wrong", {}, "203.0.113.5");
+    for (let attempt = 0; attempt < 60; attempt += 1) await signIn("tester", "wrong", {}, "203.0.113.5");
+    expect((await signIn("tester", PASSWORD, {}, "203.0.113.6"))?.statusCode).toBe(200);
+  });
+
+  it("turns a sign-in away while 16 are checking passwords, without counting it", async () => {
+    const pending: (() => void)[] = [];
+    let isHeld = true;
+    const { service, signIns } = fakeAuth();
+    appWith({
+      ...service,
+      signIn: (login, password) => isHeld ? new Promise((resolve) => {
+        pending.push(() => void service.signIn(login, password).then(resolve));
+      }) : service.signIn(login, password),
+    });
+    // inject starts on then: Promise.resolve sends them all at once
+    const slow = Array.from({ length: 16 }, (_, index) =>
+      Promise.resolve(signIn("tester", "wrong", {}, `203.0.113.${index + 1}`)));
+    while (pending.length < 16) await new Promise((resolve) => setImmediate(resolve));
+    const busy = await signIn("tester", PASSWORD, {}, "203.0.113.100");
+    expect(busy?.statusCode).toBe(503);
+    expect(busy?.headers["retry-after"]).toBe("1");
+    isHeld = false;
+    for (const finish of pending) finish();
+    await Promise.all(slow);
+    expect(signIns).toHaveLength(16);
+    expect((await signIn("tester", PASSWORD, {}, "203.0.113.100"))?.statusCode).toBe(200);
   });
 
   it("forgets a login's failures after it signs in", async () => {
@@ -164,6 +212,12 @@ describe("the signed-in scope", () => {
     expect((await me("other=t1"))?.statusCode).toBe(401);
   });
 
+  it("takes the session cookie that opens a session, when a sibling subdomain set one of the same name first", async () => {
+    appWith(fakeAuth().service);
+    await signIn("tester", PASSWORD);
+    expect((await me("session=sibling; session=t1"))?.statusCode).toBe(200);
+  });
+
   it("knows who signed in, and tells a cache not to keep the answer", async () => {
     appWith(fakeAuth().service);
     const signedIn = await signIn("tester", PASSWORD);
@@ -191,7 +245,7 @@ describe("POST /api/auth/logout", () => {
     appWith(service);
     const signedIn = await signIn("tester", PASSWORD);
     const cookie = String(signedIn?.headers["set-cookie"]).split(";", 1)[0] ?? "";
-    expect(sessionTokenOf(cookie)).toBe("t1");
+    expect(sessionTokensOf(cookie)).toEqual(["t1"]);
     const response = await app?.inject({ method: "POST", url: "/api/auth/logout", headers: { cookie } });
     expect(response?.statusCode).toBe(200);
     expect(response?.headers["set-cookie"]).toBe("session=; Path=/api; HttpOnly; SameSite=Strict; Max-Age=0; Secure");

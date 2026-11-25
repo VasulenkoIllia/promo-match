@@ -35,12 +35,19 @@ export function createAuthService(db: PrismaClient): AuthService {
       });
       const isMatch = await verifyPassword(password, user?.passwordHash ?? await absentUserHash);
       if (!user?.isActive || !isMatch) return null;
+      const now = new Date();
+      // Nothing else removes an expired row; there are a few per user at most. Before the new one, so a failure here
+      // leaves no session behind an error.
+      await db.userSession.deleteMany({ where: { userId: user.id, expiresAt: { lte: now } } });
       const token = newSessionToken();
-      await db.userSession.create({
-        data: { userId: user.id, tokenHash: tokenHash(token), expiresAt: new Date(Date.now() + SESSION_MS) },
-      });
-      // Nothing else removes an expired row; there are a few per user at most
-      await db.userSession.deleteMany({ where: { userId: user.id, expiresAt: { lte: new Date() } } });
+      // Only while the user is still active with the password just checked: a new password or disabling that commits
+      // during the check would otherwise leave this session alive after it. FOR SHARE waits for one in progress.
+      const opened = await db.$executeRaw`
+        INSERT INTO user_session (user_id, token_hash, expires_at)
+        SELECT id, ${tokenHash(token)}, ${new Date(now.getTime() + SESSION_MS)}::timestamptz FROM app_user
+        WHERE id = ${user.id} AND is_active AND password_hash = ${user.passwordHash}
+        FOR SHARE`;
+      if (!opened) return null;
       return { user: { id: user.id, login: user.login, role: user.role }, token };
     },
 

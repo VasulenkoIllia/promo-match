@@ -2,6 +2,7 @@
 // (the journal of searches, src/search/journal.ts, keeps it for 90 days), and it goes with the last grade of its search.
 import { Prisma, type PrismaClient } from "../generated/prisma/client.js";
 import { prismaCode } from "../own-products/store.js";
+import { isRecord } from "../suppliers/normalize.js";
 import { GradedModelNotFound } from "./errors.js";
 import type { GradeBody, GradeParams } from "./request.js";
 
@@ -14,10 +15,27 @@ export interface GradesService {
   remove(key: GradeParams, userId: number): Promise<boolean>;
 }
 
+// The place and confidence of the model as the search's answer gave them, from its row in the journal: the quality
+// numbers count by them, so they come from the server where it kept them. undefined: no row (the journal's write failed
+// or has not ended, a search of before the journal or past its 90 days), the screen's word stands. Throws when the search
+// is another user's or did not find the model.
+async function journaledResult(db: PrismaClient, searchId: string, modelId: number, userId: number):
+  Promise<{ rank: number; confidencePercent: number | null } | undefined> {
+  const row = await db.searchJournal.findUnique({ where: { searchId }, select: { userId: true, results: true } });
+  if (!row) return undefined;
+  // Another user's search answers as one that is not there
+  if (row.userId !== userId) throw new GradedModelNotFound("no such search");
+  const found = Array.isArray(row.results)
+    ? row.results.find((result) => isRecord(result) && result.modelId === modelId) : undefined;
+  if (!isRecord(found) || typeof found.rank !== "number") throw new GradedModelNotFound("the search did not find this model");
+  return { rank: found.rank, confidencePercent: typeof found.confidencePercent === "number" ? found.confidencePercent : null };
+}
+
 export function createGradesService(db: PrismaClient): GradesService {
   return {
     async set({ searchId, modelId }, userId, body) {
       const { grade } = body;
+      const journaled = await journaledResult(db, searchId, modelId, userId);
       try {
         await db.resultGrade.upsert({
           where: { searchId_modelId_userId: { searchId, modelId, userId } },
@@ -27,8 +45,8 @@ export function createGradesService(db: PrismaClient): GradesService {
             hasPhoto: body.hasPhoto,
             embeddingModel: body.model,
             filters: body.filters as Prisma.InputJsonObject,
-            rank: body.rank,
-            confidencePercent: body.confidencePercent ?? null,
+            rank: journaled?.rank ?? body.rank,
+            confidencePercent: journaled ? journaled.confidencePercent : body.confidencePercent ?? null,
             lists: body.lists,
             conditionMatch: (body.conditionMatch as Prisma.InputJsonObject | null | undefined) ?? Prisma.DbNull,
             matchedCode: body.matchedCode ?? null,

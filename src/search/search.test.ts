@@ -72,8 +72,8 @@ describe("QueryEmbedder", () => {
     const budget = new DailyBudget(1);
     const reserve = vi.spyOn(budget, "reserve");
     const embedder = new QueryEmbedder(budget, () => provider);
-    const vectors = await embedder.embed("gemini-embedding-2/1536", { text: "red mug", images: [image] }, AbortSignal.timeout(1000));
-    expect(vectors).toEqual({ images: [[1, 0]], text: [0, 1], priceUsd: reserve.mock.calls[0]?.[0] });
+    const vectors = await embedder.embed("gemini-embedding-2/1536", [{ text: "red mug", images: [image] }], AbortSignal.timeout(1000));
+    expect(vectors).toEqual([{ images: [[1, 0]], text: [0, 1], priceUsd: reserve.mock.calls[0]?.[0] }]);
     expect(provider.calls.sort()).toEqual(["image query", "text query red mug"]);
     expect(reserve).toHaveBeenCalledTimes(1);
     expect(reserve.mock.calls[0]?.[0]).toBeCloseTo(0.000_107, 9);
@@ -84,9 +84,9 @@ describe("QueryEmbedder", () => {
     const budget = new DailyBudget(1);
     const reserve = vi.spyOn(budget, "reserve");
     const embedder = new QueryEmbedder(budget, () => provider);
-    const vectors = await embedder.embed("gemini-embedding-2/1536", { text: "mug", images: [image, image, image] },
+    const [vectors] = await embedder.embed("gemini-embedding-2/1536", [{ text: "mug", images: [image, image, image] }],
       AbortSignal.timeout(1000));
-    expect(vectors.images).toEqual([[1, 0], [1, 0], [1, 0]]);
+    expect(vectors?.images).toEqual([[1, 0], [1, 0], [1, 0]]);
     expect(provider.calls.sort()).toEqual(["image query", "image query", "image query", "text query mug"]);
     expect(reserve).toHaveBeenCalledTimes(1);
     expect(reserve.mock.calls[0]?.[0]).toBeCloseTo(0.000_303, 9);
@@ -95,9 +95,37 @@ describe("QueryEmbedder", () => {
   it("makes neither call when the budget allows only one of them", async () => {
     const provider = fakeProvider("gemini-embedding-2/1536");
     const embedder = new QueryEmbedder(new DailyBudget(0.000_103), () => provider);
-    await expect(embedder.embed("gemini-embedding-2/1536", { text: "red mug", images: [image] }, AbortSignal.timeout(1000)))
+    await expect(embedder.embed("gemini-embedding-2/1536", [{ text: "red mug", images: [image] }], AbortSignal.timeout(1000)))
       .rejects.toThrow(BudgetReached);
     expect(provider.calls).toEqual([]);
+  });
+
+  it("prices the products of a query together: a budget for the first only makes no call, so nothing paid is lost", async () => {
+    const provider = fakeProvider("gemini-embedding-2/1536");
+    const budget = new DailyBudget(0.000_015);
+    const embedder = new QueryEmbedder(budget, () => provider);
+    await expect(embedder.embed("gemini-embedding-2/1536", [{ text: "thermo mug" }, { text: "plastic bottle" }],
+      AbortSignal.timeout(1000))).rejects.toThrow(BudgetReached);
+    expect(provider.calls).toEqual([]);
+    // Nothing was counted either: a search of one product still fits
+    expect((await embedder.embed("gemini-embedding-2/1536", [{ text: "mug" }], AbortSignal.timeout(1000)))).toHaveLength(1);
+  });
+
+  it("stops the calls of the other products when one fails", async () => {
+    const signals: AbortSignal[] = [];
+    const provider: EmbeddingProvider = {
+      ...fakeProvider("gemini-embedding-2/1536"),
+      embedTexts: (texts, _role, signal) => {
+        if (texts[0]?.text === "broken") return Promise.reject(new Error("provider down"));
+        if (signal) signals.push(signal);
+        return new Promise(() => undefined);
+      },
+    };
+    const embedder = new QueryEmbedder(new DailyBudget(1), () => provider);
+    await expect(embedder.embed("gemini-embedding-2/1536", [{ text: "mug" }, { text: "broken" }, { text: "bottle" }],
+      AbortSignal.timeout(1000))).rejects.toThrow("provider down");
+    expect(signals).toHaveLength(2);
+    expect(signals.every((signal) => signal.aborted)).toBe(true);
   });
 
   it("stops the other call when one fails", async () => {
@@ -111,7 +139,7 @@ describe("QueryEmbedder", () => {
       },
     };
     const embedder = new QueryEmbedder(new DailyBudget(1), () => provider);
-    await expect(embedder.embed("gemini-embedding-2/1536", { text: "mug", images: [image] }, AbortSignal.timeout(1000)))
+    await expect(embedder.embed("gemini-embedding-2/1536", [{ text: "mug", images: [image] }], AbortSignal.timeout(1000)))
       .rejects.toThrow("provider down");
     expect(textSignal?.aborted).toBe(true);
   });
@@ -121,7 +149,7 @@ describe("QueryEmbedder", () => {
       throw new ConfigError("VOYAGE_API_KEY is not set");
     });
     expect(embedder.isConfigured("voyage-multimodal-3.5/1024")).toBe(false);
-    await expect(embedder.embed("voyage-multimodal-3.5/1024", { text: "mug" }, AbortSignal.timeout(1000)))
+    await expect(embedder.embed("voyage-multimodal-3.5/1024", [{ text: "mug" }], AbortSignal.timeout(1000)))
       .rejects.toThrow(ModelNotConfigured);
   });
 
@@ -416,12 +444,13 @@ describe("QueryEmbedder", () => {
         suggestedFilters: { sharedCategories: ["drinkware.mugs"], colors: [], materials: [], price: null },
       } as QueryParse;
 
-      it("adds no lists and no paid text", async () => {
+      it("adds no lists and no paid text: the photo's vector and Claude's reading are the whole cost", async () => {
         const { provider, response } = run(fakeParser(word).parser, { text: "чашка", image });
-        const { lists, queryParse } = await response;
+        const { lists, queryParse, costUsd } = await response;
         expect(lists).toEqual(["image-photo", "image-text"]);
         expect(queryParse).toEqual(word);
         expect(provider.calls).toEqual(["image query"]);
+        expect(costUsd).toBeCloseTo(0.0001 + (900 * 0.1 + 40 * 0.5) / 1_000_000, 12);
       });
 
       it("keeps its lists with the rule off, without a photo, and for a text with a trait of its own", async () => {

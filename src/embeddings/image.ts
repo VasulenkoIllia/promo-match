@@ -4,6 +4,7 @@
 // Makito answers 401 without its token, so its photos come through its own client (fetchUrl).
 import { createHash } from "node:crypto";
 import { HttpError, request, type UrlFetch } from "../suppliers/http.js";
+import { NotPublicHost, publicHostsOnly } from "../suppliers/public-host.js";
 
 export type ImageMimeType = "image/jpeg" | "image/png";
 
@@ -97,9 +98,12 @@ export function statusOutcome(status: number): "failed" | "deferred" {
   return "deferred";
 }
 
-// fetchUrl is the source's own when its photos need a token (src/suppliers/registry.ts, photoFetchFor); maxPixels is
-// the provider's bound, past it the photo is failed
-export async function downloadImage(link: string, signal: AbortSignal, fetchUrl: UrlFetch = request,
+// The shared client, for links whose host resolves to public addresses only (src/suppliers/public-host.ts)
+const publicRequest = publicHostsOnly(request);
+
+// fetchUrl is the source's own when its photos need a token (src/suppliers/registry.ts, photoFetchFor), which fetches
+// its supplier's own host only; maxPixels is the provider's bound, past it the photo is failed
+export async function downloadImage(link: string, signal: AbortSignal, fetchUrl: UrlFetch = publicRequest,
   maxPixels = MAX_IMAGE_PIXELS): Promise<Download> {
   if (!isPublicHttpsUrl(link)) return { kind: "failed", error: "not a public https link" };
   try {
@@ -116,6 +120,7 @@ export async function downloadImage(link: string, signal: AbortSignal, fetchUrl:
   } catch (error) {
     if (signal.aborted) throw signal.reason;
     const message = error instanceof Error ? error.message : String(error);
+    if (error instanceof NotPublicHost) return { kind: "failed", error: message };
     // A file the CDN says is over the cap is the photo's fault; a timeout or a reset, even mid-body, is not
     const length = error instanceof HttpError ? Number(error.response?.headers["content-length"]) : Number.NaN;
     return { kind: length > MAX_IMAGE_BYTES ? "failed" : "deferred", error: message };

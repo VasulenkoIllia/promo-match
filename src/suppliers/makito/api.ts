@@ -1,5 +1,6 @@
 import { HttpError, pause, request, type HttpResult, type RequestOptions, type UrlFetch } from "../http.js";
 import { isRecord } from "../normalize.js";
+import { publicHostsOnly } from "../public-host.js";
 import { scrub } from "../secrets.js";
 
 // Makito API B2B (docs/integrations.md): a JSON login for a JWT of 60 minutes, then whole files of each feed and the
@@ -18,8 +19,15 @@ const LOGIN_PATH = "access/auth/login";
 const TOKEN_RENEW_AFTER_MS = 55 * 60_000;
 // A 401 on a photo with a token younger than this is the photo's, not the token's: no new login for it
 const MIN_TOKEN_AGE_FOR_RENEWAL_MS = 60_000;
-// A failed login is not repeated for this long, so a wrong secret cannot lock the account
-const LOGIN_PAUSE_AFTER_FAILURE_MS = 10 * 60_000;
+// A login Makito refuses (a 4xx but a timeout or the request limit) is not repeated for this long, so a wrong secret
+// cannot lock the account
+const LOGIN_PAUSE_AFTER_REFUSAL_MS = 10 * 60_000;
+// Any other failed login (a timeout, a server error, an answer without a token): the screen's photos wait this long
+const LOGIN_PAUSE_AFTER_FAILURE_MS = 60_000;
+const CLIENT_ERRORS = { from: 400, to: 499 };
+const NOT_REFUSALS = new Set([408, 429]);
+// The token goes into a header: the characters of a JWT, nothing that could break the header or the request
+const TOKEN_SHAPE = /^[\w.~+/=-]+$/;
 const BYTES_PER_MB = 1_048_576;
 // The catalogue is 17 MB in about 2.5 s (2026-11-04); the same limits as the other suppliers' whole files
 const FEED_TIMEOUT_MS = 180_000;
@@ -46,6 +54,9 @@ export interface FeedFile {
 }
 
 export class MakitoError extends Error {}
+
+// A link of Makito's feed that is not its own photo goes out without the token, to public hosts only
+const publicRequest = publicHostsOnly(request);
 
 export function readUrl(path: string, query: Record<string, string>): URL {
   const url = new URL(path, MAKITO_BASE);
@@ -89,7 +100,7 @@ export class MakitoSession {
   private token = "";
   private sinceMs = 0;
   private login: Promise<string> | null = null;
-  private failure: { error: Error; atMs: number } | null = null;
+  private failure: { error: Error; atMs: number; pauseMs: number } | null = null;
 
   constructor(
     private readonly credentials: Credentials,
@@ -136,7 +147,7 @@ export class MakitoSession {
   }
 
   private newToken(signal?: AbortSignal): Promise<string> {
-    if (this.failure && Date.now() - this.failure.atMs < LOGIN_PAUSE_AFTER_FAILURE_MS) {
+    if (this.failure && Date.now() - this.failure.atMs < this.failure.pauseMs) {
       return Promise.reject(this.failure.error);
     }
     this.login ??= this.logIn(signal).finally(() => {
@@ -146,14 +157,17 @@ export class MakitoSession {
   }
 
   private async logIn(signal?: AbortSignal): Promise<string> {
+    let isRefused = false;
     try {
       const answer = await this.call(new URL(LOGIN_PATH, MAKITO_BASE), {
         method: "POST", headers: { Accept: "application/json", "Content-Type": "application/json" },
         body: JSON.stringify(this.credentials), timeoutMs: LOGIN_TIMEOUT_MS, maxBytes: LOGIN_MAX_BYTES, maxAttempts: 1, signal,
       }, "login");
+      isRefused = answer.status >= CLIENT_ERRORS.from && answer.status <= CLIENT_ERRORS.to && !NOT_REFUSALS.has(answer.status);
       const json = parseJson(answer, "login");
       const token = isRecord(json) && typeof json.token === "string" ? json.token : "";
       if (!token) throw new MakitoError("login: no token in the answer");
+      if (!TOKEN_SHAPE.test(token)) throw new MakitoError("login: the token has characters a JWT does not");
       this.secrets.push(token);
       this.token = token;
       this.sinceMs = Date.now();
@@ -161,7 +175,12 @@ export class MakitoSession {
       return token;
     } catch (error) {
       // A stop from outside is not the login's failure
-      if (!signal?.aborted) this.failure = { error: error instanceof Error ? error : new Error(String(error)), atMs: Date.now() };
+      if (!signal?.aborted) {
+        this.failure = {
+          error: error instanceof Error ? error : new Error(String(error)), atMs: Date.now(),
+          pauseMs: isRefused ? LOGIN_PAUSE_AFTER_REFUSAL_MS : LOGIN_PAUSE_AFTER_FAILURE_MS,
+        };
+      }
       throw error;
     }
   }
@@ -180,11 +199,11 @@ export class MakitoSession {
 // Makito's photos with the session's token, any other link as it is. A run of thousands of photos leaves a reserve of
 // the request limit to the screen and to the client's own use of the account: once Makito says no more than that is
 // left, photos go one at a time with a pause, until its answers show the limit refilled.
-export function makitoPhotoFetch(session: MakitoSession): UrlFetch {
+export function makitoPhotoFetch(session: MakitoSession, fetchOther: UrlFetch = publicRequest): UrlFetch {
   let remaining = Number.POSITIVE_INFINITY;
   let gate: Promise<void> = Promise.resolve();
   return async (url, options) => {
-    if (!isAssetUrl(url)) return request(url, options);
+    if (!isAssetUrl(url)) return fetchOther(url, options);
     const turn = gate.then(() => (remaining <= LIMIT_RESERVE ? pause(LIMIT_WAIT_MS, options.signal) : undefined));
     gate = turn.catch(() => undefined);
     await turn;

@@ -1,10 +1,10 @@
-import { mkdir, mkdtemp, readdir, rm, stat, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, readdir, rm, stat, utimes, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import sharp from "sharp";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import {
-  makeThumb, missingThumbs, PhotoStoreError, readThumb, shaOfName, storeThumb, THUMB_SIDE, thumbFile, thumbUrl,
+  checkStore, makeThumb, missingThumbs, PhotoStoreError, readThumb, shaOfName, storeThumb, THUMB_SIDE, thumbFile, thumbUrl,
 } from "./thumbs.js";
 
 const SHA = "0f".repeat(32);
@@ -90,6 +90,15 @@ describe("missingThumbs", () => {
     const gone = "1e".repeat(32);
     expect(await missingThumbs(storeDir, [SHA, gone, gone])).toEqual(new Set([gone]));
   });
+
+  it("names an empty file too, and storeThumb makes the copy over it", async () => {
+    await mkdir(path.dirname(thumbFile(storeDir, SHA)));
+    await writeFile(thumbFile(storeDir, SHA), "");
+    expect(await missingThumbs(storeDir, [SHA])).toEqual(new Set([SHA]));
+    await storeThumb(storeDir, SHA, await jpeg(100, 100));
+    expect((await readThumb(storeDir, SHA))?.length).toBeGreaterThan(0);
+    expect(await missingThumbs(storeDir, [SHA])).toEqual(new Set());
+  });
 });
 
 describe("storeThumb on a store that cannot be written", () => {
@@ -99,3 +108,28 @@ describe("storeThumb on a store that cannot be written", () => {
     await expect(storeThumb(file, SHA, await jpeg(100, 100))).rejects.toBeInstanceOf(PhotoStoreError);
   });
 });
+
+describe("checkStore", () => {
+  it("deletes the partial files a stopped run left over an hour ago, and no other file", async () => {
+    const now = Date.now();
+    const hoursAgo = (hours: number) => new Date(now - hours * 60 * 60_000);
+    await mkdir(path.join(storeDir, "0f"));
+    await mkdir(path.join(storeDir, "lost+found"));
+    const old = path.join(storeDir, "0f", `${SHA}.webp.1.partial`);
+    const fresh = path.join(storeDir, "0f", `${SHA}.webp.2.partial`);
+    const copy = path.join(storeDir, "0f", `${SHA}.webp`);
+    const elsewhere = path.join(storeDir, "lost+found", "x.partial");
+    for (const file of [old, fresh, copy, elsewhere]) await writeFile(file, "x");
+    for (const file of [old, copy, elsewhere]) await utimes(file, hoursAgo(2), hoursAgo(2));
+    await utimes(fresh, hoursAgo(0.5), hoursAgo(0.5));
+    expect(await checkStore(storeDir, () => now)).toBe(1);
+    expect((await readdir(path.join(storeDir, "0f"))).sort()).toEqual([`${SHA}.webp`, `${SHA}.webp.2.partial`]);
+    expect(await readdir(path.join(storeDir, "lost+found"))).toEqual(["x.partial"]);
+  });
+
+  it("makes a store that is not there yet, with nothing to delete", async () => {
+    expect(await checkStore(path.join(storeDir, "new"))).toBe(0);
+    expect((await stat(path.join(storeDir, "new"))).isDirectory()).toBe(true);
+  });
+});
+

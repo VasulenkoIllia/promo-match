@@ -3,7 +3,9 @@
 // colour after its last "-" (02003-03 is 02003 in colour 03). Categories come by id from two lists of their own, the
 // current promotions with their EUR prices from promo-prices.
 import { lessPercent } from "../axpol/normalize.js";
-import { Checks, compareCodes, hasLeftoverEntity, recordsByKey, requiredRecords, weightInGrams } from "../checks.js";
+import {
+  Checks, arrivalsInOrder, compareCodes, hasLeftoverEntity, recordsByKey, requiredRecords, weightInGrams,
+} from "../checks.js";
 import { FeedError } from "../errors.js";
 import { cleanText, isRecord, parseDate, parseDecimal, parseInteger, parseUrl, rawRecords, restOf } from "../normalize.js";
 import type {
@@ -157,12 +159,14 @@ export function bluecollectionPrices(row: Row, promotion: Row | undefined, check
 export function bluecollectionStock(row: Row, checks: Checks): StockInput | null {
   const sku = cleanText(row.index) ?? undefined;
   const inStock = checks.read("stock quantities", row.quantity, parseInteger, sku);
-  if (inStock === null) return null;
-  const arrivals: ArrivalInput[] = checks.records(row.future_delivery, "arrivals", sku).map((arrival) => ({
+  if (inStock === null) {
+    checks.add("variants left without stock: the quantity does not read", sku);
+    return null;
+  }
+  const arrivals: ArrivalInput[] = arrivalsInOrder(checks.records(row.future_delivery, "arrivals", sku).map((arrival) => ({
     date: checks.read("arrival dates", arrival.date, parseDate, sku),
     quantity: checks.read("arrival quantities", arrival.quantity, parseInteger, sku),
-  })).filter((arrival) => arrival.date !== null || arrival.quantity !== null)
-    .sort((left, right) => compareCodes(left.date ?? "", right.date ?? ""));
+  })), checks, sku);
   return {
     inStock, reserved: null, onOrder: null,
     nextArrivalQuantity: arrivals[0]?.quantity ?? null, nextArrivalDate: arrivals[0]?.date ?? null,

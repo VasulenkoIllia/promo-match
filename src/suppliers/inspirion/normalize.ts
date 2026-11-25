@@ -1,7 +1,7 @@
 // Inspirion feeds in the shared model (docs/integrations.md, «Inspirion LEO API»): products is an array of models with
 // variants; prices and stock join by article_id. Each feed is a whole list read in one piece.
 import {
-  Checks, compareCodes, hasLeftoverEntity, recordsByKey, requiredRecords, uniqueRecords, weightInGrams,
+  Checks, arrivalsInOrder, compareCodes, hasLeftoverEntity, recordsByKey, requiredRecords, uniqueRecords, weightInGrams,
 } from "../checks.js";
 import {
   cleanText, isRecord, localized, parseDate, parseDecimal, parseInteger, parseMinQuantity, parseUrl, rawRecords, restOf,
@@ -50,10 +50,15 @@ export function inspirionPrices(row: Row | undefined, checks: Checks): PriceInpu
   const prices: PriceInput[] = [];
   for (const step of steps) {
     const base = { currency: step.currency ?? "", minQuantity: step.minQuantity ?? 1, validUntil: null };
-    if (step.net !== null && !prices.some((price) => price.kind === "net" && price.minQuantity === base.minQuantity)) {
+    const isTaken = (kind: PriceInput["kind"]) => prices.some((price) => price.kind === kind && price.minQuantity === base.minQuantity);
+    // The first of a quantity holds; a repeat is counted, as it may carry another amount
+    if ((step.net !== null && isTaken("net")) || (step.catalog !== null && isTaken("catalog"))) {
+      checks.add("price steps with a repeated quantity, the first taken", sku);
+    }
+    if (step.net !== null && !isTaken("net")) {
       prices.push({ ...base, kind: "net", amount: step.net, isPrimary: !prices.some((price) => price.kind === "net") });
     }
-    if (step.catalog !== null && !prices.some((price) => price.kind === "catalog" && price.minQuantity === base.minQuantity)) {
+    if (step.catalog !== null && !isTaken("catalog")) {
       prices.push({ ...base, kind: "catalog", amount: step.catalog, isPrimary: false });
     }
   }
@@ -66,11 +71,15 @@ export function inspirionStock(row: Row | undefined, checks: Checks): StockInput
   if (!row) return null;
   const sku = cleanText(row.article_id) ?? undefined;
   const inStock = checks.read("stock quantities", row.stock_dach, parseInteger, sku);
-  if (inStock === null) return null;
-  const arrivals: ArrivalInput[] = checks.records(row.inventory_arrival, "arrivals", sku).map((arrival) => ({
+  if (inStock === null) {
+    checks.add("variants left without stock: the quantity does not read", sku);
+    return null;
+  }
+  // In date order: the feed's own order would make any of them the next arrival
+  const arrivals: ArrivalInput[] = arrivalsInOrder(checks.records(row.inventory_arrival, "arrivals", sku).map((arrival) => ({
     date: checks.read("arrival dates", arrival.arrival_date, (value) => parseDate(cleanText(value)?.match(DATE_PREFIX)?.[0]), sku),
     quantity: checks.read("arrival quantities", arrival.arrival_quantity, parseInteger, sku),
-  })).filter((arrival) => arrival.date !== null || arrival.quantity !== null);
+  })), checks, sku);
   return {
     inStock, reserved: null, onOrder: checks.read("production quantities", row.stock_in_production, parseInteger, sku),
     nextArrivalQuantity: arrivals[0]?.quantity ?? null, nextArrivalDate: arrivals[0]?.date ?? null,

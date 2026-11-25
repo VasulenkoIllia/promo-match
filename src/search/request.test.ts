@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { CONDITION_PASS } from "./condition-pass.js";
 import { DEFAULT_SEARCH_MODEL } from "./models.js";
 import { SearchInputError } from "./errors.js";
-import { listsFor, MAX_QUERY_IMAGE_BYTES, parseSearchBody, queryImage } from "./request.js";
+import { listsFor, MAX_QUERY_IMAGE_BYTES, parseSearchBody, queryImage, searchedLists } from "./request.js";
 
 // The signature and the IHDR chunk with the size: all inspectImage reads of a PNG
 function png(width: number, height: number): Buffer {
@@ -77,5 +77,22 @@ describe("listsFor", () => {
   it("takes the lists asked for, in their order, only with their inputs", () => {
     expect(listsFor({ text: "mug", image, lists: ["text-text", "image-photo"] })).toEqual(["image-photo", "text-text"]);
     expect(() => listsFor({ text: "mug", lists: ["image-photo"] })).toThrow("no input for the lists image-photo");
+  });
+});
+
+describe("searchedLists", () => {
+  const image = { bytes: png(1, 1), info: { mimeType: "image/png" as const, width: 1, height: 1 } };
+
+  it("leaves unread the text lists asked for when the text was codes alone", () => {
+    expect(searchedLists({ lists: ["text-text"] }, true)).toEqual([]);
+    expect(searchedLists({ lists: ["text-text"] }, false)).toEqual([]);
+    expect(searchedLists({ image, lists: ["text-text", "image-photo"] }, true)).toEqual(["image-photo"]);
+  });
+
+  it("refuses a query whose every list the settings turn off, unless a code found its model", () => {
+    expect(() => searchedLists({ text: "mug", offLists: ["text-photo", "text-text"] }, false))
+      .toThrow("the search settings turn off every list of this query: text-photo, text-text");
+    expect(searchedLists({ text: "mug", offLists: ["text-photo", "text-text"] }, true)).toEqual([]);
+    expect(searchedLists({ text: "mug", lists: ["text-text"], offLists: ["text-photo"] }, false)).toEqual(["text-text"]);
   });
 });

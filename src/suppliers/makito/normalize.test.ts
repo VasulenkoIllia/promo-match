@@ -71,6 +71,29 @@ describe("makitoStock", () => {
     });
     expect(makitoStock(undefined, null, checks, "x")).toBeNull();
   });
+
+  it("leaves a variant without stock when the quantity of now does not read, rather than 0, and counts it", () => {
+    const checks = new Checks();
+    expect(makitoStock([{ material: "1", quantity: "n/a" }], null, checks, "1")).toBeNull();
+    expect(makitoStock([{ material: "2", quantity: "" }], null, checks, "2")).toBeNull();
+    expect(checks.counts["variants left without stock: a quantity of now does not read"]).toBe(2);
+  });
+
+  it("keeps an arrival with a date or a quantity for what it says, last when undated, and counts it", () => {
+    const checks = new Checks();
+    const stock = makitoStock([
+      { material: "1", quantity: 5 },
+      { material: "1", quantity: "", availableDate: "2026-12-01T00:00:00Z" },
+      { material: "1", quantity: 40, availableDate: "soon" },
+      { material: "1", quantity: "", availableDate: "later" },
+      { material: "1", quantity: 30, availableDate: "2027-01-10T00:00:00Z" },
+    ], null, checks, "1");
+    expect(stock).toMatchObject({
+      inStock: 5, nextArrivalQuantity: null, nextArrivalDate: "2026-12-01",
+      arrivals: [{ date: "2026-12-01", quantity: null }, { date: "2027-01-10", quantity: 30 }, { date: null, quantity: 40 }],
+    });
+    expect(checks.counts["arrivals without a date or quantity"]).toBe(3);
+  });
 });
 
 describe("variantCodeOf", () => {

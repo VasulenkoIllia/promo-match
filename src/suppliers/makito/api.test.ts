@@ -1,4 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { request } from "../http.js";
+import { NotPublicHost, publicHostsOnly } from "../public-host.js";
 import { assetUrl, isAssetPath, isAssetUrl, MakitoSession, makitoPhotoFetch, readUrl } from "./api.js";
 
 const CREDENTIALS = { clientId: "makito-client", clientSecret: "makito-secret" };
@@ -80,16 +82,60 @@ describe("isAssetUrl", () => {
 describe("MakitoSession", () => {
   it("logs in once for many reads and sends the token to its photos only", async () => {
     serve();
-    const fetchUrl = makitoPhotoFetch(new MakitoSession(CREDENTIALS, []));
+    const fetchUrl = makitoPhotoFetch(new MakitoSession(CREDENTIALS, []),
+      publicHostsOnly(request, () => Promise.resolve(["104.16.0.1"])));
     await fetchUrl(new URL(PHOTO), photoOptions);
     await fetchUrl(new URL(PHOTO), photoOptions);
     await fetchUrl(new URL("https://cdn.example.test/photo.jpg"), photoOptions);
+    // Another link of the feed to a private address goes nowhere
+    const toPrivate = makitoPhotoFetch(new MakitoSession(CREDENTIALS, []),
+      publicHostsOnly(request, () => Promise.resolve(["172.18.0.3"])));
+    await expect(toPrivate(new URL("https://db/photo.jpg"), photoOptions)).rejects.toThrow(NotPublicHost);
     expect(calls.map((call) => [new URL(call.url).pathname, call.authorization])).toEqual([
       ["/access/auth/login", undefined],
       ["/catalog/assets/15246/15246003000/principal/5246-003-P.jpg", "Bearer jwt-1"],
       ["/catalog/assets/15246/15246003000/principal/5246-003-P.jpg", "Bearer jwt-1"],
       ["/photo.jpg", undefined],
     ]);
+  });
+
+  it("logs in again a minute after a server error, ten minutes after a refusal", async () => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    serve(() => 200, 503);
+    const session = new MakitoSession(CREDENTIALS, []);
+    await expect(session.bearer()).rejects.toThrow("login: HTTP 503");
+    vi.setSystemTime(Date.now() + 30_000);
+    await expect(session.bearer()).rejects.toThrow("login: HTTP 503");
+    expect(tokens).toBe(1);
+    vi.setSystemTime(Date.now() + 31_000);
+    await expect(session.bearer()).rejects.toThrow("login: HTTP 503");
+    expect(tokens).toBe(2);
+
+    serve(() => 200, 403);
+    vi.setSystemTime(Date.now() + 61_000);
+    await expect(session.bearer()).rejects.toThrow("login: HTTP 403");
+    vi.setSystemTime(Date.now() + 9 * MINUTE_MS);
+    await expect(session.bearer()).rejects.toThrow("login: HTTP 403");
+    expect(tokens).toBe(3);
+
+    // Any refusal of the request, but its limit
+    serve(() => 200, 400);
+    vi.setSystemTime(Date.now() + MINUTE_MS + 1);
+    await expect(session.bearer()).rejects.toThrow("login: HTTP 400");
+    vi.setSystemTime(Date.now() + 9 * MINUTE_MS);
+    await expect(session.bearer()).rejects.toThrow("login: HTTP 400");
+    expect(tokens).toBe(4);
+    serve(() => 200, 429);
+    vi.setSystemTime(Date.now() + MINUTE_MS + 1);
+    await expect(session.bearer()).rejects.toThrow("login: HTTP 429");
+    vi.setSystemTime(Date.now() + MINUTE_MS + 1);
+    await expect(session.bearer()).rejects.toThrow("login: HTTP 429");
+    expect(tokens).toBe(6);
+  });
+
+  it("takes no token with characters a header would not carry", async () => {
+    vi.stubGlobal("fetch", () => Promise.resolve(Response.json({ token: "jwt-1\r\nX-Other: 1" })));
+    await expect(new MakitoSession(CREDENTIALS, []).bearer()).rejects.toThrow("characters a JWT does not");
   });
 
   it("does not log in again right after a failed login", async () => {

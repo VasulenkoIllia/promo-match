@@ -74,8 +74,17 @@ describe("attemptKey", () => {
     expect(attemptKey("2001:db8::")).toBe("2001:db8:0:0::/64");
     expect(attemptKey("::1")).toBe("0:0:0:0::/64");
     expect(attemptKey("2001:db8:1::5:6:7")).toBe("2001:db8:1:0::/64");
-    expect(attemptKey("64:ff9b::192.0.2.1")).toBe("64:ff9b:0:0::/64");
     expect(attemptKey("1:2:3:4:5::192.0.2.1")).toBe("1:2:3:4::/64");
+  });
+
+  it("counts an IPv4 inside IPv6 as that IPv4, written in hex or behind NAT64", () => {
+    expect(attemptKey("::ffff:cb00:7105")).toBe("203.0.113.5");
+    expect(attemptKey("0:0:0:0:0:FFFF:CB00:7106")).toBe("203.0.113.6");
+    expect(attemptKey("64:ff9b::192.0.2.1")).toBe("192.0.2.1");
+    expect(attemptKey("64:ff9b::c000:202")).toBe("192.0.2.2");
+    // Another /96 is plain IPv6
+    expect(attemptKey("64:ff9b:1::c000:202")).toBe("64:ff9b:1:0::/64");
+    expect(attemptKey("::1:cb00:7105")).toBe("0:0:0:0::/64");
   });
 
   it("leaves what is not an address as it is", () => {

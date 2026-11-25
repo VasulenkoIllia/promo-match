@@ -181,7 +181,8 @@ async function readOverviewRows(db: PrismaClient): Promise<OverviewRows> {
   const model = DEFAULT_SEARCH_MODEL;
   const [sources, lastRuns, lastSucceeded] = await Promise.all([
     db.$queryRaw<SourceRow[]>`SELECT id, code, name FROM source WHERE kind = 'supplier' ORDER BY code`,
-    // An embedding run names its provider when it ends: the last one of the default model, or the last import
+    // An embedding run names its provider from its start (src/embeddings/run.ts), so a running one shows too: the last
+    // one of the default model, or the last import
     db.$queryRaw<RunRow[]>`
       SELECT DISTINCT ON (source_id, kind) source_id AS "sourceId", kind, status, started_at AS "startedAt",
         finished_at AS "finishedAt", counts
@@ -227,10 +228,26 @@ async function readOverviewRows(db: PrismaClient): Promise<OverviewRows> {
     vectors: new Map(vectors) };
 }
 
-export function createSuppliersService(db: PrismaClient): SuppliersService {
-  return {
-    async overview() {
-      return supplierOverview(await readOverviewRows(db));
-    },
+// One read in this long however many open the screen: some 24 queries go to the pool the search uses. A run that
+// starts or ends shows within it.
+const OVERVIEW_TTL_MS = 30_000;
+
+// The last answer of read while it is younger than ttlMs, the same promise to callers that come during the read; a
+// failed read is not kept, the next call reads again
+export function cachedRead<T>(read: () => Promise<T>, ttlMs: number, now: () => number = Date.now): () => Promise<T> {
+  let cached: { atMs: number; answer: Promise<T> } | null = null;
+  return () => {
+    if (cached && now() - cached.atMs < ttlMs) return cached.answer;
+    const answer = read();
+    const entry = { atMs: now(), answer };
+    cached = entry;
+    answer.catch(() => {
+      if (cached === entry) cached = null;
+    });
+    return answer;
   };
+}
+
+export function createSuppliersService(db: PrismaClient): SuppliersService {
+  return { overview: cachedRead(async () => supplierOverview(await readOverviewRows(db)), OVERVIEW_TTL_MS) };
 }

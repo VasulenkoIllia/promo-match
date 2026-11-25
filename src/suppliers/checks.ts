@@ -47,6 +47,23 @@ export function compareCodes(left: string, right: string): number {
   return left < right ? -1 : left > right ? 1 : 0;
 }
 
+// Arrivals by date, the ones without a date last: the first is the next arrival a card shows
+function compareArrivals(left: { date: string | null }, right: { date: string | null }): number {
+  if (left.date === null || right.date === null) return Number(left.date === null) - Number(right.date === null);
+  return compareCodes(left.date, right.date);
+}
+
+// A variant's arrivals as every feed gives them: by date, undated last. One without a date or a quantity (blank or not
+// readable) is kept for what it says and counted; one with neither is left out, counted too.
+export function arrivalsInOrder<T extends { date: string | null; quantity: number | null }>(arrivals: T[], checks: Checks,
+  sku: string | undefined): T[] {
+  return arrivals.filter((arrival) => {
+    if (arrival.date !== null && arrival.quantity !== null) return true;
+    checks.add("arrivals without a date or quantity", sku);
+    return arrival.date !== null || arrival.quantity !== null;
+  }).sort(compareArrivals);
+}
+
 // An entity the cleaning did not know (normalize.ts decodes the common ones)
 export function hasLeftoverEntity(texts: Record<string, string>): boolean {
   return Object.values(texts).some((text) => LEFTOVER_ENTITY.test(text));

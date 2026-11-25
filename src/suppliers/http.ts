@@ -90,12 +90,12 @@ function isNetworkError(error: unknown): boolean {
 }
 
 // Retry-After in seconds or as an HTTP date, capped so a supplier cannot stall the run
-export function retryWaitMs(retryAfter: string | null, fallbackMs: number): number {
+export function retryWaitMs(retryAfter: string | null, fallbackMs: number, maxMs = MAX_RETRY_WAIT_MS): number {
   if (!retryAfter) return fallbackMs;
   const seconds = Number(retryAfter);
   const waitMs = Number.isFinite(seconds) ? seconds * MS_PER_SECOND : Date.parse(retryAfter) - Date.now();
   if (!Number.isFinite(waitMs)) return fallbackMs;
-  return Math.min(Math.max(waitMs, 0), MAX_RETRY_WAIT_MS);
+  return Math.min(Math.max(waitMs, 0), maxMs);
 }
 
 async function readCapped(response: Response, maxBytes: number): Promise<Buffer> {

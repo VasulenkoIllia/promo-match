@@ -22,12 +22,23 @@ interface UserRow {
   isActive: boolean;
 }
 
-// The few calls the service makes, on arrays
-function fakeDb(users: UserRow[], sessions: SessionRow[] = []) {
+// The few calls the service makes, on arrays. afterRead: a change that commits while the password is being checked.
+function fakeDb(users: UserRow[], sessions: SessionRow[] = [], afterRead?: (user: UserRow) => void) {
   const db = {
     appUser: {
-      findUnique: ({ where }: { where: { login: string } }) =>
-        Promise.resolve(users.find((user) => user.login === where.login) ?? null),
+      findUnique: ({ where }: { where: { login: string } }) => {
+        const user = users.find((row) => row.login === where.login);
+        const read = user ? { ...user } : null;
+        if (user) afterRead?.(user);
+        return Promise.resolve(read);
+      },
+    },
+    // The INSERT ... SELECT of a session: its values in the order of the statement
+    $executeRaw: (_sql: TemplateStringsArray, hash: string, expiresAt: Date, userId: number, readHash: string) => {
+      const user = users.find((row) => row.id === userId);
+      if (!user?.isActive || user.passwordHash !== readHash) return Promise.resolve(0);
+      sessions.push({ tokenHash: hash, userId, expiresAt });
+      return Promise.resolve(1);
     },
     userSession: {
       create: ({ data }: { data: SessionRow }) => {
@@ -73,6 +84,16 @@ describe("signIn", () => {
   ])("opens nothing for %s", async (_title, login, password, users) => {
     const sessions: SessionRow[] = [];
     expect(await createAuthService(fakeDb(users, sessions)).signIn(login, password)).toBeNull();
+    expect(sessions).toEqual([]);
+  });
+
+  it.each([
+    ["a new password", (row: UserRow) => Object.assign(row, { passwordHash: "another hash" })],
+    ["disabling", (row: UserRow) => Object.assign(row, { isActive: false })],
+  ])("opens nothing when %s commits while the password is being checked", async (_title, change) => {
+    const sessions: SessionRow[] = [];
+    const users = [{ ...user }];
+    expect(await createAuthService(fakeDb(users, sessions, change)).signIn("tester", PASSWORD)).toBeNull();
     expect(sessions).toEqual([]);
   });
 

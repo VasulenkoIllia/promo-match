@@ -12,7 +12,10 @@ import type Anthropic from "@anthropic-ai/sdk";
 import type { PrismaClient } from "../generated/prisma/client.js";
 import { BudgetReached } from "../embeddings/batch.js";
 import { isRecord } from "../suppliers/normalize.js";
-import { askModel, callPriceUsd, callUsd, type CreateMessage, type QueryParseModel, type Usage } from "./query-parse.js";
+import {
+  askModel, budgetSpentMessage, callPriceUsd, callUsd, type CreateMessage, PaidParseFailure, type QueryParseModel, type Usage,
+  withUsage,
+} from "./query-parse.js";
 import { cleanText, ParseFailed, type ParseFailure } from "./query-parse-contract.js";
 import type { FusedModel } from "./rank.js";
 import type { DailyBudget } from "./search.js";
@@ -51,7 +54,8 @@ export const NO_UNWANTED: Unwanted = { materials: [], colors: [] };
 
 export type FeatureCheck =
   | { status: "ok"; model: QueryParseModel; checked: number; fits: number; against: number; usage: Usage }
-  | { status: "unavailable"; model: QueryParseModel; reason: ParseFailure; message: string };
+  // usage: the API answered and billed it, but the answer was turned down
+  | { status: "unavailable"; model: QueryParseModel; reason: ParseFailure; message: string; usage?: Usage };
 
 const SYSTEM = `You check the first results of a search for promotional products against the product the search asks \
 for. The user message gives that product as an English search phrase, then the numbered candidates, each with its name, \
@@ -153,31 +157,42 @@ export class FeatureChecker {
       if (!this.createMessage) throw new ParseFailed("not-configured", "ANTHROPIC_API_KEY is not set");
       if (signal.aborted) throw new ParseFailed("timed-out", "the search's time ran out before the check");
       const message = checkMessage(phrase, candidates, unwanted);
-      this.budget.reserve(this.priceUsd(message));
+      const reserve = () => this.budget.reserve(this.priceUsd(message));
+      reserve();
       const body: Anthropic.MessageCreateParamsNonStreaming = {
         model: this.model, max_tokens: MAX_TOKENS, system: SYSTEM,
         output_config: { effort: "low", format: { type: "json_schema", schema: SCHEMA } },
         messages: [{ role: "user", content: message }],
       };
-      const { json, usage } = await askModel(this.createMessage, body, signal, this.timeoutMs);
-      const verdicts = readVerdicts(json, candidates);
+      const { json, usage } = await askModel(this.createMessage, body, signal, this.timeoutMs, reserve);
+      let verdicts: Map<number, Verdict>;
+      try {
+        verdicts = readVerdicts(json, candidates);
+      } catch (error) {
+        throw withUsage(error, usage);
+      }
       const fits = [...verdicts.values()].filter((verdict) => verdict === "fits").length;
       return {
         verdicts, check: { status: "ok", model: this.model, checked: candidates.length, fits, against: verdicts.size - fits, usage },
       };
     } catch (error) {
-      const failure = error instanceof BudgetReached ? new ParseFailed("budget-spent", `the day's ${this.budget.limitName} is spent`)
+      const failure = error instanceof BudgetReached ? new ParseFailed("budget-spent", budgetSpentMessage(this.budget.limitName, error))
         : signal.aborted && !(error instanceof ParseFailed) ? new ParseFailed("timed-out", "the search's time ran out during the check")
           : error;
       if (!(failure instanceof ParseFailed)) throw error;
-      return { verdicts: new Map(), check: { status: "unavailable", model: this.model, reason: failure.reason, message: failure.message } };
+      return {
+        verdicts: new Map(), check: {
+          status: "unavailable", model: this.model, reason: failure.reason, message: failure.message,
+          ...(failure instanceof PaidParseFailure ? { usage: failure.usage } : {}),
+        },
+      };
     }
   }
 }
 
-// What the checks cost at list prices, by the tokens the API counted
+// What the checks cost at list prices, by the tokens the API counted, a turned-down answer's too
 export function checksUsd(checks: FeatureCheck[]): number {
-  return checks.reduce((sum, check) => sum + (check.status === "ok" ? callUsd(check.model, check.usage) : 0), 0);
+  return checks.reduce((sum, check) => sum + (check.usage ? callUsd(check.model, check.usage) : 0), 0);
 }
 
 // The texts of the models in the order given; a model an import deactivated meanwhile is left out

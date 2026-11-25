@@ -125,6 +125,22 @@ describe("normalizeAnda", () => {
     expect(result.examples["price codes without a product"]).toEqual(["AP999999"]);
   });
 
+  it("counts an assembled product whose item number names no part, and not one that names it", () => {
+    const assembled = (itemNumber: string, root: string) => product(itemNumber, root)
+      .replace("<assemblyProduct>0", "<assemblyProduct>1");
+    const result = normalizeAnda({
+      products: parseRecords(`<products>${assembled("AP5001-01_XL", "AP5001")}${assembled("AP5002-01_B", "AP5002")}</products>`,
+        "products", FEED_SHAPES.products, productOf),
+      prices: parseRecords(PRICES, "prices", FEED_SHAPES.prices, priceOf),
+      inventories: parseRecords(INVENTORIES, "inventories", FEED_SHAPES.inventories, stockOf),
+      labeling: parseRecords(LABELING, "labeling", FEED_SHAPES.labeling, labelingOf),
+      stockUpdatedAt: null,
+    });
+    expect(result.checks["assembled products whose item number names no part"]).toBe(1);
+    expect(result.examples["assembled products whose item number names no part"]).toEqual(["AP5001-01_XL"]);
+    expect(result.models.find((model) => model.code === "AP5002")?.variants[0]?.attributes).toMatchObject({ part: "B" });
+  });
+
   it("lists every technique code with its name and keeps one raw record per item number and feed", () => {
     const result = catalog();
     expect(result.techniques).toEqual([

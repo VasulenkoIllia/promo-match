@@ -107,6 +107,15 @@ export function registerSearchRoutes(app: FastifyInstance, service: SearchServic
   app.post<{ Body: SearchBody }>("/api/search", {
     bodyLimit: SEARCH_BODY_LIMIT_BYTES,
     schema: { body: searchBodySchema },
+    // A user already at the limit is refused before a body of up to 21 MB is read and checked; the count itself waits
+    // for the checks below, so a refused body costs no search
+    onRequest: async (request, reply) => {
+      const userId = signedInUser(request).id;
+      const waitSeconds = limiter.wait(String(userId));
+      if (waitSeconds === null) return;
+      request.log.warn({ userId, waitSeconds }, "search refused: too many in a minute");
+      await reply.code(429).header("retry-after", waitSeconds).send({ error: "too many searches in a minute" });
+    },
   }, async (request, reply) => {
     const signal = AbortSignal.timeout(SEARCH_TIMEOUT_MS);
     let input: SearchInput | undefined;

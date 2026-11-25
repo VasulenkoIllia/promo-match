@@ -227,7 +227,9 @@ export function searchInput(input: Omit<SearchInput, "model" | "limit" | "parseQ
 // The lists the search reads: every list the inputs allow but those the settings turn off. A query whose every list is
 // off is refused before anything is paid for, unless a code in it found its model (codes, the lists' input without them).
 export function searchedLists(input: Pick<SearchInput, "text" | "image" | "lists" | "offLists">, hasCodeHits: boolean): ListName[] {
-  const allowed = listsFor(input);
+  // The lists asked for were checked against the query as given (searchInput): a text of codes alone leaves its text
+  // lists no input, and they go unread, as when no list is asked
+  const allowed = listsFor({ text: input.text, image: input.image }).filter((name) => !input.lists || input.lists.includes(name));
   const lists = allowed.filter((name) => !input.offLists?.includes(name));
   if (allowed.length && !lists.length && !hasCodeHits) {
     throw new SearchInputError(`the search settings turn off every list of this query: ${allowed.join(", ")}`);

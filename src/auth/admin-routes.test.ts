@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it } from "vitest";
 import { buildApp } from "../app.js";
 import type { UsersService } from "./admin.js";
-import { LinkNotUsable, LoginTaken, OwnAccountChange, UserNotFound } from "./errors.js";
+import { AdminGone, LinkNotUsable, LoginTaken, OwnAccountChange, UserDisabled, UserNotFound } from "./errors.js";
 import type { AuthService, SessionUser } from "./store.js";
 
 const TOKEN = "a".repeat(43);
@@ -138,6 +138,15 @@ describe("the admin scope", () => {
     }).service);
     expect((await send("POST", "/api/admin/users/9/reset", "admin"))?.statusCode).toBe(404);
     expect((await send("PUT", "/api/admin/users/1/active", "admin", { isActive: false }))?.statusCode).toBe(409);
+  });
+
+  it("answers 409 to a reset of a disabled user and 403 to an admin disabled meanwhile", async () => {
+    appWith(fakeUsers({
+      createReset: () => Promise.reject(new UserDisabled("this user is disabled: enable them first")),
+      setActive: () => Promise.reject(new AdminGone("your account is no longer an active admin")),
+    }).service);
+    expect((await send("POST", "/api/admin/users/2/reset", "admin"))?.statusCode).toBe(409);
+    expect((await send("PUT", "/api/admin/users/2/active", "admin", { isActive: false }))?.statusCode).toBe(403);
   });
 
   it("is not there without the users service", async () => {

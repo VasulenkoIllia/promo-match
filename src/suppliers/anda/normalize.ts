@@ -127,8 +127,11 @@ function addPhotos(product: ProductRecord, sku: string, photos: Map<string, Phot
 
 function variantOf(product: ProductRecord, sku: string, code: string, joined: Joined, checks: Checks): VariantInput {
   const { fields } = product;
-  const tail = splitItemNumber(sku, code, fields.assemblyProduct === FLAG_ON);
+  const isAssembly = fields.assemblyProduct === FLAG_ON;
+  const tail = splitItemNumber(sku, code, isAssembly);
   if (!tail) checks.add("item numbers with a tail the rule does not read", sku);
+  // The rule of the part is read off one feed (2026-11-09): a new way of naming it shows here, not as a size
+  else if (isAssembly && !tail.part) checks.add("assembled products whose item number names no part", sku);
   const prices = andaPrices(joined.prices.get(sku) ?? [], checks);
   if (!prices.length) checks.add("variants without a price", sku);
   else if (!prices.some((price) => price.isPrimary)) checks.add("variants without a net price", sku);

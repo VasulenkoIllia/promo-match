@@ -6,7 +6,9 @@ import {
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { CategoryEntry } from "../categories/taxonomy.js";
 import { ConfigError } from "../config.js";
-import { type CreateMessage, type QueryParse, QueryParser, queryParseModelFromEnv, queryParserFromEnv, readingUsd } from "./query-parse.js";
+import {
+  callUsd, type CreateMessage, type QueryParse, QueryParser, queryParseModelFromEnv, queryParserFromEnv, readingUsd,
+} from "./query-parse.js";
 import { memoryReadings, type ReadingKey, sha256 } from "./query-readings.js";
 import { DailyBudget } from "./search.js";
 
@@ -228,9 +230,30 @@ describe("QueryParser", () => {
     ["broken JSON", message('{"products": ["red mug"],'), "bad-answer", "the answer is not JSON (25 characters)"],
     ["products that are not products", answered({ products: [5] }), "bad-answer", "products is not a list of products"],
     ["a proxy's page instead of JSON", "<html>bad gateway</html>", "bad-answer", "the answer is not a message (string)"],
-  ])("is unavailable after %s, without quoting the answer", async (_title, reply, reason, text) => {
+  ])("is unavailable after %s, without quoting the answer, and costs what the answer was billed", async (_title, reply, reason, text) => {
     const parse = await parser(fakeCreate(reply).create).parse("червона чашка", signal());
-    expect(parse).toEqual({ status: "unavailable", model: "claude-haiku-5-5", reason, message: text });
+    // A message is billed by its tokens; a proxy's page is no answer of the API
+    const usage = typeof reply === "string" ? {} : { usage: { inputTokens: 2_100, outputTokens: 60 } };
+    expect(parse).toEqual({ status: "unavailable", model: "claude-haiku-5-5", reason, message: text, ...usage });
+    expect(readingUsd(parse)).toBe(typeof reply === "string" ? 0 : callUsd("claude-haiku-5-5", { inputTokens: 2_100, outputTokens: 60 }));
+  });
+
+  it("counts the retry against the day's budget, and makes none the budget would pass", async () => {
+    const overloaded = new InternalServerError(529, {}, "overloaded", headers(noWait), "overloaded_error");
+    const budget = new DailyBudget(1);
+    const reserve = vi.spyOn(budget, "reserve");
+    const { create, bodies } = fakeCreate(overloaded, answered({}));
+    expect(await parser(create, budget).parse("чашка", signal())).toMatchObject({ status: "ok" });
+    expect(bodies).toHaveLength(2);
+    expect(reserve).toHaveBeenCalledTimes(2);
+
+    const price = reserve.mock.calls[0]?.[0] ?? 0;
+    const onlyOne = fakeCreate(overloaded, answered({}));
+    const refused = await parser(onlyOne.create, new DailyBudget(price * 1.5)).parse("кухоль", signal());
+    expect(refused).toMatchObject({ status: "unavailable", reason: "budget-spent" });
+    // The failure that asked for the retry is said too
+    expect(refused.status === "unavailable" && refused.message).toMatch(/^the day's SEARCH_BUDGET_USD is spent, after: HTTP 529/);
+    expect(onlyOne.bodies).toHaveLength(1);
   });
 
   it.each([

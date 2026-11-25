@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { PrismaClient } from "../generated/prisma/client.js";
 import { createUsersService } from "./admin.js";
-import { LinkNotUsable, LoginTaken, OwnAccountChange } from "./errors.js";
+import { AdminGone, LinkNotUsable, LoginTaken, OwnAccountChange, UserDisabled, UserNotFound } from "./errors.js";
 import type { LinkKind, Role } from "./invite.js";
 import { verifyPassword } from "./password.js";
 import { tokenHash } from "./session.js";
@@ -49,8 +49,8 @@ interface InviteWhere {
 }
 
 // The calls the service makes, on arrays. A transaction given a function puts the arrays back when it throws, as
-// Postgres rolls back.
-function fakeDb(state: State) {
+// Postgres rolls back. calls: the locks of users and the writes of links, in order.
+function fakeDb(state: State, calls: string[] = []) {
   const userOf = (id: number | null) => state.users.find((user) => user.id === id);
   const isMatch = (row: InviteRow, where: InviteWhere) => (where.id === undefined || row.id === where.id)
     && (where.kind === undefined || row.kind === where.kind) && (where.userId === undefined || row.userId === where.userId)
@@ -65,10 +65,12 @@ function fakeDb(state: State) {
         return Promise.resolve(row && creator ? { ...row, createdBy: { isActive: creator.isActive, role: creator.role } } : null);
       },
       create: ({ data }: { data: Omit<InviteRow, "id" | "usedAt" | "role" | "userId"> & Partial<InviteRow> }) => {
+        calls.push("links");
         state.invites.push({ id: state.invites.length + 1, usedAt: null, role: null, userId: null, ...data });
         return Promise.resolve();
       },
       updateMany: ({ where, data }: { where: InviteWhere; data: Partial<InviteRow> }) => {
+        calls.push("links");
         const rows = state.invites.filter((row) => isMatch(row, where));
         for (const row of rows) Object.assign(row, data);
         return Promise.resolve({ count: rows.length });
@@ -80,6 +82,10 @@ function fakeDb(state: State) {
     },
     appUser: {
       findUnique: ({ where }: { where: { id: number } }) => Promise.resolve(userOf(where.id) ?? null),
+      findUniqueOrThrow: ({ where }: { where: { id: number } }) => {
+        const user = userOf(where.id);
+        return user ? Promise.resolve(user) : Promise.reject(new Error("no such row"));
+      },
       createManyAndReturn: ({ data }: { data: Omit<UserRow, "id" | "isActive"> }) => {
         if (state.users.some((user) => user.login === data.login)) return Promise.resolve([]);
         const id = state.users.length + 1;
@@ -92,8 +98,9 @@ function fakeDb(state: State) {
         Object.assign(user, data);
         return Promise.resolve({ login: user.login });
       },
-      updateMany: ({ where, data }: { where: { id: number }; data: Partial<UserRow> }) => {
-        const user = userOf(where.id);
+      updateMany: ({ where, data }: { where: { id: number; isActive?: boolean }; data: Partial<UserRow> }) => {
+        const found = userOf(where.id);
+        const user = found && (where.isActive === undefined || found.isActive === where.isActive) ? found : undefined;
         if (user) Object.assign(user, data);
         return Promise.resolve({ count: user ? 1 : 0 });
       },
@@ -105,6 +112,12 @@ function fakeDb(state: State) {
         state.sessions.splice(0, state.sessions.length, ...left);
         return Promise.resolve({ count });
       },
+    },
+    // The rows a transaction locks by id: the user's, and for setActive the admin's too
+    $queryRaw: (sql: TemplateStringsArray, ...ids: number[]) => {
+      if (sql.join("").includes("FOR NO KEY UPDATE")) calls.push("lock users");
+      return Promise.resolve(state.users.filter((user) => ids.includes(user.id)).sort((a, b) => a.id - b.id)
+        .map(({ id, login, isActive, role }) => ({ id, login, isActive, role })));
     },
     $transaction: async (work: Promise<unknown>[] | ((tx: unknown) => Promise<unknown>)) => {
       if (Array.isArray(work)) return Promise.all(work);
@@ -201,6 +214,25 @@ describe("a reset", () => {
     await expect(service.acceptReset(first.token, NEW_PASSWORD)).rejects.toThrow(LinkNotUsable);
     expect(await service.acceptReset(second.token, NEW_PASSWORD)).toMatchObject({ login: "worker" });
   });
+
+  it("is not made for a disabled user", async () => {
+    const state = stateWithAdmin();
+    Object.assign(state.users[1] ?? {}, { isActive: false });
+    await expect(createUsersService(fakeDb(state)).createReset(1, 2)).rejects.toThrow(UserDisabled);
+    expect(state.invites).toEqual([]);
+  });
+
+  it("sets no password of a user disabled after it was made, and stays unused", async () => {
+    const state = stateWithAdmin();
+    const service = createUsersService(fakeDb(state));
+    const { token } = await service.createReset(1, 2);
+    const before = state.users[1]?.passwordHash;
+    // As the users job disables: the user's links are left as they are
+    Object.assign(state.users[1] ?? {}, { isActive: false });
+    await expect(service.acceptReset(token, NEW_PASSWORD)).rejects.toThrow(LinkNotUsable);
+    expect(state.users[1]?.passwordHash).toBe(before);
+    expect(state.invites[0]?.usedAt).toBeNull();
+  });
 });
 
 describe("disabling", () => {
@@ -219,6 +251,43 @@ describe("disabling", () => {
     expect(state.sessions.map((row) => row.userId)).toEqual([1]);
     await service.setActive(1, 2, true);
     await expect(service.acceptReset(token, NEW_PASSWORD)).rejects.toThrow(LinkNotUsable);
+  });
+});
+
+describe("disabling, by two admins at once", () => {
+  it("is refused to an admin disabled meanwhile, so one of them stays", async () => {
+    const state = stateWithAdmin();
+    state.users.push({ id: 3, login: "chief", role: "admin", passwordHash: "scrypt$1$1$1$a$b", isActive: true });
+    const service = createUsersService(fakeDb(state));
+    await service.setActive(3, 1, false);
+    await expect(service.setActive(1, 3, false)).rejects.toThrow(AdminGone);
+    expect(state.users.find((user) => user.id === 3)?.isActive).toBe(true);
+  });
+
+  it("is refused to an admin made a manager meanwhile", async () => {
+    const state = stateWithAdmin();
+    Object.assign(state.users[0] ?? {}, { role: "manager" });
+    await expect(createUsersService(fakeDb(state)).setActive(1, 2, false)).rejects.toThrow(AdminGone);
+    expect(state.users[1]?.isActive).toBe(true);
+  });
+
+  it("says when there is no such user", async () => {
+    await expect(createUsersService(fakeDb(stateWithAdmin())).setActive(1, 9, false)).rejects.toThrow(UserNotFound);
+  });
+});
+
+describe("locks", () => {
+  it("take the user's row before their links in every transaction that touches both, so none deadlocks", async () => {
+    const calls: string[] = [];
+    const service = createUsersService(fakeDb(stateWithAdmin(), calls));
+    const { token } = await service.createReset(1, 2);
+    expect(calls).toEqual(["lock users", "links", "links"]);
+    calls.length = 0;
+    await service.acceptReset(token, NEW_PASSWORD);
+    expect(calls).toEqual(["lock users", "links"]);
+    calls.length = 0;
+    await service.setActive(1, 2, false);
+    expect(calls).toEqual(["lock users", "links"]);
   });
 });
 

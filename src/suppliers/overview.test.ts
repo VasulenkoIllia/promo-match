@@ -2,7 +2,9 @@ import { afterEach, describe, expect, it } from "vitest";
 import { buildApp } from "../app.js";
 import type { AuthOptions } from "../auth/routes.js";
 import type { TextPlan } from "../embeddings/texts.js";
-import { modelChanges, type OverviewRows, supplierOverview, type SuppliersOverview, textTotals } from "./overview.js";
+import {
+  cachedRead, modelChanges, type OverviewRows, supplierOverview, type SuppliersOverview, textTotals,
+} from "./overview.js";
 
 const STARTED = new Date("2026-11-06T18:05:10.000Z");
 const FINISHED = new Date("2026-11-06T18:05:19.000Z");
@@ -148,5 +150,25 @@ describe("GET /api/suppliers", () => {
     expect(signedIn.headers["cache-control"]).toBe("no-store");
     const signedOut = await app.inject({ method: "GET", url: "/api/suppliers" });
     expect(signedOut.statusCode).toBe(401);
+  });
+});
+
+describe("cachedRead", () => {
+  it("reads once for the callers within its time, the ones during the read too, then again", async () => {
+    const clock = { ms: 0 };
+    let reads = 0;
+    const read = cachedRead(() => Promise.resolve(++reads), 30_000, () => clock.ms);
+    expect(await Promise.all([read(), read()])).toEqual([1, 1]);
+    clock.ms = 29_999;
+    expect(await read()).toBe(1);
+    clock.ms = 30_000;
+    expect(await read()).toBe(2);
+  });
+
+  it("keeps no failed read: the next call reads again", async () => {
+    let reads = 0;
+    const read = cachedRead(() => (++reads === 1 ? Promise.reject(new Error("pool busy")) : Promise.resolve(reads)), 30_000, () => 0);
+    await expect(read()).rejects.toThrow("pool busy");
+    expect(await read()).toBe(2);
   });
 });

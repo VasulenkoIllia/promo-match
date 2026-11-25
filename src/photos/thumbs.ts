@@ -4,7 +4,7 @@
 // sha256 of the supplier's bytes, in PHOTO_STORE_DIR on a volume of its own: derived data that a run makes again, so it
 // is in no backup (docs/integrations.md, «Сховище зменшених фото»).
 import { randomUUID } from "node:crypto";
-import { access, constants, mkdir, readFile, rename, rm, writeFile } from "node:fs/promises";
+import { access, constants, mkdir, open, readdir, readFile, rename, rm, stat } from "node:fs/promises";
 import path from "node:path";
 import sharp from "sharp";
 
@@ -16,6 +16,11 @@ const SHA256_PATTERN = /^[0-9a-f]{64}$/;
 const FILE_PATTERN = /^([0-9a-f]{64})\.webp$/;
 // Files go into folders by the first two characters: 256 folders of under a thousand files each at 200 thousand photos
 const FOLDER_CHARS = 2;
+const FOLDER_PATTERN = /^[0-9a-f]{2}$/;
+const PARTIAL_SUFFIX = ".partial";
+// A partial file older than this is what a stopped run left (a write takes milliseconds); a younger one may be another
+// run's write under way
+const LEFTOVER_AGE_MS = 60 * 60_000;
 // Files checked at once by missingThumbs: tens of thousands per source in a few seconds
 const CHECK_CONCURRENCY = 64;
 
@@ -60,20 +65,54 @@ export async function makeThumb(bytes: Buffer): Promise<Buffer> {
     .toBuffer();
 }
 
-// The folder is there and the worker may write into it: checked before a run downloads anything
-export async function checkStore(storeDir: string): Promise<void> {
+// The partial files a killed run left in the store's folders, older than LEFTOVER_AGE_MS, deleted; how many
+async function removeLeftovers(storeDir: string, nowMs: number): Promise<number> {
+  let removed = 0;
+  for (const folder of await readdir(storeDir, { withFileTypes: true })) {
+    if (!folder.isDirectory() || !FOLDER_PATTERN.test(folder.name)) continue;
+    const dir = path.join(storeDir, folder.name);
+    // A folder gone since the first readdir has nothing left over
+    const names = await readdir(dir).catch((error: unknown) => {
+      if (isMissing(error)) return [];
+      throw error;
+    });
+    for (const name of names) {
+      if (!name.endsWith(PARTIAL_SUFFIX)) continue;
+      const file = path.join(dir, name);
+      const info = await stat(file).catch((error: unknown) => {
+        if (isMissing(error)) return null;
+        throw error;
+      });
+      if (!info || nowMs - info.mtimeMs <= LEFTOVER_AGE_MS) continue;
+      await rm(file, { force: true });
+      removed += 1;
+    }
+  }
+  return removed;
+}
+
+// The folder is there and the worker may write into it, checked before a run downloads anything; the partial files of a
+// killed run are deleted, and their number given
+export async function checkStore(storeDir: string, now: () => number = Date.now): Promise<number> {
+  const reason = (error: unknown) => (error instanceof Error ? error.message : String(error));
   try {
     await mkdir(storeDir, { recursive: true });
     await access(storeDir, constants.W_OK);
   } catch (error) {
-    throw new PhotoStoreError(`PHOTO_STORE_DIR ${storeDir} is not writable: ${error instanceof Error ? error.message : String(error)}`);
+    throw new PhotoStoreError(`PHOTO_STORE_DIR ${storeDir} is not writable: ${reason(error)}`);
+  }
+  try {
+    return await removeLeftovers(storeDir, now());
+  } catch (error) {
+    throw new PhotoStoreError(`PHOTO_STORE_DIR ${storeDir}: partial files of a stopped run not deleted: ${reason(error)}`);
   }
 }
 
+// A file with bytes: an empty one (a crash before the fsync of a copy made before 2026-11-24) is no copy, and is made
+// again over it
 async function exists(file: string): Promise<boolean> {
   try {
-    await access(file);
-    return true;
+    return (await stat(file)).size > 0;
   } catch (error) {
     if (isMissing(error)) return false;
     throw error;
@@ -81,7 +120,8 @@ async function exists(file: string): Promise<boolean> {
 }
 
 // The copy of the picture with this sha256, made unless its file is there already (the same picture under another
-// photo). Written next to its place and renamed, so a reader never gets half a file. Null once the copy is there, the
+// photo). Written next to its place, synced to the disk and renamed, so neither a reader nor a crash ever leaves half a
+// file under the name (missingThumbs only sees that a file is there). Null once the copy is there, the
 // reason when libvips cannot read the bytes; a disk that refuses the write throws.
 export async function storeThumb(storeDir: string, sha256: string, bytes: Buffer): Promise<string | null> {
   const file = thumbFile(storeDir, sha256);
@@ -94,10 +134,16 @@ export async function storeThumb(storeDir: string, sha256: string, bytes: Buffer
   } catch (error) {
     return error instanceof Error ? error.message : String(error);
   }
-  const partial = `${file}.${randomUUID()}.partial`;
+  const partial = `${file}.${randomUUID()}${PARTIAL_SUFFIX}`;
   try {
     await mkdir(path.dirname(file), { recursive: true });
-    await writeFile(partial, thumb);
+    const handle = await open(partial, "w");
+    try {
+      await handle.writeFile(thumb);
+      await handle.sync();
+    } finally {
+      await handle.close();
+    }
     await rename(partial, file);
   } catch (error) {
     await rm(partial, { force: true }).catch(() => undefined);

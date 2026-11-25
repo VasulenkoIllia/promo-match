@@ -2,7 +2,7 @@
 // calls come through the scope of src/app.ts that checks the role; the links' through the public routes of
 // src/auth/admin-routes.ts. Kept to the login, the role, the password's hash and the links' hashes: no name or email.
 import type { Prisma, PrismaClient } from "../generated/prisma/client.js";
-import { LinkNotUsable, LoginTaken, OwnAccountChange, UserNotFound } from "./errors.js";
+import { AdminGone, LinkNotUsable, LoginTaken, OwnAccountChange, UserDisabled, UserNotFound } from "./errors.js";
 import { ADMIN_ROLE, isLinkUsable, type LinkKind, newLink, type Role } from "./invite.js";
 import { hashPassword } from "./password.js";
 import { tokenHash } from "./session.js";
@@ -66,6 +66,15 @@ function endPendingResets(client: Prisma.TransactionClient, userId: number, now:
   });
 }
 
+// A transaction that touches a user's row and their links locks the row first, so all of them take the two in one order
+// and never deadlock (a reset taken while the user is disabled). NO KEY UPDATE: it waits for a sign-in's FOR SHARE and
+// for another admin, but not for the key checks of rows inserted beside it.
+async function lockUser(tx: Prisma.TransactionClient, userId: number) {
+  const [user] = await tx.$queryRaw<{ login: string; isActive: boolean }[]>`
+    SELECT login, is_active AS "isActive" FROM app_user WHERE id = ${userId} FOR NO KEY UPDATE`;
+  return user;
+}
+
 export function createUsersService(db: PrismaClient): UsersService {
   // Read before the password is hashed, so a link that is not usable costs no hash
   async function usableLink(token: string, kind: LinkKind) {
@@ -101,8 +110,10 @@ export function createUsersService(db: PrismaClient): UsersService {
       const now = new Date();
       const link = newLink(now);
       return db.$transaction(async (tx) => {
-        const user = await tx.appUser.findUnique({ where: { id: userId }, select: { login: true } });
+        const user = await lockUser(tx, userId);
         if (!user) throw new UserNotFound("no such user");
+        // A link of a disabled user would set a password that holds from the day an admin enables them
+        if (!user.isActive) throw new UserDisabled("this user is disabled: enable them first");
         await endPendingResets(tx, userId, now);
         await tx.userInvite.create({
           data: { tokenHash: link.tokenHash, kind: "reset", createdById: adminId, userId, expiresAt: link.expiresAt },
@@ -118,13 +129,19 @@ export function createUsersService(db: PrismaClient): UsersService {
         return;
       }
       if (userId === adminId) throw new OwnAccountChange("an admin cannot disable their own account");
-      // All at once, or a session or a link could outlive the disabling
-      const [{ count }] = await db.$transaction([
-        db.appUser.updateMany({ where: { id: userId }, data: { isActive } }),
-        db.userSession.deleteMany({ where: { userId } }),
-        endPendingResets(db, userId, new Date()),
-      ]);
-      if (!count) throw new UserNotFound("no such user");
+      // All at once, or a session or a link could outlive the disabling. Both rows locked in one order first (lockUser):
+      // two admins disabling each other at once wait for one another, and the second finds itself disabled, so one stays.
+      await db.$transaction(async (tx) => {
+        const rows = await tx.$queryRaw<{ id: number; isActive: boolean; role: Role }[]>`
+          SELECT id, is_active AS "isActive", role FROM app_user WHERE id IN (${adminId}, ${userId}) ORDER BY id
+          FOR NO KEY UPDATE`;
+        const admin = rows.find((row) => row.id === adminId);
+        if (!admin?.isActive || admin.role !== ADMIN_ROLE) throw new AdminGone("your account is no longer an active admin");
+        if (!rows.some((row) => row.id === userId)) throw new UserNotFound("no such user");
+        await tx.appUser.update({ where: { id: userId }, data: { isActive } });
+        await tx.userSession.deleteMany({ where: { userId } });
+        await endPendingResets(tx, userId, new Date());
+      });
     },
 
     async acceptInvite(token, login, password) {
@@ -151,8 +168,11 @@ export function createUsersService(db: PrismaClient): UsersService {
       if (userId === null) throw new Error(`reset ${link.id} has no user, which its CHECK forbids`);
       const passwordHash = await hashPassword(password);
       return db.$transaction(async (tx) => {
+        const user = await lockUser(tx, userId);
         await takeLink(tx, link.id, "reset");
-        const user = await tx.appUser.update({ where: { id: userId }, data: { passwordHash }, select: { login: true } });
+        // Disabling ends the user's links; the lock makes a disabling either wait for this or come first
+        if (!user?.isActive) throw new LinkNotUsable(NOT_USABLE);
+        await tx.appUser.update({ where: { id: userId }, data: { passwordHash } });
         await tx.userSession.deleteMany({ where: { userId } });
         return { userId, login: user.login };
       });

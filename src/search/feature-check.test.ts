@@ -1,5 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
-import { type CandidateText, CHECKED_MODELS, checkMessage, FeatureChecker, orderByFeatures, readVerdicts } from "./feature-check.js";
+import {
+  type CandidateText, CHECKED_MODELS, checkMessage, checksUsd, FeatureChecker, orderByFeatures, readVerdicts,
+} from "./feature-check.js";
 import type { CreateMessage } from "./query-parse.js";
 import type { FusedModel } from "./rank.js";
 import { DailyBudget } from "./search.js";
@@ -69,6 +71,15 @@ describe("FeatureChecker", () => {
     expect(verdicts.size).toBe(0);
     expect(check).toMatchObject({ status: "unavailable", reason: "budget-spent", message: "the day's FEATURE_CHECK_BUDGET_USD is spent" });
     expect(create).not.toHaveBeenCalled();
+  });
+
+  it("counts the cost of an answer it turns down, as the API billed it", async () => {
+    const create: CreateMessage = () => Promise.resolve(answer("not json"));
+    const checker = new FeatureChecker("claude-haiku-5-5", new DailyBudget(1), create);
+    const { verdicts, check } = await checker.check("mug", [candidate(1)], signal());
+    expect(verdicts.size).toBe(0);
+    expect(check).toMatchObject({ status: "unavailable", reason: "bad-answer", usage: { inputTokens: 10, outputTokens: 5 } });
+    expect(checksUsd([check])).toBeGreaterThan(0);
   });
 
   it("says it is not configured without a key", async () => {

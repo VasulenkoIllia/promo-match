@@ -33,15 +33,28 @@ describe("mapSettled", () => {
     let running = 0;
     let most = 0;
     const started: number[] = [];
-    const results = await mapSettled([1, 2, 3, 4, 5, 6], 2, async (item) => {
+    // Each call ends when the test says, not by a timer: the order of the ends is the test's, under any load
+    const ends = new Map<number, (error?: Error) => void>();
+    const settled = mapSettled([1, 2, 3, 4, 5, 6], 2, (item) => {
       started.push(item);
       running += 1;
       most = Math.max(most, running);
-      await new Promise((resolve) => setTimeout(resolve, item === 3 ? 1 : 5));
-      running -= 1;
-      if (item === 3) throw new Error("third");
-      return item * 10;
+      return new Promise<number>((resolve, reject) => ends.set(item, (error) => {
+        running -= 1;
+        if (error) reject(error);
+        else resolve(item * 10);
+      }));
     });
+    const next = () => new Promise((resolve) => setImmediate(resolve));
+    await next();
+    ends.get(1)?.();
+    await next();
+    ends.get(2)?.();
+    await next();
+    ends.get(3)?.(new Error("third"));
+    await next();
+    ends.get(4)?.();
+    const results = await settled;
     expect(most).toBe(2);
     expect(results[0]).toEqual({ status: "fulfilled", value: 10 });
     expect(results[2]?.status).toBe("rejected");

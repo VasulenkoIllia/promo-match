@@ -55,11 +55,11 @@ describe("pruneSearchJournal", () => {
     expect(journalCutoff(NOW)).toEqual(new Date("2026-08-25T12:00:00Z"));
   });
 
-  it("goes on in batches of 500 while a batch comes full, each within a transaction longer than Prisma's 5 s", async () => {
-    const rows = Array.from({ length: 1_200 }, (_, index) => daysAgo(100 + index / 1_000, `s${index}`));
+  it("goes on in batches of 125 while a batch comes full, each within a transaction longer than Prisma's 5 s", async () => {
+    const rows = Array.from({ length: 300 }, (_, index) => daysAgo(100 + index / 1_000, `s${index}`));
     const { db, batches, timeouts } = fakeDb(rows);
-    expect(await pruneSearchJournal(db, NOW)).toBe(1_200);
-    expect(batches).toEqual([500, 500, 200]);
+    expect(await pruneSearchJournal(db, NOW)).toBe(300);
+    expect(batches).toEqual([125, 125, 50]);
     expect(rows).toEqual([]);
     expect(timeouts).toEqual([30_000, 30_000, 30_000]);
   });

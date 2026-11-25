@@ -384,7 +384,8 @@ export async function readModelFacts(db: PrismaClient, modelIds: number[]): Prom
   const rows = await db.$queryRaw<{
     id: number; volumeMl: number | null; materials: string[]; sizesCm: number[]; printTechniques: string[]; sheets: number | null; gsm: number | null;
   }[]>`
-    SELECT id, volume_ml AS "volumeMl", materials, sizes_cm::float8[] AS "sizesCm", print_techniques AS "printTechniques", sheets, gsm
+    SELECT id, volume_ml AS "volumeMl", coalesce(materials, '{}') AS materials, coalesce(sizes_cm, '{}')::float8[] AS "sizesCm",
+      coalesce(print_techniques, '{}') AS "printTechniques", sheets, gsm
     FROM product_model
     WHERE id = ANY(${modelIds}::integer[])`;
   return new Map(rows.map(({ id, volumeMl, materials, sizesCm, printTechniques, sheets, gsm }) =>

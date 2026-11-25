@@ -35,8 +35,11 @@ export async function readState(db: PrismaClient, sourceId: number): Promise<Exi
   const prices = await db.$queryRaw<(Omit<StateRow, "key"> & { sku: string; kind: string; min_quantity: number })[]>`
     SELECT v.sku, p.kind::text AS kind, p.min_quantity, p.content_hash AS hash, p.is_active
     FROM price p JOIN variant v ON v.id = p.variant_id WHERE v.source_id = ${sourceId}`;
+  // Stock is never deactivated: a row counts as active while the last succeeded import saw it, the rule by which the
+  // search takes it as fresh (src/search/store.ts, freshStock), so the share check sees a stock feed cut short
   const stock = await db.$queryRaw<StateRow[]>`
-    SELECT v.sku AS key, s.content_hash AS hash, true AS is_active
+    SELECT v.sku AS key, s.content_hash AS hash, coalesce(s.last_seen_run_id >= (
+      SELECT max(id) FROM sync_run WHERE source_id = ${sourceId} AND kind = 'catalog' AND status = 'succeeded'), false) AS is_active
     FROM stock s JOIN variant v ON v.id = s.variant_id WHERE v.source_id = ${sourceId}`;
   const techniques = await db.$queryRaw<StateRow[]>`
     SELECT code AS key, content_hash AS hash, true AS is_active FROM print_technique WHERE source_id = ${sourceId}`;

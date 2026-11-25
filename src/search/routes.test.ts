@@ -241,6 +241,15 @@ describe("the limit per minute", () => {
     expect((await searchAs("u2", { text: "mug" }))?.statusCode).toBe(200);
   });
 
+  it("refuses a user at the limit before reading the body, so a broken body of theirs is refused the same", async () => {
+    const service = fakeSearch(() => Promise.resolve(empty));
+    app = buildApp({ auth, search: service, searchRatePerMinute: 1 });
+    expect((await searchAs("u1", { text: "mug" }))?.statusCode).toBe(200);
+    // At the limit the 429 comes before the checks of the body would answer 400
+    expect((await searchAs("u1", { text: " " }))?.statusCode).toBe(429);
+    expect(service.inputs).toHaveLength(1);
+  });
+
   it("counts only what would be paid for: a refused body does not spend the limit", async () => {
     app = buildApp({ auth, search: fakeSearch(() => Promise.resolve(empty)), searchRatePerMinute: 1 });
     expect((await searchAs("u1", { text: " " }))?.statusCode).toBe(400);

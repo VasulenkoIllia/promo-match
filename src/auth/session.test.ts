@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { isLoopbackHostname, newSessionToken, sessionCookie, sessionTokenOf, tokenHash } from "./session.js";
+import { isLoopbackHostname, newSessionToken, sessionCookie, sessionTokensOf, tokenHash } from "./session.js";
 
 describe("the session token", () => {
   it("is long, random and has only characters a cookie value takes", () => {
@@ -14,17 +14,23 @@ describe("the session token", () => {
   });
 });
 
-describe("sessionTokenOf", () => {
+describe("sessionTokensOf", () => {
   it("finds the cookie among others", () => {
-    expect(sessionTokenOf("session=abc")).toBe("abc");
-    expect(sessionTokenOf("theme=dark; session=abc; lang=uk")).toBe("abc");
+    expect(sessionTokensOf("session=abc")).toEqual(["abc"]);
+    expect(sessionTokensOf("theme=dark; session=abc; lang=uk")).toEqual(["abc"]);
+  });
+
+  it("keeps every session cookie in order, once each, up to three", () => {
+    expect(sessionTokensOf("session=other; session=abc")).toEqual(["other", "abc"]);
+    expect(sessionTokensOf("session=a; session=a; session=b")).toEqual(["a", "b"]);
+    expect(sessionTokensOf("session=a; session=b; session=c; session=d")).toEqual(["a", "b", "c"]);
   });
 
   it("finds none when it is not there or empty", () => {
-    expect(sessionTokenOf(undefined)).toBeUndefined();
-    expect(sessionTokenOf("")).toBeUndefined();
-    expect(sessionTokenOf("session=")).toBeUndefined();
-    expect(sessionTokenOf("mysession=abc")).toBeUndefined();
+    expect(sessionTokensOf(undefined)).toEqual([]);
+    expect(sessionTokensOf("")).toEqual([]);
+    expect(sessionTokensOf("session=")).toEqual([]);
+    expect(sessionTokensOf("mysession=abc")).toEqual([]);
   });
 });
 

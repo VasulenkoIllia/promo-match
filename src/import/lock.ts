@@ -23,10 +23,11 @@ export async function findSource(db: PrismaClient, code: string): Promise<number
   return row?.id ?? null;
 }
 
-// kind: "catalog" for the import, "embed" for the embeddings worker (src/embeddings)
-export async function startRun(db: PrismaClient, sourceId: number, kind: "catalog" | "embed" = "catalog"):
-  Promise<number> {
-  const run = await db.syncRun.create({ data: { sourceId, kind, status: "running" }, select: { id: true } });
+// kind: "catalog" for the import, "embed" for the embeddings worker (src/embeddings); counts: what is known at the
+// start, for a screen that reads a running run (the provider of an embeddings run), replaced at its end
+export async function startRun(db: PrismaClient, sourceId: number, kind: "catalog" | "embed" = "catalog",
+  counts: Record<string, string> = {}): Promise<number> {
+  const run = await db.syncRun.create({ data: { sourceId, kind, status: "running", counts }, select: { id: true } });
   return run.id;
 }
 

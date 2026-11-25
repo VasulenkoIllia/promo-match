@@ -68,14 +68,26 @@ export interface Usage {
 export type QueryParse =
   // usage null: the text was read before, no call was made
   | { status: "ok"; model: QueryParseModel } & ParsedQuery & { usage: Usage | null }
-  | { status: "unavailable"; model: QueryParseModel; reason: ParseFailure; message: string };
+  // usage: the API answered and billed it, but the answer was turned down (cut short, refused, out of the contract)
+  | { status: "unavailable"; model: QueryParseModel; reason: ParseFailure; message: string; usage?: Usage };
 
-// A reading at list prices, by the tokens the API counted. A kept reading cost nothing. A failed one counts as nothing
-// too, though the API bills an answer we turned down (cut short, refused, out of the contract): this can fall short of
-// the bill, unlike the budget, which counts every call in advance.
+// A failure after the API answered: the tokens of that answer are billed all the same
+export class PaidParseFailure extends ParseFailed {
+  constructor(failure: ParseFailed, readonly usage: Usage) {
+    super(failure.reason, failure.message);
+  }
+}
+
+// An answer turned down after the call carries what the call cost; anything else stays as it is
+export function withUsage(error: unknown, usage: Usage): unknown {
+  return error instanceof ParseFailed && !(error instanceof PaidParseFailure) ? new PaidParseFailure(error, usage) : error;
+}
+
+// A reading at list prices, by the tokens the API counted, a turned-down answer's too. A kept reading cost nothing. A
+// call that got no answer (a timeout, a network error) counts as nothing, though the API may have billed it: this can
+// fall short of the bill, unlike the budget, which counts every call in advance.
 export function readingUsd(parse: QueryParse | null): number {
-  if (parse?.status !== "ok" || !parse.usage) return 0;
-  return callUsd(parse.model, parse.usage);
+  return parse?.usage ? callUsd(parse.model, parse.usage) : 0;
 }
 
 // A call of the model at list prices: by the tokens the API counted, or by a generous count before it goes
@@ -156,14 +168,37 @@ function retryWaitMs(error: unknown): number | undefined {
   return Number.isFinite(date) ? Math.max(0, date - Date.now()) : RETRY_WAIT_MS;
 }
 
+// A retry the budget refused; the failure that asked for it stays for the message
+export class RetryOverBudget extends BudgetReached {
+  override name = "RetryOverBudget";
+
+  constructor(readonly failure: string) {
+    super(`no retry within the budget, after: ${failure}`);
+  }
+}
+
+// The message of a reading or a check the budget stopped: the limit, and the failure a refused retry followed
+export function budgetSpentMessage(limitName: string, error: BudgetReached): string {
+  return `the day's ${limitName} is spent${error instanceof RetryOverBudget ? `, after: ${error.failure}` : ""}`;
+}
+
+// reserveRetry counts the retry against the budget before it goes: the API may bill the failed attempt too
 async function callWithRetry(create: CreateMessage, body: Anthropic.MessageCreateParamsNonStreaming,
-  deadline: AbortSignal, deadlineAtMs: number): Promise<unknown> {
+  deadline: AbortSignal, timeoutMs: number, reserveRetry: () => void): Promise<unknown> {
+  const deadlineAtMs = performance.now() + timeoutMs;
   try {
     return await create(body, deadline);
   } catch (error) {
     const waitMs = retryWaitMs(error);
     const isTooLate = waitMs === undefined || performance.now() + waitMs + MIN_RETRY_ATTEMPT_MS > deadlineAtMs;
     if (isTooLate || deadline.aborted) throw error;
+    try {
+      reserveRetry();
+    } catch (refusal) {
+      // Our own words for the failure, as callFailure gives them: never the error's text, which may be a whole page
+      if (refusal instanceof BudgetReached) throw new RetryOverBudget(callFailure(error, deadline, timeoutMs).message);
+      throw refusal;
+    }
     await sleep(waitMs, undefined, { signal: deadline });
     return create(body, deadline);
   }
@@ -175,21 +210,36 @@ export function callPriceUsd(model: QueryParseModel, chars: number, maxTokens: n
   return (Math.ceil(chars / CHARS_PER_TOKEN) * inputUsdPerMTok + maxTokens * outputUsdPerMTok) / 1_000_000;
 }
 
+// The tokens of an answer the API sent, if it is a message: billed whether or not the answer is taken
+function usageOf(answer: unknown): Usage | undefined {
+  if (!isRecord(answer) || !isRecord(answer.usage)) return undefined;
+  const inputTokens = Number(answer.usage.input_tokens);
+  const outputTokens = Number(answer.usage.output_tokens);
+  return Number.isFinite(inputTokens) && Number.isFinite(outputTokens) ? { inputTokens, outputTokens } : undefined;
+}
+
 // One call of the model within the deadline, with the one retry, its failures in our own words: the reading's and the
-// feature check's (src/search/feature-check.ts). The answer's JSON comes back as text, to be checked by the caller.
+// feature check's (src/search/feature-check.ts). The answer's JSON comes back as text, to be checked by the caller. A
+// retry the budget refuses throws BudgetReached; an answer turned down throws a PaidParseFailure with its tokens.
 export async function askModel(create: CreateMessage, body: Anthropic.MessageCreateParamsNonStreaming, signal: AbortSignal,
-  timeoutMs: number): Promise<{ json: string; usage: Usage }> {
+  timeoutMs: number, reserveRetry: () => void): Promise<{ json: string; usage: Usage }> {
   const deadline = AbortSignal.any([signal, AbortSignal.timeout(timeoutMs)]);
   let answer: unknown;
   try {
-    answer = await callWithRetry(create, body, deadline, performance.now() + timeoutMs);
+    answer = await callWithRetry(create, body, deadline, timeoutMs, reserveRetry);
   } catch (error) {
     if (signal.aborted) throw signal.reason;
+    if (error instanceof BudgetReached) throw error;
     throw callFailure(error, deadline, timeoutMs);
   }
-  const json = answerText(answer);
-  const { usage } = answer as Anthropic.Message;
-  return { json, usage: { inputTokens: Number(usage.input_tokens), outputTokens: Number(usage.output_tokens) } };
+  const usage = usageOf(answer);
+  try {
+    const json = answerText(answer);
+    if (!usage) throw new ParseFailed("bad-answer", "the answer has no token counts");
+    return { json, usage };
+  } catch (error) {
+    throw usage ? withUsage(error, usage) : error;
+  }
 }
 
 type ParseRequest = Omit<Anthropic.MessageCreateParamsNonStreaming, "model" | "messages">;
@@ -242,7 +292,7 @@ export class QueryParser {
   }
 
   // A call at list prices before it goes: the prompt, the schema and the query counted generously, the output at its
-  // cap. The retry is counted once, though the API may bill each attempt.
+  // cap. A retry is counted again before it goes, as the API may bill each attempt.
   priceUsd(text: string, options: ParseOptions = {}): number {
     const chars = this.#promptOf(options).system.length + JSON.stringify(this.#schema).length + text.length;
     return callPriceUsd(this.model, chars, MAX_TOKENS);
@@ -260,11 +310,13 @@ export class QueryParser {
     } catch (error) {
       if (signal.aborted) throw signal.reason;
       if (error instanceof ParseFailed) {
-        return { status: "unavailable", model: this.model, reason: error.reason, message: error.message };
+        return {
+          status: "unavailable", model: this.model, reason: error.reason, message: error.message,
+          ...(error instanceof PaidParseFailure ? { usage: error.usage } : {}),
+        };
       }
       if (error instanceof BudgetReached) {
-        const message = `the day's ${this.budget.limitName} is spent`;
-        return { status: "unavailable", model: this.model, reason: "budget-spent", message };
+        return { status: "unavailable", model: this.model, reason: "budget-spent", message: budgetSpentMessage(this.budget.limitName, error) };
       }
       throw error;
     }
@@ -278,12 +330,17 @@ export class QueryParser {
   async #ask(text: string, signal: AbortSignal, options: ParseOptions) {
     if (!this.createMessage) throw new ParseFailed("not-configured", "ANTHROPIC_API_KEY is not set");
     signal.throwIfAborted();
-    this.budget.reserve(this.priceUsd(text, options));
+    const reserve = () => this.budget.reserve(this.priceUsd(text, options));
+    reserve();
     const body: Anthropic.MessageCreateParamsNonStreaming = {
       model: this.model, ...this.#promptOf(options).request, messages: [{ role: "user", content: text }],
     };
-    const { json, usage } = await askModel(this.createMessage, body, signal, this.timeoutMs);
-    readParsedQuery(json, this.#codes);
+    const { json, usage } = await askModel(this.createMessage, body, signal, this.timeoutMs, reserve);
+    try {
+      readParsedQuery(json, this.#codes);
+    } catch (error) {
+      throw withUsage(error, usage);
+    }
     return { answer: json, usage };
   }
 }

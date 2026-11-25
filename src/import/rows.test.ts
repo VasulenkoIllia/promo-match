@@ -108,6 +108,22 @@ describe("massDeactivation", () => {
     expect(massDeactivation({ ...plan, photos: { ...steady, missing: 21 } })).toContain("21 of 100 active photos");
     expect(massDeactivation({ ...plan, models: { ...steady, missing: 50 } })).toContain("active models");
   });
+
+  it("stops a stock feed cut short: the variants it leaves out would lose their fresh stock", () => {
+    expect(massDeactivation({ ...plan, stock: { ...steady, missing: 20 } })).toBeUndefined();
+    expect(massDeactivation({ ...plan, stock: { ...steady, missing: 40 } }))
+      .toBe("40 of 100 active stock (40%) would lose their fresh stock, over 20%: check the feed, or run with"
+        + " --allow-mass-deactivation");
+  });
+
+  it("does not count stock rows the last import did not see: only fresh ones are the base", () => {
+    const existing: Existing = new Map([
+      ["fresh", { hash: "1", isActive: true }], ["stale", { hash: "1", isActive: false }], ["old", { hash: "1", isActive: false }],
+    ]);
+    const stockPlan = planEntity(existing, [{ key: "fresh", hash: "1" }]);
+    expect(stockPlan).toMatchObject({ active: 1, missing: 0 });
+    expect(massDeactivation({ ...plan, stock: stockPlan })).toBeUndefined();
+  });
 });
 
 describe("planImport", () => {
