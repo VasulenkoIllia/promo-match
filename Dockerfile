@@ -2,21 +2,26 @@
 # pnpm comes from npm at the version of packageManager in package.json (change both together), as Node 25 and later
 # ship no corepack; --allow-scripts names the one install script that runs, pnpm's own, which links its native
 # binary. pnpm-workspace.yaml comes with the manifests: no install script of a dependency runs, here or in the deps
-# stage. The store stays in the build cache, outside the image.
+# stage. The new screen's package (web-erp/, a package of the workspace) brings its manifest too, so the lockfile matches.
+# The store stays in the build cache, outside the image.
 FROM node:26-alpine AS build
 RUN npm install --global --allow-scripts=pnpm pnpm@12.14.0
 WORKDIR /app
 COPY package.json pnpm-lock.yaml pnpm-workspace.yaml ./
+COPY web-erp/package.json ./web-erp/
 RUN --mount=type=cache,id=pnpm,target=/var/cache/pnpm pnpm install --frozen-lockfile --store-dir /var/cache/pnpm
 COPY . .
 RUN pnpm run build
 
-# Production dependencies only: pnpm and npm's cache stay out of the runtime image.
+# Production dependencies of the server only: the new screen's are built into dist/web-erp, and pnpm and npm's cache
+# stay out of the runtime image.
 FROM node:26-alpine AS deps
 RUN npm install --global --allow-scripts=pnpm pnpm@12.14.0
 WORKDIR /app
 COPY package.json pnpm-lock.yaml pnpm-workspace.yaml ./
-RUN --mount=type=cache,id=pnpm,target=/var/cache/pnpm pnpm install --frozen-lockfile --prod --store-dir /var/cache/pnpm
+COPY web-erp/package.json ./web-erp/
+RUN --mount=type=cache,id=pnpm,target=/var/cache/pnpm \
+  pnpm install --frozen-lockfile --prod --filter promo-match --store-dir /var/cache/pnpm
 COPY prisma ./prisma
 COPY prisma.config.ts ./
 # The migration engine comes from an install script, which never runs: fetch it now, at build time, not on start

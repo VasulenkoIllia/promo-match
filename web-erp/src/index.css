@@ -1,0 +1,19 @@
+/*
+ * erp-ui: точка входу стилів застосунку (ставиться як src/index.css).
+ * Порядок імпортів важливий. Власні стилі проекту — нижче, лише на токенах.
+ */
+@import "tailwindcss";
+@import "./styles/erp-ui/no-default-colors.css";
+@import "tw-animate-css";
+@import "shadcn/tailwind.css";
+@import "./styles/erp-ui/themes.css";
+@import "./styles/erp-ui/base.css";
+
+/* Base UI puts this rule into a <style> of its own when a list opens; the production CSP (docker-compose.yml) refuses
+ * inline styles, so the rule comes from the app's own file and the blocked copy changes nothing */
+.base-ui-disable-scrollbar {
+  scrollbar-width: none;
+}
+.base-ui-disable-scrollbar::-webkit-scrollbar {
+  display: none;
+}

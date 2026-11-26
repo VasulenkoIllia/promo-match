@@ -14,6 +14,8 @@ src/generated
 .idea
 .vscode
 .claude
+# The erp-ui kit's skill for the agent, in the new screen's package
+web-erp/.claude
 CLAUDE.local.md
 docker-compose*.yml
 # Local data, the reduced photo copies among them (gigabytes): the image makes its own empty folder

@@ -120,3 +120,67 @@ describe("web app", () => {
     expect(response.body).not.toContain("hidden-file-content");
   });
 });
+
+// The new screen (dist/web-erp) under /new/ beside the old one
+function screenFolder(prefix: string, rootId: string): string {
+  const folder = mkdtempSync(join(tmpdir(), prefix));
+  writeFileSync(join(folder, "index.html"), `<div id="${rootId}"></div>`);
+  writeFileSync(join(folder, ".secret"), "hidden-file-content");
+  mkdirSync(join(folder, "assets"));
+  writeFileSync(join(folder, "assets", "app-9z8y.js"), "export {};");
+  return folder;
+}
+
+describe("new screen", () => {
+  const webRoot = screenFolder("web-", "old-root");
+  const newWebRoot = screenFolder("web-erp-", "new-root");
+  const app = buildApp({ webRoot, newWebRoot });
+
+  afterAll(async () => {
+    await app.close();
+    rmSync(webRoot, { recursive: true });
+    rmSync(newWebRoot, { recursive: true });
+  });
+
+  it.each(["/new/", "/new", "/new/users", "/new/invite", "/new/reset?x=1"])("serves its page for %s", async (url) => {
+    const response = await app.inject({ method: "GET", url });
+    expect(response.statusCode).toBe(200);
+    expect(response.body).toContain('id="new-root"');
+  });
+
+  it.each(["/", "/users", "/newer", "/invite"])("leaves %s to the old screen", async (url) => {
+    const response = await app.inject({ method: "GET", url });
+    expect(response.statusCode).toBe(200);
+    expect(response.body).toContain('id="old-root"');
+  });
+
+  it.each([
+    "/new/assets/missing.js", "/new/favicon.ico", "/api/new", "/new/api/auth/me", "/new/assets/", "/new/assets/nofile",
+    "/new/.env", "/new/.git/config", "/new/assets/.hidden",
+  ])("answers 404 for %s", async (url) => {
+    const response = await app.inject({ method: "GET", url });
+    expect(response.statusCode).toBe(404);
+    expect(response.body).not.toContain("new-root");
+  });
+
+  it("caches its hashed assets for good", async () => {
+    const response = await app.inject({ method: "GET", url: "/new/assets/app-9z8y.js" });
+    expect(response.statusCode).toBe(200);
+    expect(response.headers["cache-control"]).toContain("immutable");
+  });
+
+  it("never serves its hidden files", async () => {
+    const response = await app.inject({ method: "GET", url: "/new/.secret" });
+    expect(response.body).not.toContain("hidden-file-content");
+  });
+
+  it("serves its pages without the old screen too", async () => {
+    const alone = buildApp({ newWebRoot });
+    try {
+      expect((await alone.inject({ method: "GET", url: "/new/users" })).body).toContain('id="new-root"');
+      expect((await alone.inject({ method: "GET", url: "/users" })).statusCode).toBe(404);
+    } finally {
+      await alone.close();
+    }
+  });
+});

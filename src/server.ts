@@ -36,13 +36,19 @@ function makitoPhotos(): SupplierPhotos | undefined {
   return clientId && clientSecret ? createMakitoPhotos(new MakitoSession({ clientId, clientSecret }, [])) : undefined;
 }
 
-export async function startServer(): Promise<void> {
-  // Production serves the built web app; in development Vite serves it and proxies the API here
-  const webRoot = join(import.meta.dirname, "web");
-  const hasWeb = existsSync(webRoot);
-  if (!hasWeb && process.env.NODE_ENV === "production") {
-    throw new Error(`${webRoot} is missing: the image was built without the web app (pnpm run build)`);
+// Production serves a built screen (dist/web, dist/web-erp); in development its Vite serves it and proxies the API here
+function builtScreen(folder: string): string | undefined {
+  const root = join(import.meta.dirname, folder);
+  if (existsSync(root)) return root;
+  if (process.env.NODE_ENV === "production") {
+    throw new Error(`${root} is missing: the image was built without the web app (pnpm run build)`);
   }
+  return undefined;
+}
+
+export async function startServer(): Promise<void> {
+  const webRoot = builtScreen("web");
+  const newWebRoot = builtScreen("web-erp");
 
   const prisma = createPrisma(config.databaseUrl, (error) => app.log.error({ err: error }, "database pool error"));
   // The reading and the feature check share Claude's key, each with a day's limit of its own: any user may turn the
@@ -55,7 +61,8 @@ export async function startServer(): Promise<void> {
   const searchJournal = createSearchJournal(journalWriter(prisma));
   const app = buildApp({
     logLevel: config.logLevel,
-    webRoot: hasWeb ? webRoot : undefined,
+    webRoot,
+    newWebRoot,
     checkDatabase: () => prisma.$queryRaw`SELECT 1`,
     auth: { service: createAuthService(prisma), isCookieSecure: !isLoopbackHostname(config.host) },
     users: createUsersService(prisma),

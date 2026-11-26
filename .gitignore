@@ -26,6 +26,8 @@ src/generated/
 
 # Notes and settings of the agent sessions: the repository is public, they name the client and the server
 /.claude/
+# ...the erp-ui kit's skill for the agent in the new screen's package too (web-erp/, docs/decisions.md)
+/web-erp/.claude/
 /CLAUDE.local.md
 
 # Logs, local data, OS and editor files

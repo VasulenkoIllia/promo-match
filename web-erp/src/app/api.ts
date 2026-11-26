@@ -1,0 +1,134 @@
+// The server's API for the new screen: the old screen's calls and shapes (web/src, shared through @web until the old
+// screen goes), each run as a call of the session on screen (session-guard.ts), and the sign-in's answers checked.
+import type { AuthFormFailure } from "@/components/erp/login-form";
+import {
+  ApiError, type ApiFailure, createOwnProduct as createOwnProductCall, fetchOwnProducts as fetchOwnProductsCall,
+  fetchSignedInUser, type NewOwnProduct, type Role, type SignedInUser, signIn as signInCall,
+  unlinkModel as unlinkModelCall,
+} from "@web/api";
+import type { SearchSettings } from "@web/search-settings";
+import {
+  fetchSearchSettings as fetchSearchSettingsCall, saveSearchSettings as saveSearchSettingsCall,
+} from "@web/search-settings-api";
+import { fetchSuppliers as fetchSuppliersCall } from "@web/suppliers-api";
+import {
+  type CreatedLink, createInvite as createInviteCall, createReset as createResetCall, fetchUsers as fetchUsersCall,
+  type LinkKind, setUserActive as setUserActiveCall,
+} from "@web/users-api";
+import { guarded } from "./session-guard";
+
+const ROLES: readonly Role[] = ["admin", "manager"];
+
+// The answer of /api/auth/login and /api/auth/me names who is signed in: a server of another version, or a proxy's page,
+// must not put an empty login or an unknown role on screen
+export function isSignedInUser(value: unknown): value is SignedInUser {
+  if (typeof value !== "object" || value === null) return false;
+  const { login, role } = value as Record<string, unknown>;
+  return typeof login === "string" && login.trim() !== "" && ROLES.includes(role as Role);
+}
+
+async function checkedUser(answer: Promise<unknown>): Promise<SignedInUser> {
+  const user = await answer;
+  if (!isSignedInUser(user)) throw new ApiError({ kind: "bad-answer" });
+  return user;
+}
+
+export function fetchMe(signal: AbortSignal): Promise<SignedInUser> {
+  return checkedUser(fetchSignedInUser(signal));
+}
+
+export function signIn(login: string, password: string): Promise<SignedInUser> {
+  return checkedUser(signInCall(login, password));
+}
+
+const LINK_KINDS: readonly LinkKind[] = ["invite", "reset"];
+
+// The one-time link just made is shown once and cannot be read again: an answer of another shape must fail loudly, not
+// put a broken link or a date the screen cannot read on the page
+export function isCreatedLink(value: unknown): value is CreatedLink {
+  if (typeof value !== "object" || value === null) return false;
+  const { kind, token, expiresAt } = value as Record<string, unknown>;
+  return LINK_KINDS.includes(kind as LinkKind) && typeof token === "string" && token !== ""
+    && typeof expiresAt === "string" && !Number.isNaN(Date.parse(expiresAt));
+}
+
+async function checkedLink(answer: Promise<unknown>): Promise<CreatedLink> {
+  const link = await answer;
+  if (!isCreatedLink(link)) throw new ApiError({ kind: "bad-answer" });
+  return link;
+}
+
+export function isNetworkFailure(error: unknown): boolean {
+  return error instanceof ApiError && error.failure.kind === "network";
+}
+
+// A refusal of the sign-in in the kit's words (erp/login-form). A wrong login and a wrong password read the same, as
+// the server's 400 and 401 do: the screen does not tell which logins exist.
+export function signInFailure(failure: ApiFailure, busyText: string, timeoutText: string): AuthFormFailure {
+  switch (failure.kind) {
+    case "limited":
+      return { kind: "rateLimited", retryAfterSeconds: failure.retryAfterSeconds };
+    case "network":
+      return { kind: "offline" };
+    case "timeout":
+      return { kind: "message", message: timeoutText };
+    case "bad-answer":
+      return { kind: "server" };
+    case "status":
+      if (failure.status === 400 || failure.status === 401) return { kind: "credentials" };
+      // 429 without Retry-After is no limit of attempts the kit could count down
+      if (failure.status === 429) return { kind: "rateLimited" };
+      // Too many sign-ins at once (src/auth/routes.ts): a second later it goes
+      if (failure.status === 503) return { kind: "message", message: busyText };
+      return { kind: "server" };
+  }
+}
+
+export interface LinkFailureTexts {
+  refused: string;
+  otherPage: string;
+  loginTaken: string;
+  timeout: string;
+}
+
+// A refusal of a link's page (src/auth/admin-routes.ts) in the kit's words: 410 is a link used, past its end or not
+// there; 400 the server's own check of the login or the password
+export function linkFailure(failure: ApiFailure, texts: LinkFailureTexts): AuthFormFailure {
+  switch (failure.kind) {
+    case "limited":
+      return { kind: "rateLimited", retryAfterSeconds: failure.retryAfterSeconds };
+    case "network":
+      return { kind: "offline" };
+    case "timeout":
+      return { kind: "message", message: texts.timeout };
+    case "bad-answer":
+      return { kind: "server" };
+    case "status":
+      switch (failure.status) {
+        case 400:
+          return { kind: "message", message: texts.refused };
+        case 403:
+          return { kind: "message", message: texts.otherPage };
+        case 409:
+          return { kind: "message", message: texts.loginTaken };
+        case 410:
+          return { kind: "linkInvalid" };
+        case 429:
+          return { kind: "rateLimited" };
+        default:
+          return { kind: "server" };
+      }
+  }
+}
+
+export const fetchUsers = (signal: AbortSignal) => guarded(() => fetchUsersCall(signal));
+export const createInvite = (role: Role) => guarded(() => checkedLink(createInviteCall(role)));
+export const createReset = (userId: number) => guarded(() => checkedLink(createResetCall(userId)));
+export const setUserActive = (userId: number, isActive: boolean) => guarded(() => setUserActiveCall(userId, isActive));
+export const fetchSuppliers = (signal: AbortSignal) => guarded(() => fetchSuppliersCall(signal));
+export const fetchSearchSettings = (signal: AbortSignal) => guarded(() => fetchSearchSettingsCall(signal));
+export const saveSearchSettings = (settings: SearchSettings) => guarded(() => saveSearchSettingsCall(settings));
+export const fetchOwnProducts = (signal: AbortSignal) => guarded(() => fetchOwnProductsCall(signal));
+export const createOwnProduct = (input: NewOwnProduct) => guarded(() => createOwnProductCall(input));
+export const unlinkModel = (ownProductId: number, modelId: number) =>
+  guarded(() => unlinkModelCall(ownProductId, modelId));

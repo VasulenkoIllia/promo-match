@@ -1,0 +1,128 @@
+import { type ReactNode, Suspense } from "react";
+import { useTranslation } from "react-i18next";
+import { createBrowserRouter, Link, Navigate, Outlet, RouterProvider, useLocation } from "react-router";
+import { ErrorBoundary } from "@/components/erp/error-boundary";
+import { LoadingFallback, PageState, PageStateMain } from "@/components/erp/page-state";
+import { buttonVariants } from "@/components/ui/button";
+import { IconProvider } from "@/lib/icons";
+import { lazyWithPreload } from "@/lib/lazy";
+import { ApiError } from "@web/api";
+import { isNetworkFailure } from "./api";
+import { CheckingSession } from "./CheckingSession";
+import { SessionProvider, useSession, useSignedInUser } from "./session";
+import { PATHS, Shell } from "./Shell";
+
+const LoginPage = lazyWithPreload(() => import("@/pages/LoginPage").then((m) => m.LoginPage));
+const LinkPage = lazyWithPreload(() => import("@/pages/LinkPage").then((m) => m.LinkPage));
+const SearchPage = lazyWithPreload(() => import("@/pages/SearchPage").then((m) => m.SearchPage));
+const OwnProductsPage = lazyWithPreload(() => import("@/pages/OwnProductsPage").then((m) => m.OwnProductsPage));
+const SuppliersPage = lazyWithPreload(() => import("@/pages/SuppliersPage").then((m) => m.SuppliersPage));
+const UsersPage = lazyWithPreload(() => import("@/pages/UsersPage").then((m) => m.UsersPage));
+const SearchSettingsPage = lazyWithPreload(() => import("@/pages/SearchSettingsPage").then((m) => m.SearchSettingsPage));
+
+// The check of the session in its own words: a status names itself, the rest gets the kit's own text of its state
+function CheckFailed({ error, onRetry }: { error: unknown; onRetry: () => void }) {
+  const { t } = useTranslation();
+  const status = error instanceof ApiError && error.failure.kind === "status" ? error.failure.status : null;
+  return (
+    <PageStateMain>
+      <PageState
+        kind={isNetworkFailure(error) ? "offline" : "error"}
+        headingLevel={1}
+        title={t("session.checkFailed")}
+        description={status === null ? undefined : t("session.checkStatus", { status })}
+        onRetry={onRetry}
+      />
+    </PageStateMain>
+  );
+}
+
+// The pages behind the sign-in; the way back after it is the page asked for
+function SignedInGate() {
+  const { state, retryCheck } = useSession();
+  const { pathname } = useLocation();
+  switch (state.kind) {
+    case "checking":
+      return <CheckingSession />;
+    case "check-failed":
+      return <CheckFailed error={state.error} onRetry={retryCheck} />;
+    case "signed-out":
+      return <Navigate to="/login" replace state={state.reason === "signed-out" ? undefined : { from: pathname }} />;
+    case "signed-in":
+      return <Outlet />;
+  }
+}
+
+// The server refuses a manager anyway (403): the page says so instead of failing on its first call
+function AdminOnly({ children }: { children: ReactNode }) {
+  const { t } = useTranslation();
+  const user = useSignedInUser();
+  if (user.role === "admin") return children;
+  return <PageState kind="forbidden" headingLevel={1} title={t("forbidden.title")} />;
+}
+
+function NotFound() {
+  const { t } = useTranslation();
+  return (
+    <PageState
+      kind="not-found"
+      headingLevel={1}
+      title={t("notFound.title")}
+      action={<Link to={PATHS.search} className={buttonVariants()}>{t("notFound.toStart")}</Link>}
+    />
+  );
+}
+
+// A fault in what the pages' own boundaries do not hold (the gate, the shell's frame): the kit's page with a reload, not
+// the router's own one with the stack
+function RouteFault() {
+  return (
+    <PageStateMain>
+      <PageState kind="error" headingLevel={1} onRetry={() => window.location.reload()} />
+    </PageStateMain>
+  );
+}
+
+// A page outside the shell: its own boundary for a chunk that did not load
+function Standalone({ children }: { children: ReactNode }) {
+  return (
+    <ErrorBoundary headingLevel={1}>
+      <Suspense fallback={<LoadingFallback className="min-h-dvh" />}>{children}</Suspense>
+    </ErrorBoundary>
+  );
+}
+
+const router = createBrowserRouter(
+  [
+    { path: "/login", element: <Standalone><LoginPage /></Standalone>, errorElement: <RouteFault /> },
+    { path: "/invite", element: <Standalone><LinkPage kind="invite" /></Standalone>, errorElement: <RouteFault /> },
+    { path: "/reset", element: <Standalone><LinkPage kind="reset" /></Standalone>, errorElement: <RouteFault /> },
+    {
+      element: <SignedInGate />,
+      errorElement: <RouteFault />,
+      children: [{
+        element: <Shell />,
+        children: [
+          { index: true, element: <SearchPage /> },
+          { path: PATHS.ownProducts, element: <OwnProductsPage /> },
+          { path: PATHS.suppliers, element: <SuppliersPage /> },
+          { path: PATHS.users, element: <AdminOnly><UsersPage /></AdminOnly> },
+          { path: PATHS.searchSettings, element: <AdminOnly><SearchSettingsPage /></AdminOnly> },
+          { path: "*", element: <NotFound /> },
+        ],
+      }],
+    },
+  ],
+  // Under /new/ while the old screen keeps / (vite.config.ts, base): the routes above are written without it
+  { basename: import.meta.env.BASE_URL.replace(/\/$/, "") },
+);
+
+export function App() {
+  return (
+    <IconProvider>
+      <SessionProvider>
+        <RouterProvider router={router} />
+      </SessionProvider>
+    </IconProvider>
+  );
+}

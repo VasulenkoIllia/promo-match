@@ -1,0 +1,301 @@
+/*
+ * erp-ui · шар 1 (токени): Geist, мапінг токенів тем у Tailwind v4, шкала радіусів,
+ * утиліти щільності й базові стилі. Значення кольорів — у design/themes.css (генерується).
+ * Порядок у глобальному CSS застосунку:
+ *   tailwindcss → no-default-colors.css → tw-animate-css → shadcn/tailwind.css → themes.css → base.css
+ */
+@import "@fontsource/geist/400.css";
+@import "@fontsource/geist/500.css";
+@import "@fontsource/geist/600.css";
+@import "@fontsource/geist/700.css";
+
+/* Темна тема лише на екрані й поза світлою областю (data-theme="light", аркуш друку): на папері й в аркуші
+ * утиліти dark: не діють, як і темні токени (ADR-0062, ADR-0082). :where тримає специфічність нульовою. */
+@custom-variant dark {
+  @media not print {
+    &:where(.dark, .dark *):not(
+        :where([data-theme="light"], [data-theme="light"] *)
+      ) {
+      @slot;
+    }
+  }
+}
+
+@theme inline {
+  --font-sans: "Geist", ui-sans-serif, system-ui, sans-serif;
+  --font-heading: var(--font-sans);
+
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --color-card: var(--card);
+  --color-card-foreground: var(--card-foreground);
+  --color-popover: var(--popover);
+  --color-popover-foreground: var(--popover-foreground);
+  --color-primary: var(--primary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-secondary: var(--secondary);
+  --color-secondary-foreground: var(--secondary-foreground);
+  --color-muted: var(--muted);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-accent: var(--accent);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-destructive: var(--destructive);
+  --color-border: var(--border);
+  --color-input: var(--input);
+  --color-ring: var(--ring);
+  --color-chart-1: var(--chart-1);
+  --color-chart-2: var(--chart-2);
+  --color-chart-3: var(--chart-3);
+  --color-chart-4: var(--chart-4);
+  --color-chart-5: var(--chart-5);
+  --color-sidebar: var(--sidebar);
+  --color-sidebar-foreground: var(--sidebar-foreground);
+  --color-sidebar-primary: var(--sidebar-primary);
+  --color-sidebar-primary-foreground: var(--sidebar-primary-foreground);
+  --color-sidebar-accent: var(--sidebar-accent);
+  --color-sidebar-accent-foreground: var(--sidebar-accent-foreground);
+  --color-sidebar-border: var(--sidebar-border);
+  --color-sidebar-ring: var(--sidebar-ring);
+
+  /* Шкала радіусів shadcn (стиль Nova): rounded-lg = --radius = 8 px (SPEC §6.5). */
+  --radius-sm: calc(var(--radius) * 0.6);
+  --radius-md: calc(var(--radius) * 0.8);
+  --radius-lg: var(--radius);
+  --radius-xl: calc(var(--radius) * 1.4);
+  --radius-2xl: calc(var(--radius) * 1.8);
+  --radius-3xl: calc(var(--radius) * 2.2);
+  --radius-4xl: calc(var(--radius) * 2.6);
+
+  /* Мигаючий курсор у полі коду (ui/input-otp); prefers-reduced-motion вимикає нижче. */
+  --animate-caret-blink: caret-blink 1.25s var(--ease-enter) infinite;
+  @keyframes caret-blink {
+    0%,
+    70%,
+    100% {
+      opacity: 1;
+    }
+    20%,
+    50% {
+      opacity: 0;
+    }
+  }
+}
+
+/* Рух (ADR-0009, SPEC §6.6): лише функціональні анімації — те, що пояснює зміну, 150–250 мс.
+ * Тривалості — у просторі Tailwind --transition-duration-* (утиліти duration-fast|base|slow), їх
+ * читають і переходи, і animate-in/out з tw-animate-css. Криві: ease-standard — зміна на місці,
+ * ease-enter — поява, ease-exit — зникнення. prefers-reduced-motion вимикає все (@layer base нижче).
+ * Змінні лежать на :root, тож доступні й у JS (getComputedStyle). */
+@theme {
+  /* Дрібне: кольори при наведенні, меню, підказки, поповери. */
+  --transition-duration-fast: 150ms;
+  /* Панелі, розгортання рядків і груп, сайдбар. */
+  --transition-duration-base: 200ms;
+  /* Великі поверхні: шторки, діалоги на весь екран телефона. */
+  --transition-duration-slow: 250ms;
+  --ease-standard: cubic-bezier(0.2, 0, 0, 1);
+  --ease-enter: cubic-bezier(0, 0, 0.2, 1);
+  --ease-exit: cubic-bezier(0.4, 0, 1, 1);
+  /* transition-colors і подібні без duration-* і ease-* — теж на токенах. */
+  --default-transition-duration: var(--transition-duration-fast);
+  --default-transition-timing-function: var(--ease-standard);
+}
+
+/* Щільність (SPEC §6.5): розміри з токенів --control-h, --row-h, --touch-min. */
+@utility h-control {
+  height: var(--control-h);
+}
+@utility min-h-control {
+  min-height: var(--control-h);
+}
+@utility size-control {
+  width: var(--control-h);
+  height: var(--control-h);
+}
+@utility h-row {
+  height: var(--row-h);
+}
+@utility min-h-row {
+  min-height: var(--row-h);
+}
+/* Ціль дотику: не менша за контрол і за мінімум щільності (44 px звичайна, 24 px компактна). */
+@utility min-h-touch {
+  min-height: max(var(--control-h), var(--touch-min));
+}
+/* Невидима зона натиску ≥ --touch-min навколо меншого контрола (SPEC §9; WCAG 2.5.8).
+ * Елементу потрібне position: relative (клас relative). */
+@utility touch-target {
+  &::before {
+    content: "";
+    position: absolute;
+    top: 50%;
+    left: 50%;
+    width: max(100%, var(--touch-min));
+    height: max(100%, var(--touch-min));
+    transform: translate(-50%, -50%);
+  }
+}
+
+@layer base {
+  :root {
+    color-scheme: light;
+  }
+  :root.dark {
+    color-scheme: dark;
+  }
+
+  *,
+  ::before,
+  ::after {
+    border-color: var(--border);
+  }
+
+  body {
+    @apply bg-background text-sm text-foreground antialiased;
+    font-family: var(--font-sans);
+  }
+
+  /* Суцільне кільце фокуса (без прозорості), щоб тримати контраст ≥ 3:1.
+   * Примітиви реєстру малюють фокус через ring-2 ring-ring; це правило — для решти елементів. */
+  :focus-visible {
+    outline: 2px solid var(--ring);
+    outline-offset: 2px;
+  }
+
+  /* Липкий топбар (h-14) і нижня панель телефона оболонки не перекривають елемент у фокусі
+   * (WCAG 2.4.11): прокрутка до нього лишає відступ під ними. */
+  html:has([data-slot="app-shell"]) {
+    --app-topbar-height: 3.5rem;
+    scroll-padding-top: 4.5rem;
+    scroll-padding-bottom: 5rem;
+  }
+  /* У діалозі й шторці прокручується їхній вміст, а не сторінка: липке там — від їхнього верху. */
+  [data-slot="dialog-content"],
+  [data-slot="sheet-content"] {
+    --app-topbar-height: 0px;
+  }
+  /* Липкі підписи колонок таблиці рядків (erp/repeating-rows) стоять під топбаром: поле в фокусі
+   * лишається видимим і під ними. */
+  html:has([data-slot="repeating-rows-header"]) {
+    scroll-padding-top: calc(var(--app-topbar-height, 0px) + 3.5rem);
+  }
+  @media (min-width: 48rem) {
+    html:has([data-slot="app-shell"]) {
+      scroll-padding-bottom: 1rem;
+    }
+  }
+
+  /* Панель збереження (erp/save-bar) липне над нижньою панеллю телефона й теж не перекриває фокус:
+   * на телефоні її кнопки переносяться в другий ряд, тож відступ більший. */
+  html:has([data-slot="bottom-nav"]) {
+    --bottom-nav-height: calc(3.75rem + env(safe-area-inset-bottom));
+  }
+  html:has([data-slot="save-bar"]) {
+    scroll-padding-bottom: calc(var(--bottom-nav-height, 0px) + 8.5rem);
+  }
+  @media (min-width: 48rem) {
+    html:has([data-slot="bottom-nav"]) {
+      --bottom-nav-height: 0px;
+    }
+    html:has([data-slot="save-bar"]) {
+      scroll-padding-bottom: 5.5rem;
+    }
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    *,
+    ::before,
+    ::after {
+      animation-duration: 0.01ms !important;
+      animation-iteration-count: 1 !important;
+      transition-duration: 0.01ms !important;
+      scroll-behavior: auto !important;
+    }
+  }
+}
+
+/* Фокус у режимі примусових кольорів (Windows «Висока контрастність», SPEC §10, WCAG 2.4.7).
+ * Примітиви малюють фокус кільцем (box-shadow), а його в forced-colors не видно, і outline-none
+ * ховає запасний контур. Правило поза @layer, тож перемагає утиліти: контур системного кольору.
+ * Підсвічений пункт меню чи списку (data-highlighted, фокус лишається в полі) — так само. */
+@media (forced-colors: active) {
+  :focus-visible {
+    outline: 2px solid Highlight;
+    outline-offset: 2px;
+  }
+  [data-highlighted] {
+    outline: 2px solid Highlight;
+    outline-offset: -2px;
+  }
+}
+
+/* Друк (PF08, ADR-0062): будь-яка сторінка друкується на A4 без оболонки, темна тема — лише для
+ * екрана (design/themes.css). Аркуш перегляду друку (erp/print-preview) позначено `data-print-root`:
+ * на сторінці з ним друкується лише він. `data-print="hide"` — не друкувати елемент,
+ * `data-print="avoid-break"` — не розривати його між сторінками. */
+@page {
+  size: A4;
+  margin: 12mm;
+}
+/* Номер сторінки аркуша внизу праворуч: Chromium друкує, інші браузери — без нього. */
+@page erp-sheet {
+  @bottom-right {
+    content: counter(page) " / " counter(pages);
+    font-size: 8pt;
+  }
+}
+@media print {
+  :root.dark {
+    color-scheme: light;
+  }
+  [data-slot="sidebar"],
+  [data-slot="bottom-nav"],
+  [data-slot="save-bar"],
+  [data-sonner-toaster],
+  [data-print="hide"] {
+    display: none !important;
+  }
+  tr,
+  img,
+  [data-print="avoid-break"] {
+    break-inside: avoid;
+  }
+  h1,
+  h2,
+  h3 {
+    break-after: avoid;
+  }
+  thead {
+    display: table-header-group;
+  }
+  /* Решта сторінки, крім предків аркуша, не друкується; предки не додають відступів і прокрутки. */
+  body:has([data-print-root])
+    :not([data-print-root], [data-print-root] *, :has([data-print-root])) {
+    display: none !important;
+  }
+  body:has([data-print-root]) :has([data-print-root]) {
+    display: block !important;
+    position: static !important;
+    overflow: visible !important;
+    width: auto !important;
+    max-width: none !important;
+    height: auto !important;
+    min-height: 0 !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    border: 0 !important;
+    box-shadow: none !important;
+    background: none !important;
+  }
+  /* Поля паперу дає @page: екранні поля, висота, тінь і масштаб аркуша не друкуються. */
+  [data-print-root] {
+    page: erp-sheet;
+    width: auto !important;
+    min-height: 0 !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    border: 0 !important;
+    box-shadow: none !important;
+    zoom: 1 !important;
+  }
+}
