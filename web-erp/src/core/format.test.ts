@@ -1,7 +1,8 @@
 import { describe, expect, it } from "vitest";
-import type { Grade, ResultVariant, SearchResult } from "./api";
+import type { Grade, ModelLink, ResultVariant, SearchResult } from "./api";
 import {
-  amountOf, apiFilters, askedMatches, countChoices, factChoices, formatDate, gradeBody, isFactApplied, linksByModel,
+  amountOf, apiFilters, askedMatches, countChoices, factChoices, factKeysOf, formatDate, gradeBody, isFactApplied, isFactKey, keptLinks,
+  linksByModel,
   parseMinStock, photoSrc, sharedCategoryIndex, variantSummary, withGrade, withoutFact,
 } from "./format";
 
@@ -135,6 +136,13 @@ describe("fact filters on the form", () => {
     expect(withoutFact(facts, "materials")).toEqual({ volumeMl: { min: 800 } });
   });
 
+  it("names the facts held by the keys it knows, in the filters' order", () => {
+    expect(factKeysOf({ sizeCm: { min: [10] }, volumeMl: { min: 800 } })).toEqual(["volumeMl", "sizeCm"]);
+    expect(factKeysOf({ materials: undefined })).toEqual([]);
+    expect(isFactKey("materials")).toBe(true);
+    expect(isFactKey("colors")).toBe(false);
+  });
+
   it("sends them with the other filters", () => {
     expect(apiFilters({ sources: [], supplierCategories: [], sharedCategories: [], minStock: "", model: "m", facts: { materials: ["glass"] } }, undefined))
       .toEqual({ materials: ["glass"] });
@@ -205,6 +213,29 @@ describe("linksByModel", () => {
     expect(byModel.get(7)).toEqual([first, second]);
     expect(byModel.get(9)).toEqual([other]);
     expect(byModel.get(1)).toBeUndefined();
+  });
+});
+
+describe("keptLinks", () => {
+  const link = { modelId: 7, ownProductId: 1, ownProductName: "A", type: "same" } as const;
+
+  it("keeps the list of a model whose links are the same, and takes the new one of a changed model", () => {
+    const sameBefore = [link];
+    const changedBefore = [{ ...link, modelId: 9 }];
+    const previous = new Map<number, ModelLink[]>([[7, sameBefore], [9, changedBefore]]);
+    const changed = [{ ...link, modelId: 9, type: "analog" as const }];
+    const added = [{ ...link, modelId: 11 }];
+    const kept = keptLinks(previous, new Map<number, ModelLink[]>([[7, [{ ...link }]], [9, changed], [11, added]]));
+    expect(kept.get(7)).toBe(sameBefore);
+    expect(kept.get(9)).toBe(changed);
+    expect(kept.get(11)).toBe(added);
+  });
+
+  it("drops a model with no links any more and takes a list that grew", () => {
+    const grown = [link, { ...link, ownProductId: 2, ownProductName: "B" }];
+    const kept = keptLinks(new Map<number, ModelLink[]>([[7, [link]], [9, [{ ...link, modelId: 9 }]]]), new Map([[7, grown]]));
+    expect(kept.get(7)).toBe(grown);
+    expect(kept.has(9)).toBe(false);
   });
 });
 

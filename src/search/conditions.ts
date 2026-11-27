@@ -87,7 +87,7 @@ function sizeRoom({ min, max }: SizeRange): Partial<SizeRange> {
 }
 
 // A query's conditions as the hard filters take them, with the room a number said exactly gets on a card, the same as
-// the buttons on the screen give it (web/src/format.ts)
+// the buttons on the screen give it (web-erp/src/core/format.ts)
 export function conditionRoom({ volumeMl, materials, sizeCm, printTechniques, sheets }: Conditions): FactFilters {
   return {
     ...(volumeMl ? { volumeMl: volumeRoom(volumeMl) } : {}),
@@ -152,7 +152,7 @@ export function demoteByConditions(fused: FusedModel[], conditions: Conditions, 
   return sortFused(scored).slice(0, limit);
 }
 
-// Near is the room a number said exactly gets, the same as the screen's filter gives it (web/src/format.ts): past an
+// Near is the room a number said exactly gets, the same as the screen's filter gives it (web-erp/src/core/format.ts): past an
 // open bound it is against, as 750 ml is no "over 800 ml"
 function matchOf(verdict: Verdict, isExact: boolean): Match {
   return verdict === "fits" || (verdict === "near" && isExact) ? "fits" : "against";

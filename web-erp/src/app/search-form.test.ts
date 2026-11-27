@@ -1,10 +1,11 @@
 import { describe, expect, it, vi } from "vitest";
-import { ApiError, type SearchOptions } from "@web/api";
-import type { SearchSettings } from "@web/search-settings";
-import { settingsText } from "@web/settings-text";
-import { text } from "@web/text";
+import { ApiError, type SearchOptions } from "@/core/api";
+import type { SearchSettings } from "@/core/search-settings";
+import { settingsText } from "@/core/settings-text";
+import { text } from "@/core/text";
 import {
-  createSingleFlight, EMPTY_FILTERS, initialModel, isSearchKey, type SearchForm, searchBody, searchFailure,
+  createSingleFlight, EMPTY_FILTERS, initialModel, isSearchKey, type SearchForm, searchBody, searchFailure, type SearchState,
+  type ShownSearch, shownOf,
 } from "./search-form";
 
 const form = (overrides: Partial<SearchForm<string>> = {}): SearchForm<string> => ({
@@ -112,5 +113,22 @@ describe("createSingleFlight", () => {
     const once = createSingleFlight();
     await expect(once(() => Promise.reject(new Error("down")))).rejects.toThrow("down");
     expect(await once(() => Promise.resolve())).toBe(true);
+  });
+});
+
+describe("shownOf", () => {
+  const shown = { id: 1, query: "mug" } as unknown as ShownSearch<string>;
+  const error = { message: "down", detail: null };
+
+  it("gives the results on screen: the search done, or the one before a pending or failed search", () => {
+    const states: [SearchState<string>, ShownSearch<string> | null][] = [
+      [{ kind: "idle" }, null],
+      [{ kind: "done", shown }, shown],
+      [{ kind: "pending", previous: shown }, shown],
+      [{ kind: "pending", previous: null }, null],
+      [{ kind: "error", error, previous: shown }, shown],
+      [{ kind: "error", error, previous: null }, null],
+    ];
+    for (const [state, expected] of states) expect(shownOf(state)).toBe(expected);
   });
 });

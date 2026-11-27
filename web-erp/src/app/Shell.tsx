@@ -8,7 +8,7 @@ import { UserMenu } from "@/components/erp/user-menu";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { ACTION_ICONS, MODULE_ICONS, STATUS_ICONS } from "@/lib/icons";
 import { lazyWithPreload } from "@/lib/lazy";
-import type { Role } from "@web/api";
+import type { Role } from "@/core/api";
 import { CreatedLinkProvider } from "./created-link";
 import { OwnProductsProvider, useOwnProducts } from "./own-products";
 import { useSession, useSignedInUser } from "./session";
@@ -58,10 +58,12 @@ function navOf(role: Role, t: Translate, ownCount: number | undefined): NavGroup
 }
 
 // The page's scroll is shared and a short page cuts it: coming back to the search finds the place in its results, any
-// other page starts at its top. A scroll the browser makes as the search hides is not the search's.
+// other page starts at its top. A scroll the browser makes as the search hides is not the search's. The page the shell
+// opens on is no move: its scroll is the one the browser gives back on a reload.
 function usePageScroll(isSearch: boolean, pathname: string) {
   const searchScroll = useRef(0);
   const isSearchShown = useRef(isSearch);
+  const shownPath = useRef(pathname);
   useEffect(() => {
     const save = () => {
       if (isSearchShown.current) searchScroll.current = window.scrollY;
@@ -71,6 +73,8 @@ function usePageScroll(isSearch: boolean, pathname: string) {
   }, []);
   useLayoutEffect(() => {
     isSearchShown.current = isSearch;
+    if (shownPath.current === pathname) return;
+    shownPath.current = pathname;
     window.scrollTo(0, isSearch ? searchScroll.current : 0);
   }, [isSearch, pathname]);
 }

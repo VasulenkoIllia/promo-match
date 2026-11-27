@@ -141,7 +141,7 @@ function sideFilters(sides: number[] | undefined, operator: Prisma.Sql): Prisma.
 
 function factFilters({ volumeMl, materials, sizeCm, printTechniques, sheets }: StoreFilters): Prisma.Sql[] {
   const parts: Prisma.Sql[] = [];
-  // numeric: the screen's bounds around an exact number are not whole (web/src/format.ts), the column is
+  // numeric: the screen's bounds around an exact number are not whole (web-erp/src/core/format.ts), the column is
   if (volumeMl?.min != null) parts.push(Prisma.sql`m.volume_ml >= ${volumeMl.min}::numeric`);
   if (volumeMl?.max != null) parts.push(Prisma.sql`m.volume_ml <= ${volumeMl.max}::numeric`);
   if (materials?.length) {

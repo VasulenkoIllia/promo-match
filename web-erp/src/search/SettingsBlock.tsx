@@ -2,14 +2,14 @@ import { useTranslation } from "react-i18next";
 import { LoadingFallback } from "@/components/erp/page-state";
 import { Button } from "@/components/ui/button";
 import { FieldDescription, FieldGroup } from "@/components/ui/field";
-import { SETTING_KEYS } from "@web/search-settings";
-import { settingsText } from "@web/settings-text";
-import type { SearchSettingsChoice } from "@web/useSearchSettings";
+import { SETTING_KEYS } from "@/core/search-settings";
+import { settingsText } from "@/core/settings-text";
+import type { SearchSettingsChoice } from "@/core/useSearchSettings";
 import { ErrorNote } from "@/app/ErrorNote";
-import { SettingField } from "@/pages/SearchSettingsPage";
+import { SettingField } from "@/app/SettingField";
 
 // The search screen's settings, folded: whoever searches may change them for their own searches on this page, the
-// admin's defaults hold for the rest (web/src/SearchSettingsBlock.tsx)
+// admin's defaults hold for the rest
 export function SettingsBlock({ choice }: { choice: SearchSettingsChoice }) {
   const { t } = useTranslation();
   const { state, value, changed } = choice;

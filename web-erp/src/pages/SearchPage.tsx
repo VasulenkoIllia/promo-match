@@ -3,17 +3,17 @@ import { useTranslation } from "react-i18next";
 import { PageHeader } from "@/components/erp/page-header";
 import { useFocusHeadingOnNavigation } from "@/hooks/use-focus-heading";
 import { usePhotoChoice } from "@/hooks/use-photo-choice";
-import type { FactFilters } from "@web/api";
-import { type FilterState, sharedCategoryIndex } from "@web/format";
-import { MAX_PHOTOS } from "@web/photos";
-import { text } from "@web/text";
-import { useSearchSettings } from "@web/useSearchSettings";
+import { announce } from "@/lib/announce";
+import type { FactFilters } from "@/core/api";
+import { type FilterState, sharedCategoryIndex } from "@/core/format";
+import { text } from "@/core/text";
+import { useSearchSettings } from "@/core/useSearchSettings";
 import { fetchSearchOptions, fetchSearchSettings } from "@/app/api";
-import { EMPTY_FILTERS, initialModel } from "@/app/search-form";
+import { EMPTY_FILTERS, initialModel, MAX_PHOTOS } from "@/app/search-form";
 import { useLoad } from "@/app/use-load";
 import { QueryPanel } from "@/search/QueryPanel";
 import { SearchResults } from "@/search/SearchResults";
-import { useSearchRun, useSettingsSource } from "@/search/use-search";
+import { type PhotoSearchState, useSearchRun, useSettingsSource } from "@/search/use-search";
 
 // Back on the search from another page (the shell keeps it mounted): the focus goes to its heading, as the kit's hook does
 // on a move (WCAG 2.4.3), but without scrolling to it, so the page stays where the results were left (Shell.tsx). The
@@ -37,6 +37,16 @@ function useReturn(isActive: boolean, heading: RefObject<HTMLHeadingElement | nu
   }, [isActive, refresh]);
 }
 
+// The results' status line is hidden with this page: a search that ends while another page is open is said there
+function useAnnounceHidden(state: PhotoSearchState, isActive: boolean) {
+  const onSettled = useEffectEvent((settled: PhotoSearchState) => {
+    if (isActive) return;
+    if (settled.kind === "done") announce(text.search.doneElsewhere);
+    else if (settled.kind === "error") announce(text.search.failedElsewhere(settled.error.message));
+  });
+  useEffect(() => onSettled(state), [state]);
+}
+
 // The search: photos, text, filters and settings on the left, the cards of the models found on the right. The shell keeps
 // this page mounted while another one is open (src/app/Shell.tsx): the form and the paid results outlive a move in the
 // menu, as on the old screen's tabs. isActive: it is the page on screen.
@@ -55,6 +65,7 @@ export function SearchPage({ isActive }: { isActive: boolean }) {
   const [query, setQuery] = useState("");
   const [form, setForm] = useState<FilterState>(EMPTY_FILTERS);
   const search = useSearchRun({ query, photos, settings, onSettingsStale: () => void settingsLoad.refresh() });
+  useAnnounceHidden(search.state, isActive);
 
   const loaded = options.state.kind === "ok" ? options.state.value : null;
   const categories = useMemo(() => sharedCategoryIndex(loaded?.sharedCategories ?? []), [loaded]);

@@ -1,22 +1,23 @@
-// The server's API for the new screen: the old screen's calls and shapes (web/src, shared through @web until the old
-// screen goes), each run as a call of the session on screen (session-guard.ts), and the sign-in's answers checked.
+// The server's API for the screen: the calls and shapes of core/ (api.ts and the like), each run as a call of the
+// session on screen (session-guard.ts), and the answers of the sign-in, a link made and a search checked.
 import type { AuthFormFailure } from "@/components/erp/login-form";
 import {
   ApiError, type ApiFailure, createOwnProduct as createOwnProductCall, fetchModelLinks as fetchModelLinksCall,
   fetchOptions as fetchOptionsCall, fetchOwnProducts as fetchOwnProductsCall, fetchSignedInUser, type GradeBody,
   linkModel as linkModelCall, type LinkType, type NewOwnProduct, removeGrade as removeGradeCall, type Role,
-  search as searchCall, type SearchBody, setGrade as setGradeCall, type SignedInUser, signIn as signInCall,
+  search as searchCall, type SearchBody, type SearchResponse, setGrade as setGradeCall, type SignedInUser, signIn as signInCall,
   unlinkModel as unlinkModelCall,
-} from "@web/api";
-import type { SearchSettings } from "@web/search-settings";
+} from "@/core/api";
+import type { SearchSettings } from "@/core/search-settings";
 import {
   fetchSearchSettings as fetchSearchSettingsCall, saveSearchSettings as saveSearchSettingsCall,
-} from "@web/search-settings-api";
-import { fetchSuppliers as fetchSuppliersCall } from "@web/suppliers-api";
+} from "@/core/search-settings-api";
+import { fetchSuppliers as fetchSuppliersCall } from "@/core/suppliers-api";
 import {
   type CreatedLink, createInvite as createInviteCall, createReset as createResetCall, fetchUsers as fetchUsersCall,
   type LinkKind, setUserActive as setUserActiveCall,
-} from "@web/users-api";
+} from "@/core/users-api";
+import { isSearchResponse, searchAnswerProblem } from "./search-answer";
 import { guarded } from "./session-guard";
 
 const ROLES: readonly Role[] = ["admin", "manager"];
@@ -58,6 +59,15 @@ async function checkedLink(answer: Promise<unknown>): Promise<CreatedLink> {
   const link = await answer;
   if (!isCreatedLink(link)) throw new ApiError({ kind: "bad-answer" });
   return link;
+}
+
+// A search is paid by the time its answer comes: one the screen cannot read names its field for whoever reads the
+// console, without the query or the results
+async function checkedSearch(answer: Promise<unknown>): Promise<SearchResponse> {
+  const response = await answer;
+  if (isSearchResponse(response)) return response;
+  console.error(`search: the answer's field «${searchAnswerProblem(response) ?? ""}» is not what the screen reads`);
+  throw new ApiError({ kind: "bad-answer" });
 }
 
 export function isNetworkFailure(error: unknown): boolean {
@@ -140,7 +150,7 @@ export const fetchModelLinks = (modelIds: number[], signal: AbortSignal) =>
   guarded(() => fetchModelLinksCall(modelIds, signal));
 export const fetchSearchOptions = (signal: AbortSignal) => guarded(() => fetchOptionsCall(signal));
 // Each search is paid: the screen sends it once and never retries it
-export const search = (body: SearchBody) => guarded(() => searchCall(body));
+export const search = (body: SearchBody) => guarded(() => checkedSearch(searchCall(body)));
 export const setGrade = (searchId: string, modelId: number, body: GradeBody) =>
   guarded(() => setGradeCall(searchId, modelId, body));
 export const removeGrade = (searchId: string, modelId: number) => guarded(() => removeGradeCall(searchId, modelId));

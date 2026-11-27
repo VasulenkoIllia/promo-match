@@ -1,5 +1,5 @@
 import { createContext, type ReactNode, useCallback, useContext, useEffect, useMemo, useState } from "react";
-import { type SignedInUser, signOut as signOutCall } from "@web/api";
+import { type SignedInUser, signOut as signOutCall } from "@/core/api";
 import { fetchMe } from "./api";
 import { isUnauthorized, nextSession, setExpiredListener } from "./session-guard";
 

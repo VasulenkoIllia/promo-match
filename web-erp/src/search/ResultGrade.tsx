@@ -1,8 +1,8 @@
 import { useState } from "react";
 import { FieldError } from "@/components/ui/field";
 import { Button } from "@/components/ui/button";
-import type { Grade } from "@web/api";
-import { text } from "@web/text";
+import type { Grade } from "@/core/api";
+import { text } from "@/core/text";
 
 const GRADES: Grade[] = ["exact", "suitable", "wrong"];
 
@@ -14,7 +14,7 @@ interface ResultGradeProps {
   onChange: (grade: Grade | null) => Promise<void>;
 }
 
-// A manager's grade of one result (web/src/ResultGrade.tsx); the grade picked again is taken back, so a click by mistake
+// A manager's grade of one result; the grade picked again is taken back, so a click by mistake
 // leaves nothing behind
 export function ResultGrade({ modelName, grade, onChange }: ResultGradeProps) {
   const [isPending, setIsPending] = useState(false);

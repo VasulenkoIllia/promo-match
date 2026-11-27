@@ -8,8 +8,8 @@ import { Button } from "@/components/ui/button";
 import { Field, FieldDescription, FieldError, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { STATUS_ICONS } from "@/lib/icons";
-import { ApiError } from "@web/api";
-import { acceptInvite, acceptReset, type LinkKind } from "@web/users-api";
+import { ApiError } from "@/core/api";
+import { acceptInvite, acceptReset, type LinkKind } from "@/core/users-api";
 import { linkFailure } from "@/app/api";
 import { forgetStartLink, startLinkFor, type TakenLink, takenOf } from "@/app/start-link";
 
@@ -125,7 +125,7 @@ function LinkForm({ kind, token }: { kind: LinkKind; token: string | null }) {
   );
 }
 
-// The page of an admin's one-time link (/new/invite#<token>, /new/reset#<token>). The token leaves the address before
+// The page of an admin's one-time link (/invite#<token>, /reset#<token>). The token leaves the address before
 // the first render (main.tsx, src/app/start-link.ts): it stays out of the history's later entries, a bookmark and a
 // screenshot, and lives in the page's memory only. A new link opened in the same tab (another #) gives a new form,
 // without a reload, and leaves the address here.

@@ -547,7 +547,7 @@ model SearchJournal {
   // the reading was off
   queryParse      Json?    @map("query_parse")
   hasPhoto        Boolean  @map("has_photo")
-  // The reference photo, the bytes the search embedded (the screen sends a JPEG up to 1024 px, web/src/image.ts); null:
+  // The reference photo, the bytes the search embedded (the screen sends a JPEG up to 1024 px, web-erp/src/lib/photo-frame.ts); null:
   // no photo, or one over MAX_JOURNAL_PHOTO_BYTES, of which only the size is kept
   photo           Bytes?
   // The size of the photo the search got, kept or not; null: no photo

@@ -147,6 +147,19 @@ function sizeFilter({ min, max }: NonNullable<Conditions["sizeCm"]>): NonNullabl
 
 export type FactKey = keyof FactFilters;
 
+// Every key of FactFilters, in the order the filters show them: a key added there and not here fails to compile, so
+// a fact the filters hold always shows as a chip
+const FACT_KEYS: Record<FactKey, true> = { volumeMl: true, materials: true, sizeCm: true };
+
+export function isFactKey(key: string): key is FactKey {
+  return Object.hasOwn(FACT_KEYS, key);
+}
+
+// The facts the filters hold
+export function factKeysOf(facts: FactFilters): FactKey[] {
+  return Object.keys(FACT_KEYS).filter(isFactKey).filter((key) => facts[key] !== undefined);
+}
+
 // One filter per condition of the query, to apply on their own
 export function factChoices({ volumeMl, materials, sizeCm }: Conditions): FactFilters[] {
   return [
@@ -174,7 +187,7 @@ export function countChoices(found: number): number[] {
 }
 
 export function isFactApplied(applied: FactFilters, choice: FactFilters): boolean {
-  return Object.entries(choice).every(([key, value]) => JSON.stringify(applied[key as FactKey]) === JSON.stringify(value));
+  return factKeysOf(choice).every((key) => JSON.stringify(applied[key]) === JSON.stringify(choice[key]));
 }
 
 export function withoutFact(facts: FactFilters, key: FactKey): FactFilters {
@@ -216,6 +229,23 @@ export function linksByModel(links: ModelLink[]): Map<number, ModelLink[]> {
   const byModel = new Map<number, ModelLink[]>();
   for (const link of links) byModel.set(link.modelId, [...byModel.get(link.modelId) ?? [], link]);
   return byModel;
+}
+
+const isSameLink = (one: ModelLink, other: ModelLink | undefined) => other !== undefined
+  && one.ownProductId === other.ownProductId && one.ownProductName === other.ownProductName && one.type === other.type;
+
+// The links read again, with the list of every model whose links did not change kept from before: a result card draws
+// again only for a new list (web-erp/src/search/ResultCard.tsx)
+export function keptLinks(
+  previous: ReadonlyMap<number, ModelLink[]>, next: ReadonlyMap<number, ModelLink[]>,
+): Map<number, ModelLink[]> {
+  const kept = new Map<number, ModelLink[]>();
+  for (const [modelId, links] of next) {
+    const before = previous.get(modelId);
+    const isSame = before !== undefined && before.length === links.length && links.every((link, index) => isSameLink(link, before[index]));
+    kept.set(modelId, isSame ? before : links);
+  }
+  return kept;
 }
 
 // YYYY-MM-DD as DD.MM.YYYY, read as text: a Date would shift a bare date by the time zone

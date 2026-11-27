@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { FeatureCheck } from "./api";
 import {
-  featureCheckText, ownProductErrorText, priceSpanText, priceText, searchErrorText, signInErrorText, suggestedPriceText, text,
+  featureCheckText, ownProductErrorText, priceSpanText, priceText, searchErrorText, suggestedPriceText, text,
 } from "./text";
 
 // Intl puts no-break spaces between digit groups and before units
@@ -169,23 +169,6 @@ describe("ownProductErrorText", () => {
   });
 });
 
-describe("signInErrorText", () => {
-  it("reads a wrong login, a wrong password and a value past the bound the same", () => {
-    const wrong = { message: "Неправильний логін чи пароль.", detail: null };
-    expect(signInErrorText({ kind: "status", status: 401, detail: "wrong login or password" })).toEqual(wrong);
-    expect(signInErrorText({ kind: "status", status: 400, detail: "body/password too long" })).toEqual(wrong);
-  });
-
-  it("rounds the wait up to minutes", () => {
-    expect(signInErrorText({ kind: "limited", retryAfterSeconds: 61 }).message).toBe("Забагато спроб. Спробуйте за 2 хв.");
-    expect(signInErrorText({ kind: "limited", retryAfterSeconds: 900 }).message).toBe("Забагато спроб. Спробуйте за 15 хв.");
-  });
-
-  it("reads a server that does not answer the same as the search does", () => {
-    expect(signInErrorText({ kind: "network" })).toEqual(searchErrorText({ kind: "network" }));
-  });
-});
-
 describe("the limit of searches", () => {
   it("says how long to wait, and tells it from the daily budget", () => {
     expect(searchErrorText({ kind: "limited", retryAfterSeconds: 40 }).message).toBe("Забагато пошуків за хвилину. Спробуйте за 40 с.");
@@ -210,10 +193,5 @@ describe("the own products' words", () => {
 
   it("names each card's link button by its model, keeping the button's own words", () => {
     expect(text.own.linkModel("Mug")).toBe(`${text.own.linkOpen}: Mug`);
-  });
-
-  it("counts the own products on the tab once they are read", () => {
-    expect(text.tabs.own(null)).toBe("Свої товари");
-    expect(text.tabs.own(3)).toBe("Свої товари (3)");
   });
 });

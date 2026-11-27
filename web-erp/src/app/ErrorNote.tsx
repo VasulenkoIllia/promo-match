@@ -1,9 +1,9 @@
 import type { ReactNode } from "react";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { STATUS_ICONS } from "@/lib/icons";
-import type { ErrorText } from "@web/text";
+import type { ErrorText } from "@/core/text";
 
-// A failure of a call in the old screen's words (@web/text, errorTextFor with the screen's own words), with the server's
+// A failure of a call in the screen's words (core/text.ts, errorTextFor with the page's own words), with the server's
 // own English line under it for whoever reads the log
 export function ErrorNote({ error, children }: { error: ErrorText; children?: ReactNode }) {
   const Icon = STATUS_ICONS.destructive;

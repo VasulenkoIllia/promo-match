@@ -21,7 +21,3 @@ export function linkPageOf(pathname: string, hash: string): LinkPage | null {
   const token = hash.replace(/^#/, "");
   return { kind, token: TOKEN.test(token) ? token : null };
 }
-
-export function linkUrl(origin: string, kind: LinkKind, token: string): string {
-  return `${origin}${PATHS[kind]}#${token}`;
-}

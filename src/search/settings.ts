@@ -36,7 +36,7 @@ export interface SearchSettings {
   isFeatureCheck: boolean;
   // The colour the query names lifts the models that have it (src/search/traits.ts)
   colorLift: LiftLevel;
-  // The screen orders the models shown with the colour the query names first (web/src/sort.ts); the server orders nothing
+  // The screen orders the models shown with the colour the query names first (web-erp/src/core/sort.ts); the server orders nothing
   isColorFirst: boolean;
   // The category the text names lifts its models (src/search/category-word.ts and tuning.ts, textCategoryLift)
   categoryLift: LiftLevel;

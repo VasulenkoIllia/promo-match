@@ -7,7 +7,7 @@ import { Alert, AlertDescription } from "@/components/ui/alert";
 import { STATUS_ICONS } from "@/lib/icons";
 import { useErpUiT } from "@/lib/i18n";
 import { ukSignIn } from "@/lib/i18n-uk-sign-in";
-import { ApiError } from "@web/api";
+import { ApiError } from "@/core/api";
 import { signIn, signInFailure } from "@/app/api";
 import { CheckingSession } from "@/app/CheckingSession";
 import { historyText, returnPathOf } from "@/app/return-path";

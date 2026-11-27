@@ -5,6 +5,7 @@ const TOKEN = "A".repeat(43);
 
 describe("linkAtAddress", () => {
   it("takes the token of the screen's link pages", () => {
+    expect(linkAtAddress("", "/invite", `#${TOKEN}`)).toEqual({ kind: "invite", hash: `#${TOKEN}`, token: TOKEN });
     expect(linkAtAddress("/new", "/new/invite", `#${TOKEN}`)).toEqual({ kind: "invite", hash: `#${TOKEN}`, token: TOKEN });
     expect(linkAtAddress("/new", "/new/reset/", `#${TOKEN}`)).toEqual({ kind: "reset", hash: `#${TOKEN}`, token: TOKEN });
   });
@@ -18,6 +19,7 @@ describe("linkAtAddress", () => {
     expect(linkAtAddress("/new", "/new/users", `#${TOKEN}`)).toBeNull();
     expect(linkAtAddress("/new", "/invite", `#${TOKEN}`)).toBeNull();
     expect(linkAtAddress("/new", "/newer/invite", `#${TOKEN}`)).toBeNull();
+    expect(linkAtAddress("", "/new/invite", `#${TOKEN}`)).toBeNull();
   });
 });
 

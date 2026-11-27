@@ -3,14 +3,14 @@ import { useTranslation } from "react-i18next";
 import { Button } from "@/components/ui/button";
 import { Field, FieldDescription, FieldLabel } from "@/components/ui/field";
 import { Select, SelectContent, SelectGroup, SelectItem, SelectLabel, SelectTrigger, SelectValue } from "@/components/ui/select";
-import type { CategoryFilter, CategoryOption, SharedGroupOption } from "@web/api";
-import type { SharedCategoryEntry } from "@web/format";
-import { pathKey, type SupplierCategoryNode, supplierCategoryTree } from "@web/supplier-categories";
-import { text } from "@web/text";
+import type { CategoryFilter, CategoryOption, SharedGroupOption } from "@/core/api";
+import type { SharedCategoryEntry } from "@/core/format";
+import { pathKey, type SupplierCategoryNode, supplierCategoryTree } from "@/core/supplier-categories";
+import { text } from "@/core/text";
 import { Chips } from "./Chips";
 
 const PATH_SEPARATOR = " > ";
-// A list shows no tree: a node is indented by its depth (@web/supplier-categories, up to 5 levels)
+// A list shows no tree: a node is indented by its depth (core/supplier-categories.ts, up to 5 levels)
 const DEPTH_INDENT = ["", "pl-5", "pl-8", "pl-11", "pl-14"];
 
 interface PickerProps {

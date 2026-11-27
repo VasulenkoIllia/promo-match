@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { linkPageOf, linkUrl } from "./links";
+import { linkPageOf } from "./links";
 
 const TOKEN = "Ab3_-".padEnd(43, "x");
 
@@ -18,13 +18,5 @@ describe("linkPageOf", () => {
   it("is null for the app's own pages", () => {
     expect(linkPageOf("/", `#${TOKEN}`)).toBeNull();
     expect(linkPageOf("/invites", `#${TOKEN}`)).toBeNull();
-  });
-});
-
-describe("linkUrl", () => {
-  it("puts the token after #, where no server sees it, and is read back", () => {
-    const url = new URL(linkUrl("https://app.example.com", "reset", TOKEN));
-    expect(url.search).toBe("");
-    expect(linkPageOf(url.pathname, url.hash)).toEqual({ kind: "reset", token: TOKEN });
   });
 });

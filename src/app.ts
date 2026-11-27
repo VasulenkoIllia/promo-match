@@ -23,11 +23,9 @@ import { registerSupplierRoutes } from "./suppliers/overview-routes.js";
 
 export interface AppOptions {
   logLevel?: string;
-  // Folder with the built web app (dist/web); unset in development, where Vite serves the UI
+  // Folder with the built screen (dist/web-erp, docs/decisions.md, stage 6), served on /; unset in development, where
+  // its Vite serves it
   webRoot?: string;
-  // Folder with the built new screen (dist/web-erp, docs/decisions.md, stage 6), served under /new/ beside the old one;
-  // unset in development, where its own Vite serves it
-  newWebRoot?: string;
   // Readiness: resolves when the database answers, otherwise /ready returns 503
   checkDatabase?: () => Promise<unknown>;
   // Signing in. Unset, the app has no API at all: search and ownProducts are served behind it, never without it
@@ -66,11 +64,8 @@ const API_PATH = /^\/api(?:\/|$)/;
 // A missing file (/assets/app.js) gets a 404, never the HTML page; so does a client route whose last part has a dot
 const FILE_PATH = /\/[^/]+\.[a-z0-9]+$/i;
 const IMMUTABLE = "public, max-age=31536000, immutable";
-// The new screen's base path (web-erp/vite.config.ts, base)
-const NEW_WEB_PREFIX = "/new/";
-const NEW_WEB_PATH = /^\/new(?:\/|$)/;
-// Inside /new/ the assets folder holds files only, and a hidden file is a file too: both get the 404, never the page
-const NEW_ASSETS_PATH = /^\/assets(?:\/|$)/;
+// The assets folder holds files only, and a hidden file is a file too: both get the 404, never the page
+const ASSETS_PATH = /^\/assets(?:\/|$)/;
 const HIDDEN_PATH = /\/\./;
 
 // Fastify sets statusCode on the errors it raises (bad JSON, failed schema check); anything else thrown, or a
@@ -104,20 +99,12 @@ export function requestLine(request: FastifyRequest): Record<string, unknown> {
   };
 }
 
-// A browser route of the web app: GET or HEAD outside /api, without a file extension (the query is left out)
+// A route of the screen's router: GET or HEAD outside /api and the assets folder, without a file extension or a hidden
+// part (the query is left out)
 function isPage(method: string, url: string): boolean {
   const path = url.split("?", 1)[0] ?? url;
-  return (method === "GET" || method === "HEAD") && !API_PATH.test(path) && !FILE_PATH.test(path);
-}
-
-function isNewScreen(url: string): boolean {
-  return NEW_WEB_PATH.test(url.split("?", 1)[0] ?? url);
-}
-
-// A route of the new screen's router: the rules of a page applied to the path inside /new/ (/new/api/x is no page)
-function isNewScreenPage(method: string, url: string): boolean {
-  const inside = (url.split("?", 1)[0] ?? url).slice(NEW_WEB_PREFIX.length - 1) || "/";
-  return isPage(method, inside) && !NEW_ASSETS_PATH.test(inside) && !HIDDEN_PATH.test(inside);
+  return (method === "GET" || method === "HEAD") && !API_PATH.test(path) && !FILE_PATH.test(path)
+    && !ASSETS_PATH.test(path) && !HIDDEN_PATH.test(path);
 }
 
 // Vite names files in assets/ by content hash, so they never change under the same name
@@ -199,33 +186,19 @@ export function buildApp(options: AppOptions = {}): FastifyInstance {
     });
   }
 
-  const { webRoot, newWebRoot } = options;
+  const { webRoot } = options;
   if (webRoot) {
     void app.register(fastifyStatic, {
       root: webRoot,
-      // Hidden files (a .DS_Store copied from web/public, editor files) are never served
+      // Hidden files (a .DS_Store copied from web-erp/public, editor files) are never served
       dotfiles: "ignore",
       setHeaders: cacheAssets(webRoot),
     });
   }
-  if (newWebRoot) {
-    void app.register(fastifyStatic, {
-      root: newWebRoot,
-      prefix: NEW_WEB_PREFIX,
-      // reply.sendFile comes from one registration only: the old screen's, when there is one
-      decorateReply: !webRoot,
-      dotfiles: "ignore",
-      setHeaders: cacheAssets(newWebRoot),
-    });
-  }
 
-  // A page of a screen's own router gets that screen's index.html: the new one under /new/ only, the old one elsewhere
+  // A page of the screen's own router gets its index.html
   app.setNotFoundHandler((request, reply) => {
-    if (newWebRoot && isNewScreen(request.url)) {
-      if (isNewScreenPage(request.method, request.url)) return reply.sendFile("index.html", newWebRoot);
-    } else if (webRoot && isPage(request.method, request.url)) {
-      return reply.sendFile("index.html");
-    }
+    if (webRoot && isPage(request.method, request.url)) return reply.sendFile("index.html");
     return reply.code(404).send({ error: "Not Found" });
   });
 

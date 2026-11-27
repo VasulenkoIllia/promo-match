@@ -1,5 +1,5 @@
 import { createContext, type ReactNode, useContext, useMemo, useState } from "react";
-import type { CreatedLink, LinkKind } from "@web/users-api";
+import type { CreatedLink, LinkKind } from "@/core/users-api";
 
 // A one-time link the admin has just made. The server keeps only its hash, so it cannot be shown again: it stays on
 // screen until the next one or the end of the session, also while the admin looks at another page.
@@ -10,7 +10,7 @@ export interface ShownLink {
   expiresAt: string;
 }
 
-// The page of the link on this screen (src/pages/LinkPage.tsx): /new/invite#<token>, /new/reset#<token>. The token goes
+// The page of the link on this screen (src/pages/LinkPage.tsx): /invite#<token>, /reset#<token>. The token goes
 // after #, which the browser sends to no server, proxy or log.
 export function linkHref(origin: string, base: string, kind: LinkKind, token: string): string {
   return `${origin}${base.endsWith("/") ? base : `${base}/`}${kind}#${token}`;

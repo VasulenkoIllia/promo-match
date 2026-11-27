@@ -18,7 +18,7 @@
     "noEmit": true,
     "skipLibCheck": true,
     "types": ["vite/client"],
-    "paths": { "@/*": ["./src/*"], "@web/*": ["../web/src/*"] }
+    "paths": { "@/*": ["./src/*"] }
   },
   "include": ["src"]
 }

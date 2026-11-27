@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { ApiError } from "@web/api";
+import { ApiError } from "@/core/api";
 import { guarded, nextSession, setExpiredListener } from "./session-guard";
 
 const unauthorized = () => new ApiError({ kind: "status", status: 401, detail: "sign in first" });

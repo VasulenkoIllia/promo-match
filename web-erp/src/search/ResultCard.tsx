@@ -1,10 +1,10 @@
-import type { ReactNode } from "react";
+import { memo, type ReactNode } from "react";
 import { type GalleryPhoto, PhotoGallery } from "@/components/erp/photo-gallery";
 import { ProductCard, ProductVariants, type VariantColumn } from "@/components/erp/product-grid";
 import { Badge } from "@/components/ui/badge";
-import type { ConditionMatch, ConfidenceLevel, Grade, Match, ModelLink, ResultVariant, SearchResult } from "@web/api";
-import { askedMatches, photoSrc, variantSummary } from "@web/format";
-import { formatNumber, priceSpanText, priceText, text } from "@web/text";
+import type { ConditionMatch, ConfidenceLevel, Grade, Match, ModelLink, ResultVariant, SearchResult } from "@/core/api";
+import { askedMatches, photoSrc, variantSummary } from "@/core/format";
+import { formatNumber, priceSpanText, priceText, text } from "@/core/text";
 import { ModelLinks } from "./ModelLinks";
 import { ResultGrade } from "./ResultGrade";
 
@@ -53,7 +53,7 @@ function galleryPhotos(result: SearchResult): GalleryPhoto[] {
   }));
 }
 
-// A named group of badges, as the old card's lists (web/src/Results.tsx): a reader hears what the badges are of
+// A named group of badges, as the old screen's card had them: a reader hears what the badges are of
 function BadgeGroup({ label, children }: { label: string; children: ReactNode }) {
   return <span role="group" aria-label={label} className="flex flex-wrap gap-1">{children}</span>;
 }
@@ -88,8 +88,9 @@ interface ResultCardProps extends CardItem {
   onGrade: (result: SearchResult, grade: Grade | null) => Promise<void>;
 }
 
-// One model the search found, as the old screen's card shows it (web/src/Results.tsx), on the kit's card
-export function ResultCard({ result, grade, links, onGrade }: ResultCardProps) {
+// One model the search found, as the old screen's card showed it, on the kit's card. Memoized: the grid gives a card a
+// new item whenever a grade or a mark changes anywhere, and only the card whose grade or links changed draws again
+export const ResultCard = memo(function ResultCard({ result, grade, links, onGrade }: ResultCardProps) {
   const name = result.name ?? result.code;
   const summary = variantSummary(result.variants);
   const hiddenColors = summary.colors.length - SHOWN_COLORS;
@@ -164,4 +165,4 @@ export function ResultCard({ result, grade, links, onGrade }: ResultCardProps) {
       }
     />
   );
-}
+});

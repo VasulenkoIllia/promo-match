@@ -1,9 +1,13 @@
 import { createContext, type ReactNode, useCallback, useContext, useMemo, useRef, useState } from "react";
-import type { LinkType, ModelLink, NewOwnProduct, OwnProduct, OwnProductList } from "@web/api";
-import { linksByModel } from "@web/format";
+import type { LinkType, ModelLink, NewOwnProduct, OwnProduct, OwnProductList } from "@/core/api";
+import { keptLinks, linksByModel } from "@/core/format";
 import { createOwnProduct, fetchModelLinks, fetchOwnProducts, linkModel, unlinkModel } from "./api";
 import { isUnauthorized } from "./session-guard";
 import { type Loaded, useLoad } from "./use-load";
+
+// The API's bounds (src/own-products/request.ts), for the page of own products and the link form of a search card
+export const MAX_NAME_CHARS = 200;
+export const MAX_CODE_CHARS = 60;
 
 // The own products of the shell: its menu counts them, their page shows them, and the search's cards mark the models
 // linked to them. The list and the marks are read again after every change, so they cannot disagree.
@@ -40,7 +44,9 @@ function useMarks() {
     const modelIds = shownModels.current;
     try {
       const links = modelIds.length ? await fetchModelLinks(modelIds, controller.signal) : [];
-      if (!controller.signal.aborted) setMarks({ byModel: linksByModel(links), hasFailed: false });
+      if (!controller.signal.aborted) {
+        setMarks((current) => ({ byModel: keptLinks(current.byModel, linksByModel(links)), hasFailed: false }));
+      }
     } catch (error) {
       if (controller.signal.aborted) return;
       // A 401 ends the session on screen (session-guard.ts): nothing for the console

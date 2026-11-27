@@ -14,7 +14,7 @@ src/generated
 .idea
 .vscode
 .claude
-# The erp-ui kit's skill for the agent, in the new screen's package
+# The erp-ui kit's skill for the agent, in the screen's package
 web-erp/.claude
 CLAUDE.local.md
 docker-compose*.yml

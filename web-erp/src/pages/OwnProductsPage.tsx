@@ -10,17 +10,12 @@ import { Field, FieldDescription, FieldError, FieldGroup, FieldLabel } from "@/c
 import { Input } from "@/components/ui/input";
 import { announce } from "@/lib/announce";
 import { MODULE_ICONS, STATUS_ICONS } from "@/lib/icons";
-import type { LinkedModel, OwnProductEntry } from "@web/api";
-import { CatalogPhoto } from "@web/CatalogPhoto";
-import { type ErrorText, linkTypeName } from "@web/text";
+import type { LinkedModel, OwnProductEntry } from "@/core/api";
+import { CatalogPhoto } from "@/core/CatalogPhoto";
+import { type ErrorText, linkTypeName, ownProductErrorOf } from "@/core/text";
 import { ErrorNote } from "@/app/ErrorNote";
-import { useOwnProducts } from "@/app/own-products";
+import { MAX_CODE_CHARS, MAX_NAME_CHARS, useOwnProducts } from "@/app/own-products";
 import { usePageHeading } from "@/app/page-heading";
-import { ownProductErrorOf } from "@web/useOwnProducts";
-
-// The API's bounds (src/own-products/request.ts), also for the link form of a search card
-export const MAX_NAME_CHARS = 200;
-export const MAX_CODE_CHARS = 60;
 
 function CreateCard() {
   const { t } = useTranslation();

@@ -4,33 +4,34 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Field, FieldDescription, FieldError, FieldGroup, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
-import type { LinkType, ModelLink } from "@web/api";
-import { linkTypeName, text } from "@web/text";
-import { ownProductErrorOf } from "@web/useOwnProducts";
-import { useOwnProducts } from "@/app/own-products";
-import { MAX_CODE_CHARS, MAX_NAME_CHARS } from "@/pages/OwnProductsPage";
+import type { LinkType, ModelLink } from "@/core/api";
+import { linkTypeName, ownProductErrorOf, text } from "@/core/text";
+import { MAX_CODE_CHARS, MAX_NAME_CHARS, useOwnProducts } from "@/app/own-products";
 
 // The value of the choice that makes a new own product; the others are ids
 const NEW_PRODUCT = "new";
 const LINK_TYPES: LinkType[] = ["same", "analog"];
 
 interface LinkFormProps {
+  id: string;
   modelId: number;
   // For the form's accessible name: the cards show up to 100 of these forms
   modelName: string;
   links: ModelLink[];
+  // While the product is made and linked: the button that opens the form waits too (ModelLinks)
+  isPending: boolean;
+  onPending: (isPending: boolean) => void;
   onClose: () => void;
 }
 
-// The model linked to an own product, or to a new one made here (web/src/ModelLinks.tsx)
-function LinkForm({ modelId, modelName, links, onClose }: LinkFormProps) {
+// The model linked to an own product, or to a new one made here
+function LinkForm({ id, modelId, modelName, links, isPending, onPending, onClose }: LinkFormProps) {
   const own = useOwnProducts();
   const list = own.state;
   const products = list.kind === "ok" ? list.value.products : [];
   const [picked, setPicked] = useState<string | null>(null);
   const [fields, setFields] = useState({ name: "", code: "" });
   const [type, setType] = useState<LinkType>("same");
-  const [isPending, setIsPending] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const product = useRef<HTMLButtonElement>(null);
   const ids = { product: useId(), type: useId(), name: useId(), code: useId() };
@@ -53,7 +54,7 @@ function LinkForm({ modelId, modelName, links, onClose }: LinkFormProps) {
   const submit = async (event: SubmitEvent<HTMLFormElement>) => {
     event.preventDefault();
     if (isPending || !canSubmit) return;
-    setIsPending(true);
+    onPending(true);
     setError(null);
     try {
       const ownProductId = isNew ? (await own.create(fields)).id : Number(choice);
@@ -63,7 +64,7 @@ function LinkForm({ modelId, modelName, links, onClose }: LinkFormProps) {
       onClose();
     } catch (caught) {
       setError(ownProductErrorOf(caught).message);
-      setIsPending(false);
+      onPending(false);
     }
   };
 
@@ -75,6 +76,7 @@ function LinkForm({ modelId, modelName, links, onClose }: LinkFormProps) {
   ];
   return (
     <form
+      id={id}
       className="w-full space-y-3 rounded-md border p-3"
       aria-label={text.own.linkModel(modelName)}
       noValidate
@@ -142,11 +144,16 @@ interface ModelLinksProps {
 // On a result card: the own products the model is linked to, and the form that links it to one more
 export function ModelLinks({ modelId, modelName, links }: ModelLinksProps) {
   const [isOpen, setIsOpen] = useState(false);
+  // A product being made and linked: closing and opening the form then would show it empty while the call goes on, and
+  // let the same product be made twice
+  const [isPending, setIsPending] = useState(false);
   const openButton = useRef<HTMLButtonElement>(null);
+  const formId = useId();
 
   // The focus is inside the form, which goes: without this, the keyboard would start over from the top of the page
   const close = () => {
     setIsOpen(false);
+    setIsPending(false);
     openButton.current?.focus();
   };
 
@@ -170,12 +177,25 @@ export function ModelLinks({ modelId, modelName, links }: ModelLinksProps) {
         variant="outline"
         className="relative touch-target"
         aria-expanded={isOpen}
+        aria-controls={isOpen ? formId : undefined}
         aria-label={text.own.linkModel(modelName)}
+        disabled={isPending}
+        focusableWhenDisabled
         onClick={() => setIsOpen(!isOpen)}
       >
         {text.own.linkOpen}
       </Button>
-      {isOpen ? <LinkForm modelId={modelId} modelName={modelName} links={links} onClose={close} /> : null}
+      {isOpen ? (
+        <LinkForm
+          id={formId}
+          modelId={modelId}
+          modelName={modelName}
+          links={links}
+          isPending={isPending}
+          onPending={setIsPending}
+          onClose={close}
+        />
+      ) : null}
     </div>
   );
 }

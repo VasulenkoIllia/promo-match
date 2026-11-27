@@ -1,14 +1,15 @@
-// The search form of the new screen as data: what it sends and what a refusal says. The rules and words are the old
-// screen's (web/src/App.tsx, @web/format, @web/text); the photos come from the kit's field here, so their encoding is
-// given by the caller. Pure.
-import { ApiError, type FactFilters, type SearchBody, type SearchFilters, type SearchOptions, type SearchResponse } from "@web/api";
-import { apiFilters, type FilterState, MAX_RESULTS, parseMinStock } from "@web/format";
-import { hasNoListFor, type SearchSettings } from "@web/search-settings";
-import { settingsText } from "@web/settings-text";
-import { type ErrorText, errorTextFor, searchErrorText, text } from "@web/text";
+// The search form as data: what it sends and what a refusal says. The rules are the old screen's, its words in
+// core/format.ts and core/text.ts; the photos come from the kit's field, so their encoding is given by the caller. Pure.
+import { ApiError, type FactFilters, type SearchBody, type SearchFilters, type SearchOptions, type SearchResponse } from "@/core/api";
+import { apiFilters, type FilterState, MAX_RESULTS, parseMinStock } from "@/core/format";
+import { hasNoListFor, type SearchSettings } from "@/core/search-settings";
+import { settingsText } from "@/core/settings-text";
+import { type ErrorText, errorTextFor, searchErrorText, text } from "@/core/text";
 
 // The API's bound for the text (src/search/request.ts)
 export const MAX_TEXT_CHARS = 1_000;
+// The API's bound for the photos of one search (src/search/request.ts, MAX_QUERY_IMAGES)
+export const MAX_PHOTOS = 4;
 // What a browser gives as the key code of a key an input method takes
 const IME_KEY_CODE = 229;
 const BAD_REQUEST = 400;
@@ -33,16 +34,23 @@ export interface ShownSearch<Photo> {
 
 export type SearchState<Photo> =
   | { kind: "idle" }
-  // The previous results stay on screen, dimmed, until the new ones come
+  // The previous results stay on screen until the new ones come
   | { kind: "pending"; previous: ShownSearch<Photo> | null }
   | { kind: "done"; shown: ShownSearch<Photo> }
-  | { kind: "error"; error: ErrorText };
+  // A failed search keeps the paid results of the one before under its error
+  | { kind: "error"; error: ErrorText; previous: ShownSearch<Photo> | null };
+
+// The search whose results are on screen in this state, if any
+export function shownOf<Photo>(state: SearchState<Photo>): ShownSearch<Photo> | null {
+  if (state.kind === "done") return state.shown;
+  return state.kind === "idle" ? null : state.previous;
+}
 
 export interface SearchForm<Photo> {
   query: string;
   photos: readonly Photo[];
   filters: FilterState;
-  // The settings changed on the search screen only (@web/useSearchSettings, overrides)
+  // The settings changed on the search screen only (core/useSearchSettings.ts, overrides)
   overrides: Partial<SearchSettings>;
 }
 

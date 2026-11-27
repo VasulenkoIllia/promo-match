@@ -1,21 +1,22 @@
 import { memo, useCallback, useId, useMemo, useState } from "react";
+import { ErrorBoundary } from "@/components/erp/error-boundary";
 import { ProductGrid } from "@/components/erp/product-grid";
 import { LoadingFallback } from "@/components/erp/page-state";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Select, SelectContent, SelectGroup, SelectItem, SelectLabel, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { STATUS_ICONS } from "@/lib/icons";
 import type { ChosenPhoto } from "@/lib/photo-choice";
-import type { FactFilters, Grade, ModelLink, SearchResult } from "@web/api";
-import { countChoices, DEFAULT_RESULT_COUNT, gradeBody, type SharedCategoryEntry, withGrade } from "@web/format";
-import { settingsText } from "@web/settings-text";
+import type { FactFilters, Grade, ModelLink, SearchResult } from "@/core/api";
+import { countChoices, DEFAULT_RESULT_COUNT, gradeBody, type SharedCategoryEntry, withGrade } from "@/core/format";
+import { settingsText } from "@/core/settings-text";
 import {
   colorFirstOrder, colorOrder, DEFAULT_ORDER, isResultOrder, type PickedOrder, PLAIN_ORDERS, type ResultOrder, shownOrder, sortResults,
-} from "@web/sort";
-import { colorGroupNames, text } from "@web/text";
+} from "@/core/sort";
+import { colorGroupNames, text } from "@/core/text";
 import { removeGrade, setGrade } from "@/app/api";
 import { ErrorNote } from "@/app/ErrorNote";
 import { useOwnProducts } from "@/app/own-products";
-import type { ShownSearch } from "@/app/search-form";
+import { type ShownSearch, shownOf } from "@/app/search-form";
 import { FeatureCheckNote, QueryParseNote } from "./QueryParseNote";
 import { type CardItem, ResultCard } from "./ResultCard";
 import type { PhotoSearchState } from "./use-search";
@@ -50,7 +51,7 @@ interface ControlsProps {
   onCount: (count: number) => void;
 }
 
-// The order of the models shown (@web/sort) sorts what the count shows, not all a search found; neither is a new search
+// The order of the models shown (core/sort.ts) sorts what the count shows, not all a search found; neither is a new search
 function Controls({ order, onOrder, found, count, onCount }: ControlsProps) {
   const ids = { order: useId(), count: useId() };
   const choices = countChoices(found);
@@ -142,7 +143,7 @@ export function SearchResults({ state, categories, query, photos, isBusy, onAppl
   // Both stay from one search to the next: a manager picks them once
   const [count, setCount] = useState(DEFAULT_RESULT_COUNT);
   const [picked, setPicked] = useState<PickedOrder>({ order: DEFAULT_ORDER, searchId: null });
-  const shown = state.kind === "done" ? state.shown : state.kind === "pending" ? state.previous : null;
+  const shown = useMemo(() => shownOf(state), [state]);
   const order = shown ? shownOrder(picked, shown.id, colorFirstOrder(shown.response, COLOR_GROUPS)) : picked.order;
   const found = shown ? shown.response.results : NO_RESULTS;
   // The count picked may be past what this search has, or between its choices
@@ -150,14 +151,17 @@ export function SearchResults({ state, categories, query, photos, isBusy, onAppl
   const sorted = useMemo(() => sortResults(found.slice(0, visibleCount), order), [found, visibleCount, order]);
 
   if (state.kind === "idle") return <p className="text-sm text-muted-foreground">{text.search.idle}</p>;
-  if (state.kind === "error") return <ErrorNote error={state.error} />;
+  if (state.kind === "error" && !shown) return <ErrorNote error={state.error} />;
   const isPending = state.kind === "pending";
+  // While a search runs, the section says it is busy (SearchPage.tsx) and the line below says so: the cards keep their
+  // full contrast, as the kit's lists do
   return (
-    <div className={isPending ? "space-y-4 opacity-60" : "space-y-4"}>
+    <div className="space-y-4">
+      {state.kind === "error" ? <ErrorNote error={{ ...state.error, message: `${state.error.message} ${text.search.previousShown}` }} /> : null}
       <div className="flex flex-wrap items-end justify-between gap-3">
         <p className="text-sm" role="status">
           {isPending ? text.search.pending
-            : text.results.summary(visibleCount, state.shown.response.tookMs, state.shown.response.model, state.shown.response.costUsd)}
+            : shown ? text.results.summary(visibleCount, shown.response.tookMs, shown.response.model, shown.response.costUsd) : null}
         </p>
         <Controls
           order={order}
@@ -169,7 +173,8 @@ export function SearchResults({ state, categories, query, photos, isBusy, onAppl
       </div>
       {isPending && !shown ? <LoadingFallback className="py-12" /> : null}
       {shown ? (
-        <>
+        // A note or a card that fails to draw takes the results with it, not the form, which keeps the query and photos
+        <ErrorBoundary key={shown.id} headingLevel={3}>
           {shown.response.queryParse ? (
             <QueryParseNote
               parse={shown.response.queryParse}
@@ -196,8 +201,8 @@ export function SearchResults({ state, categories, query, photos, isBusy, onAppl
               {shown.photos.length > 0 ? ` ${text.results.confidenceNotePhoto}` : ""}
             </p>
           ) : null}
-          <ResultCards key={shown.id} results={sorted} search={shown} />
-        </>
+          <ResultCards results={sorted} search={shown} />
+        </ErrorBoundary>
       ) : null}
     </div>
   );

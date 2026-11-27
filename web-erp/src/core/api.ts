@@ -73,7 +73,7 @@ export interface SearchFilters extends FactFilters {
 
 export interface SearchBody {
   text?: string;
-  // Data URLs of JPEGs: photos of one product, each cropped on its own (photos.ts, MAX_PHOTOS)
+  // Data URLs of JPEGs: photos of one product, each cropped on its own (app/search-form.ts, MAX_PHOTOS)
   images?: string[];
   model: string;
   // The settings a user changed for this search (search-settings.ts); left out, the server's defaults hold
@@ -298,15 +298,7 @@ const GRADE_TIMEOUT_MS = 15_000;
 const OWN_PRODUCTS_TIMEOUT_MS = 15_000;
 const AUTH_TIMEOUT_MS = 15_000;
 export const JSON_HEADERS = { "content-type": "application/json" };
-const UNAUTHORIZED = 401;
 const TOO_MANY_REQUESTS = 429;
-
-let onSignedOut: () => void = () => undefined;
-
-// Who is told that the session is over: a 401 from any call, wherever it was made
-export function setSignedOutListener(listener: () => void): void {
-  onSignedOut = listener;
-}
 
 // The server answers every error as { error } (src/app.ts); a proxy's page has none
 async function errorDetail(response: Response): Promise<string | null> {
@@ -341,10 +333,7 @@ export async function call<T>(url: string, init: RequestInit, timeoutMs: number,
   } catch (error) {
     return fail(error, { kind: "network" });
   }
-  if (!response.ok) {
-    if (response.status === UNAUTHORIZED) onSignedOut();
-    return fail(signal?.reason, await failureOf(response));
-  }
+  if (!response.ok) return fail(signal?.reason, await failureOf(response));
   let body: unknown;
   try {
     body = await response.json();

@@ -2,7 +2,7 @@
 # pnpm comes from npm at the version of packageManager in package.json (change both together), as Node 25 and later
 # ship no corepack; --allow-scripts names the one install script that runs, pnpm's own, which links its native
 # binary. pnpm-workspace.yaml comes with the manifests: no install script of a dependency runs, here or in the deps
-# stage. The new screen's package (web-erp/, a package of the workspace) brings its manifest too, so the lockfile matches.
+# stage. The screen's package (web-erp/, a package of the workspace) brings its manifest too, so the lockfile matches.
 # The store stays in the build cache, outside the image.
 FROM node:26-alpine AS build
 RUN npm install --global --allow-scripts=pnpm pnpm@12.14.0
@@ -13,7 +13,7 @@ RUN --mount=type=cache,id=pnpm,target=/var/cache/pnpm pnpm install --frozen-lock
 COPY . .
 RUN pnpm run build
 
-# Production dependencies of the server only: the new screen's are built into dist/web-erp, and pnpm and npm's cache
+# Production dependencies of the server only: the screen's are built into dist/web-erp, and pnpm and npm's cache
 # stay out of the runtime image.
 FROM node:26-alpine AS deps
 RUN npm install --global --allow-scripts=pnpm pnpm@12.14.0

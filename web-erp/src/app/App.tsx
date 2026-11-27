@@ -6,7 +6,7 @@ import { LoadingFallback, PageState, PageStateMain } from "@/components/erp/page
 import { buttonVariants } from "@/components/ui/button";
 import { IconProvider } from "@/lib/icons";
 import { lazyWithPreload } from "@/lib/lazy";
-import { ApiError } from "@web/api";
+import { ApiError } from "@/core/api";
 import { isNetworkFailure } from "./api";
 import { CheckingSession } from "./CheckingSession";
 import { SessionProvider, useSession, useSignedInUser } from "./session";
@@ -113,7 +113,7 @@ const router = createBrowserRouter(
       }],
     },
   ],
-  // Under /new/ while the old screen keeps / (vite.config.ts, base): the routes above are written without it
+  // The screen's base path (vite.config.ts, base), none for /: the routes above are written without it
   { basename: import.meta.env.BASE_URL.replace(/\/$/, "") },
 );
 

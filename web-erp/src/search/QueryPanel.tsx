@@ -5,10 +5,10 @@ import { Button } from "@/components/ui/button";
 import { Field, FieldDescription, FieldError, FieldLabel } from "@/components/ui/field";
 import { Textarea } from "@/components/ui/textarea";
 import type { PhotoChoiceState } from "@/hooks/use-photo-choice";
-import type { SearchOptions } from "@web/api";
-import { type FilterState, parseMinStock, type SharedCategoryEntry } from "@web/format";
-import { type ErrorText, errorTextFor, searchErrorText, text } from "@web/text";
-import type { SearchSettingsChoice } from "@web/useSearchSettings";
+import type { SearchOptions } from "@/core/api";
+import { type FilterState, parseMinStock, type SharedCategoryEntry } from "@/core/format";
+import { type ErrorText, errorTextFor, searchErrorText, text } from "@/core/text";
+import type { SearchSettingsChoice } from "@/core/useSearchSettings";
 import { ErrorNote } from "@/app/ErrorNote";
 import { isSearchKey, MAX_TEXT_CHARS } from "@/app/search-form";
 import type { LoadState } from "@/app/use-load";
@@ -37,7 +37,7 @@ function optionsError(error: unknown): ErrorText {
   return { ...failed, message: `${text.options.failed} ${failed.message}` };
 }
 
-// The query of a search: photos, the text, the filters and this page's own settings (web/src/App.tsx)
+// The query of a search: photos, the text, the filters and this page's own settings
 export function QueryPanel(props: QueryPanelProps) {
   const { t } = useTranslation();
   const { photos, maxPhotos, query, onQuery, options, filters, onFilters, settings, isPending, formError, onSearch } = props;

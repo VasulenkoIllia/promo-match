@@ -28,7 +28,7 @@ export default defineConfig(
   // web-erp/tsconfig.json holds src only, as the kit's template does: its Vite config is linted without types
   { files: ["**/*.js", "web-erp/vite.config.ts"], extends: [tseslint.configs.disableTypeChecked] },
   {
-    files: ["web/**/*.{ts,tsx}", "web-erp/src/**/*.{ts,tsx}"],
+    files: ["web-erp/src/**/*.{ts,tsx}"],
     extends: [reactHooks.configs.flat.recommended],
     languageOptions: { globals: globals.browser },
   },

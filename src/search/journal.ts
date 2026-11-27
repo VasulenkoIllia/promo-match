@@ -10,7 +10,7 @@ import type { SearchResponse } from "./search.js";
 import type { SearchSettings } from "./settings.js";
 import type { SearchFilters } from "./store.js";
 
-// The screen's photo is a JPEG of up to 1024 px (web/src/image.ts), a few hundred kilobytes; of a larger one, which did
+// The screen's photo is a JPEG of up to 1024 px (web-erp/src/lib/photo-frame.ts), a few hundred kilobytes; of a larger one, which did
 // not come from the screen, only the size is kept
 export const MAX_JOURNAL_PHOTO_BYTES = 1024 * 1024;
 

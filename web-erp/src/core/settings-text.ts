@@ -1,5 +1,5 @@
-// The words of the search settings (SettingsFields.tsx, SearchSettingsView.tsx, SearchSettingsBlock.tsx), kept beside
-// text.ts, whose rules they follow
+// The words of the search settings (app/SettingField.tsx, pages/SearchSettingsPage.tsx, search/SettingsBlock.tsx), kept
+// beside text.ts, whose rules they follow
 import type { ApiFailure } from "./api";
 import type { LiftLevel, PhotoOrder, PhotoText, SearchSettings, SettingKey } from "./search-settings";
 import type { ErrorText } from "./text";

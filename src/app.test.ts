@@ -85,8 +85,9 @@ describe("GET /ready", () => {
   });
 });
 
+// The built screen (dist/web-erp) on /
 describe("web app", () => {
-  const webRoot = mkdtempSync(join(tmpdir(), "web-"));
+  const webRoot = mkdtempSync(join(tmpdir(), "web-erp-"));
   writeFileSync(join(webRoot, "index.html"), '<div id="root"></div>');
   writeFileSync(join(webRoot, ".secret"), "hidden-file-content");
   mkdirSync(join(webRoot, "assets"));
@@ -98,15 +99,21 @@ describe("web app", () => {
     rmSync(webRoot, { recursive: true });
   });
 
-  it.each(["/orders/42", "/login?next=https://example.test/report.pdf"])("serves the page for %s", async (url) => {
+  it.each([
+    "/", "/orders/42", "/login?next=https://example.test/report.pdf", "/users", "/invite", "/reset?x=1", "/new/",
+  ])("serves the page for %s", async (url) => {
     const response = await app.inject({ method: "GET", url });
     expect(response.statusCode).toBe(200);
     expect(response.body).toContain('id="root"');
   });
 
-  it.each(["/api", "/api/missing?x=1", "/assets/missing.js"])("answers 404 for %s", async (url) => {
+  it.each([
+    "/api", "/api/missing?x=1", "/assets/missing.js", "/favicon.ico", "/assets/", "/assets/nofile", "/.env",
+    "/.git/config", "/assets/.hidden",
+  ])("answers 404 for %s", async (url) => {
     const response = await app.inject({ method: "GET", url });
     expect(response.statusCode).toBe(404);
+    expect(response.body).not.toContain('id="root"');
   });
 
   it("caches hashed assets for good", async () => {
@@ -119,65 +126,10 @@ describe("web app", () => {
     const response = await app.inject({ method: "GET", url: "/.secret" });
     expect(response.body).not.toContain("hidden-file-content");
   });
-});
 
-// The new screen (dist/web-erp) under /new/ beside the old one
-function screenFolder(prefix: string, rootId: string): string {
-  const folder = mkdtempSync(join(tmpdir(), prefix));
-  writeFileSync(join(folder, "index.html"), `<div id="${rootId}"></div>`);
-  writeFileSync(join(folder, ".secret"), "hidden-file-content");
-  mkdirSync(join(folder, "assets"));
-  writeFileSync(join(folder, "assets", "app-9z8y.js"), "export {};");
-  return folder;
-}
-
-describe("new screen", () => {
-  const webRoot = screenFolder("web-", "old-root");
-  const newWebRoot = screenFolder("web-erp-", "new-root");
-  const app = buildApp({ webRoot, newWebRoot });
-
-  afterAll(async () => {
-    await app.close();
-    rmSync(webRoot, { recursive: true });
-    rmSync(newWebRoot, { recursive: true });
-  });
-
-  it.each(["/new/", "/new", "/new/users", "/new/invite", "/new/reset?x=1"])("serves its page for %s", async (url) => {
-    const response = await app.inject({ method: "GET", url });
-    expect(response.statusCode).toBe(200);
-    expect(response.body).toContain('id="new-root"');
-  });
-
-  it.each(["/", "/users", "/newer", "/invite"])("leaves %s to the old screen", async (url) => {
-    const response = await app.inject({ method: "GET", url });
-    expect(response.statusCode).toBe(200);
-    expect(response.body).toContain('id="old-root"');
-  });
-
-  it.each([
-    "/new/assets/missing.js", "/new/favicon.ico", "/api/new", "/new/api/auth/me", "/new/assets/", "/new/assets/nofile",
-    "/new/.env", "/new/.git/config", "/new/assets/.hidden",
-  ])("answers 404 for %s", async (url) => {
-    const response = await app.inject({ method: "GET", url });
-    expect(response.statusCode).toBe(404);
-    expect(response.body).not.toContain("new-root");
-  });
-
-  it("caches its hashed assets for good", async () => {
-    const response = await app.inject({ method: "GET", url: "/new/assets/app-9z8y.js" });
-    expect(response.statusCode).toBe(200);
-    expect(response.headers["cache-control"]).toContain("immutable");
-  });
-
-  it("never serves its hidden files", async () => {
-    const response = await app.inject({ method: "GET", url: "/new/.secret" });
-    expect(response.body).not.toContain("hidden-file-content");
-  });
-
-  it("serves its pages without the old screen too", async () => {
-    const alone = buildApp({ newWebRoot });
+  it("serves no page without a built screen", async () => {
+    const alone = buildApp();
     try {
-      expect((await alone.inject({ method: "GET", url: "/new/users" })).body).toContain('id="new-root"');
       expect((await alone.inject({ method: "GET", url: "/users" })).statusCode).toBe(404);
     } finally {
       await alone.close();

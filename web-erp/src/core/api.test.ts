@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   ApiError, createOwnProduct, fetchModelLinks, fetchOptions, fetchOwnProducts, fetchSignedInUser, linkModel, search,
-  setSignedOutListener, signIn, signOut, unlinkModel,
+  signIn, signOut, unlinkModel,
 } from "./api";
 
 const OPTIONS = { models: [], sources: [], categories: [], sharedCategories: [] };
@@ -25,7 +25,6 @@ async function failureOf(promise: Promise<unknown>) {
 
 afterEach(() => {
   vi.unstubAllGlobals();
-  setSignedOutListener(() => undefined);
 });
 
 describe("the API client", () => {
@@ -102,21 +101,10 @@ describe("the sign-in client", () => {
     expect(init.headers).toBeUndefined();
   });
 
-  it("tells the listener of a 401 from any call, and still fails that call", async () => {
-    const listener = vi.fn();
-    setSignedOutListener(listener);
+  it("fails a 401 as any other status: the session on screen ends it (app/session-guard.ts)", async () => {
     stubFetch(unauthorized);
     expect(await failureOf(search(BODY))).toEqual({ kind: "status", status: 401, detail: "sign in first" });
     expect(await failureOf(fetchSignedInUser(signal))).toEqual({ kind: "status", status: 401, detail: "sign in first" });
-    expect(listener).toHaveBeenCalledTimes(2);
-  });
-
-  it("says nothing of other failures to the listener", async () => {
-    const listener = vi.fn();
-    setSignedOutListener(listener);
-    stubFetch(() => Promise.resolve(answer(JSON.stringify({ error: "x" }), 403)));
-    await failureOf(search(BODY));
-    expect(listener).not.toHaveBeenCalled();
   });
 
   it("tells a limit with its wait from the daily budget's 429, which has none", async () => {

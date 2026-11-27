@@ -2,7 +2,7 @@
 # An install script of a dependency runs only for a package listed here as true. A new dependency with
 # a script stops `pnpm install` (strictDepBuilds) until its line is added, true or false, with the reason.
 # dangerouslyAllowAllBuilds stays false here: a true one in the global pnpm config would lift that stop.
-# The new screen (web-erp/, docs/decisions.md) is a package of the workspace; the root stays the server's package
+# The screen (web-erp/, docs/decisions.md) is a package of the workspace; the root stays the server's package
 packages:
   - web-erp
 strictDepBuilds: true

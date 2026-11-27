@@ -1,4 +1,4 @@
-// The words of the «Постачальники» screen (SuppliersView.tsx), kept beside text.ts, whose rules they follow. Each cell
+// The words of the suppliers' page (pages/SuppliersPage.tsx), kept beside text.ts, whose rules they follow. Each cell
 // of the table is a few lines; a line that needs someone's attention is marked.
 import type { ApiFailure } from "./api";
 import type { RunSummary, SupplierStatus } from "./suppliers-api";
@@ -86,29 +86,6 @@ export function categoryLines({ categories }: SupplierStatus): CellLine[] {
     line(`Без зіставлення ${formatNumber(categories.pathsWithout)}`, categories.pathsWithout > 0),
   ];
 }
-
-export const suppliersText = {
-  heading: "Постачальники",
-  readAt: (iso: string) => `Стан бази на ${momentText(iso)}.`,
-  refresh: "Оновити",
-  loading: "Читаю стан постачальників...",
-  retry: "Спробувати ще раз",
-  empty: "У базі ще немає жодного постачальника.",
-  columns: {
-    name: "Постачальник",
-    catalog: "Каталог",
-    import: "Імпорт каталогу",
-    stock: "Свіжий залишок",
-    vectors: "Вектори",
-    categories: "Категорії",
-  },
-  hints: (model: string) => [
-    "Екран лише показує стан. Імпорт і вектори запускаються на сервері.",
-    "Каталог: активні моделі, їхні активні варіанти й фото. Залишок свіжий, якщо його бачив останній успішний імпорт постачальника: пошук і фільтр «Мінімальний залишок» беруть лише такий.",
-    `Вектори моделі ${model}, якою шукає екран. Фото в пошуку: перші 3 фото кожного активного варіанта. Текст застарів, коли опис моделі змінився після вектора: наступний запуск порахує його знову, платно.`,
-    "Категорії: модель без спільної категорії пошук знаходить, але фільтр спільних категорій її не показує. Шлях без зіставлення додає розробник.",
-  ],
-};
 
 export function suppliersErrorText(failure: ApiFailure): ErrorText {
   return statusErrorText(failure, defaultStatusText);

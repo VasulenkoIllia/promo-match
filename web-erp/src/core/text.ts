@@ -204,20 +204,6 @@ export function ownProductErrorText(failure: ApiFailure): ErrorText {
   return { message: ownProductStatusText(failure.status), detail: failure.detail };
 }
 
-const SECONDS_IN_MINUTE = 60;
-
-// A wrong login and a wrong password read the same: the screen does not tell which logins exist
-export function signInErrorText(failure: ApiFailure): ErrorText {
-  if (failure.kind === "limited") {
-    const minutes = Math.ceil(failure.retryAfterSeconds / SECONDS_IN_MINUTE);
-    return { message: `Забагато спроб. Спробуйте за ${formatNumber(minutes)} хв.`, detail: null };
-  }
-  if (failure.kind === "status" && (failure.status === 400 || failure.status === 401)) {
-    return { message: "Неправильний логін чи пароль.", detail: null };
-  }
-  return searchErrorText(failure);
-}
-
 // A failure of the API in the given words; anything else is the page's own bug, for the console
 export function errorTextFor(error: unknown, words: (failure: ApiFailure) => ErrorText): ErrorText {
   if (error instanceof ApiError) return words(error.failure);
@@ -225,45 +211,18 @@ export function errorTextFor(error: unknown, words: (failure: ApiFailure) => Err
   return { message: text.search.failed, detail: null };
 }
 
+// A failure of a call of the own products API (the forms that make, link and unlink them show it)
+export function ownProductErrorOf(error: unknown): ErrorText {
+  return errorTextFor(error, ownProductErrorText);
+}
+
 export const text = {
-  title: "Пошук товарів постачальників",
-  auth: {
-    heading: "Вхід",
-    login: "Логін",
-    password: "Пароль",
-    submit: "Увійти",
-    pending: "Входжу...",
-    checking: "Перевіряю вхід...",
-    checkFailed: "Не можу перевірити вхід.",
-    retry: "Спробувати ще раз",
-    logout: "Вийти",
-    logoutPending: "Виходжу...",
-    logoutFailed: "Не вдалося вийти. Спробуйте ще раз.",
-  },
-  tabs: {
-    label: "Розділи",
-    search: "Пошук",
-    own: (count: number | null) => (count === null ? "Свої товари" : `Свої товари (${formatNumber(count)})`),
-    suppliers: "Постачальники",
-    users: "Користувачі",
-    searchSettings: "Налаштування пошуку",
-  },
   own: {
-    heading: "Свої товари",
-    newHeading: "Новий свій товар",
     name: "Назва",
     code: "Артикул",
     codeHint: "Необов'язково.",
-    create: "Створити",
-    creating: "Створюю...",
     loading: "Завантажую свої товари...",
-    empty: "Своїх товарів ще немає. Створіть перший тут чи з картки результату пошуку.",
     incomplete: "Показано не все: товарів чи прив'язок більше, ніж вміщує перелік.",
-    retry: "Спробувати ще раз",
-    noLinks: "Ще нічого не прив'язано. Знайдіть товар у пошуку й прив'яжіть його з картки.",
-    unlink: "Відв'язати",
-    unlinkModel: (name: string) => `Відв'язати ${name}`,
-    notInCatalog: "Постачальник більше не віддає цю модель.",
     linkOpen: "Прив'язати до свого товару",
     linkModel: (name: string) => `Прив'язати до свого товару: ${name}`,
     product: "Свій товар",
@@ -282,22 +241,7 @@ export const text = {
   },
   photo: {
     heading: "Фото-референс",
-    choose: "Обрати фото",
-    add: "Додати фото",
-    remove: "Прибрати",
-    removeAll: "Прибрати всі",
-    removeOne: (index: number) => `Прибрати фото ${index}`,
-    show: (index: number) => `Показати фото ${index}`,
-    wholePhoto: "Усе фото",
-    drop: "Перетягніть фото сюди, вставте з буфера (Ctrl+V) чи оберіть файли.",
     several: (count: number) => `Можна додати до ${count} фото одного товару, наприклад чашку з різних боків. Кожне фото обрізається окремо.`,
-    tooMany: (count: number) => `Можна додати до ${count} фото, решту я не додав.`,
-    cropHint: "Обведіть товар мишкою, щоб обрізати фото. Без рамки в пошук піде все фото.",
-    output: (width: number, height: number) => `У пошук піде ${width}×${height} px.`,
-    notImage: "Це не фото. Підійдуть JPEG, PNG чи WebP.",
-    unreadable: "Не можу прочитати це фото. Підійдуть JPEG, PNG чи WebP.",
-    tooLarge: (megabytes: number) => `Файл більший за ${megabytes} МБ.`,
-    cropLabel: "Фото-референс, обведіть товар мишкою",
   },
   query: {
     heading: "Опис",
@@ -335,11 +279,14 @@ export const text = {
     imageFailed: "Не вдалося підготувати фото. Спробуйте інше.",
     failed: "Щось пішло не так у браузері, подробиці в консолі.",
     idle: "Додайте фото, опис чи обидва й натисніть «Шукати».",
+    previousShown: "Нижче результати попереднього пошуку.",
+    // Said on another page, where the search's own status line is hidden
+    doneElsewhere: "Пошук завершено, результати в розділі «Пошук».",
+    failedElsewhere: (message: string) => `Пошук не вдався: ${message}`,
   },
   options: {
     loading: "Завантажую фільтри...",
     failed: "Не можу завантажити фільтри.",
-    retry: "Спробувати ще раз",
   },
   parse: {
     english: "Шукаю англійською:",
@@ -385,11 +332,8 @@ export const text = {
     conditions: "Відповідність умовам запиту",
     condition: (key: MatchKey, value: Match) => `${CONDITION_NAMES[key]}: ${MATCH_WORDS[value]}`,
     noName: "Без назви",
-    noPhoto: "Немає фото",
-    openPhoto: "Відкрити фото повністю",
     supplierPage: "На сайті постачальника",
     supplierPageOf: (name: string) => `Відкрити ${name} на сайті постачальника`,
-    showPhoto: (index: number) => `Показати фото ${index}`,
     rankHint: "Місце за схожістю",
     variants: (count: number) => plural(count, { one: "варіант", few: "варіанти", many: "варіантів" }),
     moreColors: (count: number) => `ще ${formatNumber(count)}`,

@@ -5,10 +5,10 @@ import {
 } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import type { SearchOptions } from "@web/api";
-import { type FactKey, type FilterState, type SharedCategoryEntry, withoutFact } from "@web/format";
-import { withSources } from "@web/supplier-categories";
-import { factText, text } from "@web/text";
+import type { SearchOptions } from "@/core/api";
+import { factKeysOf, type FilterState, isFactKey, type SharedCategoryEntry, withoutFact } from "@/core/format";
+import { withSources } from "@/core/supplier-categories";
+import { factText, text } from "@/core/text";
 import { CategoryPicker, SupplierCategoryPicker } from "./CategoryPickers";
 import { Chips } from "./Chips";
 
@@ -55,7 +55,7 @@ interface AppliedFactsProps {
 
 // The hard filters added from what a query asked; a model the catalogue says nothing of does not pass them
 function AppliedFacts({ value, onChange, fallbackFocus }: AppliedFactsProps) {
-  const keys = Object.keys(value.facts) as FactKey[];
+  const keys = factKeysOf(value.facts);
   if (!keys.length) return null;
   return (
     <FieldSet>
@@ -65,7 +65,9 @@ function AppliedFacts({ value, onChange, fallbackFocus }: AppliedFactsProps) {
           const name = factText({ [key]: value.facts[key] });
           return { key, name, removeLabel: text.filters.removeFact(name) };
         })}
-        onRemove={(key) => onChange({ ...value, facts: withoutFact(value.facts, key as FactKey) })}
+        onRemove={(key) => {
+          if (isFactKey(key)) onChange({ ...value, facts: withoutFact(value.facts, key) });
+        }}
         fallbackFocus={fallbackFocus}
       />
       <FieldDescription>{text.filters.factsHint}</FieldDescription>
@@ -129,7 +131,7 @@ function ModelPicker({ options, value, onChange }: Pick<FiltersProps, "options" 
   );
 }
 
-// The filters of the old screen (web/src/Filters.tsx) on the kit's fields, in its words
+// The search's filters on the kit's fields, in the words of core/text.ts
 export function Filters({ options, value, onChange, categories, isMinStockInvalid }: FiltersProps) {
   // The one supplier chosen, whose own tree is shown
   const onlySource = value.sources.length === 1 ? options.sources.find((source) => source.code === value.sources[0]) : undefined;

@@ -1,7 +1,7 @@
 import { Button } from "@/components/ui/button";
-import type { FactFilters, FeatureCheck, QueryParse } from "@web/api";
-import { factChoices, isFactApplied, type SharedCategoryEntry } from "@web/format";
-import { colorName, factText, featureCheckText, materialName, suggestedPriceText, text } from "@web/text";
+import type { FactFilters, FeatureCheck, QueryParse } from "@/core/api";
+import { factChoices, isFactApplied, type SharedCategoryEntry } from "@/core/format";
+import { colorName, factText, featureCheckText, materialName, suggestedPriceText, text } from "@/core/text";
 
 const NOTE_CLASS = "space-y-2 rounded-md border bg-muted/50 p-3 text-sm";
 
@@ -55,7 +55,7 @@ function Suggestions({ label, items }: { label: string; items: Suggestion[] }) {
   );
 }
 
-// How Claude read the text (web/src/QueryParseNote.tsx): the English that went into the search and the filters it
+// How Claude read the text: the English that went into the search and the filters it
 // suggests. Colours and price have no filter yet and are shown for information. A query of several products gets no
 // fact filters: one would hide the others.
 export function QueryParseNote({ parse, categories, appliedCategories, appliedFacts, hasCodeHit, isPending, isStale,

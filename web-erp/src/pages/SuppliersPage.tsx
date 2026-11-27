@@ -7,11 +7,11 @@ import { Button } from "@/components/ui/button";
 import type { DataTableColumn } from "@/lib/data-table-core";
 import { useFormat } from "@/lib/format";
 import { ACTION_ICONS, STATUS_ICONS } from "@/lib/icons";
-import type { SupplierStatus } from "@web/suppliers-api";
+import type { SupplierStatus } from "@/core/suppliers-api";
 import {
   type CellLine, catalogLines, categoryLines, importLines, stockLines, suppliersErrorText, vectorLines,
-} from "@web/suppliers-text";
-import { errorTextFor } from "@web/text";
+} from "@/core/suppliers-text";
+import { errorTextFor } from "@/core/text";
 import { fetchSuppliers } from "@/app/api";
 import { ErrorNote } from "@/app/ErrorNote";
 import { usePageHeading } from "@/app/page-heading";
@@ -36,7 +36,7 @@ function Lines({ lines }: { lines: CellLine[] }) {
 
 type LinesColumn = "catalog" | "import" | "stock" | "vectors" | "categories";
 
-// The supplier's state in the old screen's words (@web/suppliers-text), one column per part of it
+// The supplier's state in the words of core/suppliers-text.ts, one column per part of it
 function useColumns(): DataTableColumn<SupplierStatus>[] {
   const { t } = useTranslation();
   return useMemo(() => {

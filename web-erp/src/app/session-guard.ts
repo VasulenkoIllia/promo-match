@@ -1,7 +1,7 @@
 // Which session an API call belongs to. A 401 ends the session on screen only when the call started in the session that
 // is on screen now: a slow call of a session that has already ended (or of the one before a new sign-in) answers 401
 // late, and must not close the new one (the old screen's «До старту» list, stage 7).
-import { ApiError } from "@web/api";
+import { ApiError } from "@/core/api";
 
 let epoch = 0;
 let onExpired: () => void = () => undefined;

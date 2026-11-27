@@ -1,5 +1,5 @@
-import { linkPageOf } from "@web/links";
-import type { LinkKind } from "@web/users-api";
+import { linkPageOf } from "@/core/links";
+import type { LinkKind } from "@/core/users-api";
 
 // A one-time link as its page holds it
 export interface TakenLink {
@@ -18,7 +18,7 @@ export function takenOf(pathname: string, hash: string): TakenLink {
   return { hash, token: linkPageOf(pathname, hash)?.token ?? null };
 }
 
-// The link of the address the page opened with (/new/invite#<token>), base without its last slash ("/new")
+// The link of the address the page opened with (/invite#<token>), base without its last slash ("" for /)
 export function linkAtAddress(base: string, pathname: string, hash: string): StartLink | null {
   if (!hash || !pathname.startsWith(`${base}/`)) return null;
   const page = linkPageOf(pathname.slice(base.length), hash);

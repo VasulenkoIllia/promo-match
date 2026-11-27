@@ -1,74 +1,24 @@
-import { type SubmitEvent, useId, useState } from "react";
+import { type SubmitEvent, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { FormSelect } from "@/components/erp/form-select";
 import { PageHeader } from "@/components/erp/page-header";
 import { LoadingFallback } from "@/components/erp/page-state";
 import { Alert, AlertDescription } from "@/components/ui/alert";
-import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { Field, FieldContent, FieldDescription, FieldGroup, FieldLabel } from "@/components/ui/field";
-import { Switch } from "@/components/ui/switch";
+import { FieldGroup } from "@/components/ui/field";
 import { useFormat } from "@/lib/format";
 import { STATUS_ICONS } from "@/lib/icons";
 import {
-  hasNoListFor, SETTING_CHOICES, SETTING_KEYS, type SearchSettings, type SettingKey, type SettingsAnswer,
-} from "@web/search-settings";
-import { settingHint, settingName, settingsErrorText, valueName } from "@web/settings-text";
-import { type ErrorText, errorTextFor } from "@web/text";
+  hasNoListFor, SETTING_KEYS, type SearchSettings, type SettingKey, type SettingsAnswer,
+} from "@/core/search-settings";
+import { settingsErrorText, valueName } from "@/core/settings-text";
+import { type ErrorText, errorTextFor } from "@/core/text";
 import { fetchSearchSettings, saveSearchSettings } from "@/app/api";
 import { ErrorNote } from "@/app/ErrorNote";
+import { SettingField } from "@/app/SettingField";
 import { usePageHeading } from "@/app/page-heading";
 import { useLoad } from "@/app/use-load";
 
 type SaveState = { kind: "idle" } | { kind: "saving" } | { kind: "saved" } | { kind: "error"; error: ErrorText };
-
-interface SettingFieldProps {
-  settingKey: SettingKey;
-  value: SearchSettings;
-  // Where the setting differs from the search of before the switches, said beside its name
-  mark: string | null;
-  onChange: <Key extends SettingKey>(key: Key, next: SearchSettings[Key]) => void;
-}
-
-function Mark({ text }: { text: string | null }) {
-  return text ? <Badge variant="outline" className="ml-2 font-normal">{text}</Badge> : null;
-}
-
-// One setting: a switch, or a list of its values; names and hints in the old screen's words (@web/settings-text). The
-// search screen's own block of settings shows the same fields (src/search/SettingsBlock.tsx).
-export function SettingField({ settingKey, value, mark, onChange }: SettingFieldProps) {
-  const id = useId();
-  const choices = SETTING_CHOICES[settingKey];
-  if (!choices) {
-    return (
-      <Field orientation="horizontal">
-        <Switch
-          id={id}
-          checked={value[settingKey] === true}
-          onCheckedChange={(checked) => onChange(settingKey, checked)}
-          aria-describedby={`${id}-hint`}
-        />
-        <FieldContent>
-          <FieldLabel htmlFor={id}>{settingName(settingKey)}<Mark text={mark} /></FieldLabel>
-          <FieldDescription id={`${id}-hint`}>{settingHint(settingKey)}</FieldDescription>
-        </FieldContent>
-      </Field>
-    );
-  }
-  return (
-    <Field>
-      <FieldLabel htmlFor={id}>{settingName(settingKey)}<Mark text={mark} /></FieldLabel>
-      <FormSelect<string>
-        id={id}
-        aria-describedby={`${id}-hint`}
-        items={choices.map((choice) => ({ value: choice, label: valueName(choice) }))}
-        value={String(value[settingKey])}
-        onValueChange={(next) => onChange(settingKey, next as SearchSettings[typeof settingKey])}
-      />
-      <FieldDescription id={`${id}-hint`}>{settingHint(settingKey)}</FieldDescription>
-    </Field>
-  );
-}
 
 // The admin's defaults for every search. A save of what is already saved is allowed: it also drops from the row what this
 // version no longer knows.

@@ -2,16 +2,16 @@ import { useMemo, useRef, useState } from "react";
 import type { PhotoChoiceState } from "@/hooks/use-photo-choice";
 import { type ChosenPhoto, encodeChosenPhoto } from "@/lib/photo-choice";
 import { blobToDataUrl } from "@/lib/photo-frame";
-import type { SearchResponse } from "@web/api";
-import type { FilterState } from "@web/format";
-import { changedKeys, type SettingsAnswer } from "@web/search-settings";
-import { settingsErrorText } from "@web/settings-text";
-import { errorTextFor } from "@web/text";
-import type { SearchSettingsChoice } from "@web/useSearchSettings";
-import type { SettingsSource } from "@web/useSettingsAnswer";
+import type { SearchResponse } from "@/core/api";
+import type { FilterState } from "@/core/format";
+import { changedKeys, type SettingsAnswer } from "@/core/search-settings";
+import { settingsErrorText } from "@/core/settings-text";
+import { errorTextFor } from "@/core/text";
+import type { SearchSettingsChoice } from "@/core/useSearchSettings";
+import type { SettingsSource } from "@/core/useSettingsAnswer";
 import { search } from "@/app/api";
 import { useOwnProducts } from "@/app/own-products";
-import { createSingleFlight, searchBody, searchFailure, type SearchState } from "@/app/search-form";
+import { createSingleFlight, searchBody, searchFailure, type SearchState, shownOf } from "@/app/search-form";
 import type { Loaded } from "@/app/use-load";
 
 export type PhotoSearchState = SearchState<ChosenPhoto>;
@@ -19,9 +19,9 @@ export type PhotoSearchState = SearchState<ChosenPhoto>;
 // A chosen photo in its frame, as the API takes it: a data URL of a JPEG, its longest side at most 1024 px
 const encodePhoto = async (photo: ChosenPhoto) => blobToDataUrl(await encodeChosenPhoto(photo));
 
-// The defaults read on this page in the shape the old screen's hook takes (@web/useSearchSettings): one rule of what a
-// search sends of its settings on both screens. A read again that fails keeps the defaults read before, as the old hook
-// does (web/src/useSettingsAnswer.ts): the manager's changes are kept against them, and a search still sends them. The
+// The defaults read on this page in the shape core/useSearchSettings.ts takes: one rule of what a search sends of its
+// settings. A read again that fails keeps the defaults read before: the manager's changes are kept against them, and a
+// search still sends them. The
 // error shows only when none were read yet, or after «Спробувати ще», which shows the loading first.
 export function useSettingsSource(loaded: Loaded<SettingsAnswer>): SettingsSource {
   const { state, reload, refresh, replace } = loaded;
@@ -55,7 +55,7 @@ export interface SearchRun {
 }
 
 // One search at a time (createSingleFlight): a second Enter or click before the answer sends nothing. Photos still being
-// read go with it (settled), and the previous results stay on screen, dimmed, until the new ones come.
+// read go with it (settled), and the previous results stay on screen until the new ones come, or under the error.
 export function useSearchRun({ query, photos, settings, onSettingsStale }: SearchRunInput): SearchRun {
   const own = useOwnProducts();
   const [state, setState] = useState<PhotoSearchState>({ kind: "idle" });
@@ -72,12 +72,13 @@ export function useSearchRun({ query, photos, settings, onSettingsStale }: Searc
       return;
     }
     setFormError(null);
-    setState((current) => ({ kind: "pending", previous: current.kind === "done" ? current.shown : null }));
+    setState((current) => ({ kind: "pending", previous: shownOf(current) }));
     let response: SearchResponse;
     try {
       response = await search(body);
     } catch (error) {
-      setState({ kind: "error", error: searchFailure(error, settings.value, chosen.length > 0) });
+      const failure = searchFailure(error, settings.value, chosen.length > 0);
+      setState((current) => ({ kind: "error", error: failure, previous: shownOf(current) }));
       return;
     }
     // Paid by now: nothing after this may turn the results into an error, which would ask for the search again
