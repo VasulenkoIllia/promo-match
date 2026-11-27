@@ -1,0 +1,100 @@
+import { type KeyboardEvent, type SubmitEvent, useId } from "react";
+import { useTranslation } from "react-i18next";
+import { PhotoInput } from "@/components/erp/photo-input";
+import { Button } from "@/components/ui/button";
+import { Field, FieldDescription, FieldError, FieldLabel } from "@/components/ui/field";
+import { Textarea } from "@/components/ui/textarea";
+import type { PhotoChoiceState } from "@/hooks/use-photo-choice";
+import type { SearchOptions } from "@web/api";
+import { type FilterState, parseMinStock, type SharedCategoryEntry } from "@web/format";
+import { type ErrorText, errorTextFor, searchErrorText, text } from "@web/text";
+import type { SearchSettingsChoice } from "@web/useSearchSettings";
+import { ErrorNote } from "@/app/ErrorNote";
+import { isSearchKey, MAX_TEXT_CHARS } from "@/app/search-form";
+import type { LoadState } from "@/app/use-load";
+import { Filters } from "./Filters";
+import { SettingsBlock } from "./SettingsBlock";
+
+interface QueryPanelProps {
+  photos: PhotoChoiceState;
+  maxPhotos: number;
+  query: string;
+  onQuery: (query: string) => void;
+  options: LoadState<SearchOptions>;
+  onRetryOptions: () => void;
+  filters: FilterState;
+  onFilters: (filters: FilterState) => void;
+  categories: Map<string, SharedCategoryEntry>;
+  settings: SearchSettingsChoice;
+  isPending: boolean;
+  formError: string | null;
+  onSearch: () => void;
+}
+
+// The search options could not be read: the filters say so, with the screen's words of the failure
+function optionsError(error: unknown): ErrorText {
+  const failed = errorTextFor(error, searchErrorText);
+  return { ...failed, message: `${text.options.failed} ${failed.message}` };
+}
+
+// The query of a search: photos, the text, the filters and this page's own settings (web/src/App.tsx)
+export function QueryPanel(props: QueryPanelProps) {
+  const { t } = useTranslation();
+  const { photos, maxPhotos, query, onQuery, options, filters, onFilters, settings, isPending, formError, onSearch } = props;
+  const queryId = useId();
+
+  const onSubmit = (event: SubmitEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    onSearch();
+  };
+
+  // A held Enter searches once
+  const onQueryKeyDown = (event: KeyboardEvent<HTMLTextAreaElement>) => {
+    const { key, shiftKey, keyCode, nativeEvent } = event;
+    if (!isSearchKey({ key, shiftKey, keyCode, isComposing: nativeEvent.isComposing })) return;
+    event.preventDefault();
+    if (!event.repeat) event.currentTarget.form?.requestSubmit();
+  };
+
+  return (
+    <form className="space-y-6" aria-label={t("search.formLabel")} noValidate onSubmit={onSubmit}>
+      <PhotoInput photos={photos} label={text.photo.heading} hint={text.photo.several(maxPhotos)} />
+      <Field>
+        <FieldLabel htmlFor={queryId}>{text.query.heading}</FieldLabel>
+        <Textarea
+          id={queryId}
+          rows={3}
+          maxLength={MAX_TEXT_CHARS}
+          placeholder={text.query.placeholder}
+          value={query}
+          aria-describedby={`${queryId}-hint`}
+          onChange={(event) => onQuery(event.target.value)}
+          onKeyDown={onQueryKeyDown}
+        />
+        <FieldDescription id={`${queryId}-hint`}>{text.query.hint}</FieldDescription>
+      </Field>
+      {options.kind === "loading" ? <p className="text-sm text-muted-foreground">{text.options.loading}</p> : null}
+      {options.kind === "error" ? (
+        <ErrorNote error={optionsError(options.error)}>
+          <Button variant="outline" size="sm" className="relative touch-target" onClick={props.onRetryOptions}>{t("common.retry")}</Button>
+        </ErrorNote>
+      ) : null}
+      {options.kind === "ok" ? (
+        <Filters
+          options={options.value}
+          value={filters}
+          onChange={onFilters}
+          categories={props.categories}
+          isMinStockInvalid={parseMinStock(filters.minStock) === "invalid"}
+        />
+      ) : null}
+      <SettingsBlock choice={settings} />
+      <div className="space-y-2">
+        <Button type="submit" disabled={isPending || options.kind !== "ok"} focusableWhenDisabled>
+          {isPending ? text.search.pending : text.search.button}
+        </Button>
+        {formError ? <FieldError>{formError}</FieldError> : null}
+      </div>
+    </form>
+  );
+}

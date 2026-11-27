@@ -14,7 +14,6 @@ import { PATHS, Shell } from "./Shell";
 
 const LoginPage = lazyWithPreload(() => import("@/pages/LoginPage").then((m) => m.LoginPage));
 const LinkPage = lazyWithPreload(() => import("@/pages/LinkPage").then((m) => m.LinkPage));
-const SearchPage = lazyWithPreload(() => import("@/pages/SearchPage").then((m) => m.SearchPage));
 const OwnProductsPage = lazyWithPreload(() => import("@/pages/OwnProductsPage").then((m) => m.OwnProductsPage));
 const SuppliersPage = lazyWithPreload(() => import("@/pages/SuppliersPage").then((m) => m.SuppliersPage));
 const UsersPage = lazyWithPreload(() => import("@/pages/UsersPage").then((m) => m.UsersPage));
@@ -103,7 +102,8 @@ const router = createBrowserRouter(
       children: [{
         element: <Shell />,
         children: [
-          { index: true, element: <SearchPage /> },
+          // The search is the shell's own: it stays mounted while another page is open (Shell.tsx)
+          { index: true, element: null },
           { path: PATHS.ownProducts, element: <OwnProductsPage /> },
           { path: PATHS.suppliers, element: <SuppliersPage /> },
           { path: PATHS.users, element: <AdminOnly><UsersPage /></AdminOnly> },

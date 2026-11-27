@@ -2,8 +2,10 @@
 // screen goes), each run as a call of the session on screen (session-guard.ts), and the sign-in's answers checked.
 import type { AuthFormFailure } from "@/components/erp/login-form";
 import {
-  ApiError, type ApiFailure, createOwnProduct as createOwnProductCall, fetchOwnProducts as fetchOwnProductsCall,
-  fetchSignedInUser, type NewOwnProduct, type Role, type SignedInUser, signIn as signInCall,
+  ApiError, type ApiFailure, createOwnProduct as createOwnProductCall, fetchModelLinks as fetchModelLinksCall,
+  fetchOptions as fetchOptionsCall, fetchOwnProducts as fetchOwnProductsCall, fetchSignedInUser, type GradeBody,
+  linkModel as linkModelCall, type LinkType, type NewOwnProduct, removeGrade as removeGradeCall, type Role,
+  search as searchCall, type SearchBody, setGrade as setGradeCall, type SignedInUser, signIn as signInCall,
   unlinkModel as unlinkModelCall,
 } from "@web/api";
 import type { SearchSettings } from "@web/search-settings";
@@ -132,3 +134,13 @@ export const fetchOwnProducts = (signal: AbortSignal) => guarded(() => fetchOwnP
 export const createOwnProduct = (input: NewOwnProduct) => guarded(() => createOwnProductCall(input));
 export const unlinkModel = (ownProductId: number, modelId: number) =>
   guarded(() => unlinkModelCall(ownProductId, modelId));
+export const linkModel = (ownProductId: number, modelId: number, type: LinkType) =>
+  guarded(() => linkModelCall(ownProductId, modelId, type));
+export const fetchModelLinks = (modelIds: number[], signal: AbortSignal) =>
+  guarded(() => fetchModelLinksCall(modelIds, signal));
+export const fetchSearchOptions = (signal: AbortSignal) => guarded(() => fetchOptionsCall(signal));
+// Each search is paid: the screen sends it once and never retries it
+export const search = (body: SearchBody) => guarded(() => searchCall(body));
+export const setGrade = (searchId: string, modelId: number, body: GradeBody) =>
+  guarded(() => setGradeCall(searchId, modelId, body));
+export const removeGrade = (searchId: string, modelId: number) => guarded(() => removeGradeCall(searchId, modelId));

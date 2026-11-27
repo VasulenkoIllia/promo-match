@@ -14,6 +14,8 @@ import { enRealtime } from "@/lib/i18n-en-realtime"
 import { enRichText } from "@/lib/i18n-en-rich-text"
 import { enTimeline } from "@/lib/i18n-en-timeline"
 import { enTrash } from "@/lib/i18n-en-trash"
+import { enBoard } from "@/lib/i18n-en-board"
+import { enPhotos } from "@/lib/i18n-en-photos"
 import { enSetup } from "@/lib/i18n-en-setup"
 import { enWizard } from "@/lib/i18n-en-wizard"
 import type { ErpUiTranslation } from "@/lib/i18n-uk"
@@ -1463,4 +1465,6 @@ export const en = {
   ...enPeriodLock,
   ...enDocumentGenerator,
   ...enTrash,
+  ...enBoard,
+  ...enPhotos,
 } satisfies ErpUiTranslation

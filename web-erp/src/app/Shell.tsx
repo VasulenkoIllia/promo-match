@@ -1,4 +1,4 @@
-import { Suspense, useEffect, useRef, useState } from "react";
+import { Suspense, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Link, Outlet, useLocation } from "react-router";
 import { AppShell, type NavGroup } from "@/components/erp/app-shell";
@@ -7,10 +7,13 @@ import { PageSkeleton } from "@/components/erp/page-state";
 import { UserMenu } from "@/components/erp/user-menu";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { ACTION_ICONS, MODULE_ICONS, STATUS_ICONS } from "@/lib/icons";
+import { lazyWithPreload } from "@/lib/lazy";
 import type { Role } from "@web/api";
 import { CreatedLinkProvider } from "./created-link";
 import { OwnProductsProvider, useOwnProducts } from "./own-products";
 import { useSession, useSignedInUser } from "./session";
+
+const SearchPage = lazyWithPreload(() => import("@/pages/SearchPage").then((m) => m.SearchPage));
 
 // The pages of the shell, by the first part of their path (src/app/App.tsx)
 export const PATHS = {
@@ -54,6 +57,24 @@ function navOf(role: Role, t: Translate, ownCount: number | undefined): NavGroup
   }];
 }
 
+// The page's scroll is shared and a short page cuts it: coming back to the search finds the place in its results, any
+// other page starts at its top. A scroll the browser makes as the search hides is not the search's.
+function usePageScroll(isSearch: boolean, pathname: string) {
+  const searchScroll = useRef(0);
+  const isSearchShown = useRef(isSearch);
+  useEffect(() => {
+    const save = () => {
+      if (isSearchShown.current) searchScroll.current = window.scrollY;
+    };
+    window.addEventListener("scroll", save, { passive: true });
+    return () => window.removeEventListener("scroll", save);
+  }, []);
+  useLayoutEffect(() => {
+    isSearchShown.current = isSearch;
+    window.scrollTo(0, isSearch ? searchScroll.current : 0);
+  }, [isSearch, pathname]);
+}
+
 function SignOutFailed() {
   const { t } = useTranslation();
   const Icon = STATUS_ICONS.destructive;
@@ -91,6 +112,12 @@ function Frame() {
 
   // The tab names the page: the sign-in card set its own title, and it would stay after the way in
   const active = activeOf(pathname);
+  const isSearch = active === "search";
+  // The search mounts when first opened and then stays, hidden under the other pages: its form and paid results outlive
+  // a move in the menu, as on the old screen's tabs
+  const [hasOpenedSearch, setHasOpenedSearch] = useState(isSearch);
+  if (isSearch && !hasOpenedSearch) setHasOpenedSearch(true);
+  usePageScroll(isSearch, pathname);
   useEffect(() => {
     document.title = active ? `${t(`nav.${active}`)} · ${t("app.title")}` : t("app.title");
   }, [active, t]);
@@ -117,6 +144,15 @@ function Frame() {
           <Outlet />
         </Suspense>
       </ErrorBoundary>
+      {hasOpenedSearch ? (
+        <div hidden={!isSearch}>
+          <ErrorBoundary>
+            <Suspense fallback={<PageSkeleton />}>
+              <SearchPage isActive={isSearch} />
+            </Suspense>
+          </ErrorBoundary>
+        </div>
+      ) : null}
     </AppShell>
   );
 }

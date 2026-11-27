@@ -18,9 +18,9 @@ import { useOwnProducts } from "@/app/own-products";
 import { usePageHeading } from "@/app/page-heading";
 import { ownProductErrorOf } from "@web/useOwnProducts";
 
-// The API's bounds (src/own-products/request.ts)
-const MAX_NAME_CHARS = 200;
-const MAX_CODE_CHARS = 60;
+// The API's bounds (src/own-products/request.ts), also for the link form of a search card
+export const MAX_NAME_CHARS = 200;
+export const MAX_CODE_CHARS = 60;
 
 function CreateCard() {
   const { t } = useTranslation();

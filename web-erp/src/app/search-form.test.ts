@@ -1,0 +1,116 @@
+import { describe, expect, it, vi } from "vitest";
+import { ApiError, type SearchOptions } from "@web/api";
+import type { SearchSettings } from "@web/search-settings";
+import { settingsText } from "@web/settings-text";
+import { text } from "@web/text";
+import {
+  createSingleFlight, EMPTY_FILTERS, initialModel, isSearchKey, type SearchForm, searchBody, searchFailure,
+} from "./search-form";
+
+const form = (overrides: Partial<SearchForm<string>> = {}): SearchForm<string> => ({
+  query: "", photos: [], filters: { ...EMPTY_FILTERS, model: "gemini" }, overrides: {}, ...overrides,
+});
+const encode = (photo: string) => Promise.resolve(`data:image/jpeg;base64,${photo}`);
+
+describe("searchBody", () => {
+  it("asks for a photo or a text", async () => {
+    expect(await searchBody(form({ query: "  " }), encode)).toBe(text.search.needInput);
+  });
+
+  it("says there is no model with a key", async () => {
+    expect(await searchBody(form({ query: "mug", filters: EMPTY_FILTERS }), encode)).toBe(text.search.noModel);
+  });
+
+  it("refuses a minimum stock that is not a whole number", async () => {
+    const filters = { ...EMPTY_FILTERS, model: "gemini", minStock: "1e3" };
+    expect(await searchBody(form({ query: "mug", filters }), encode)).toBe(text.filters.minStockInvalid);
+  });
+
+  it("names a photo that could not be prepared, rather than search without it", async () => {
+    const error = vi.spyOn(console, "error").mockImplementation(() => undefined);
+    const failing = () => Promise.reject(new Error("no canvas"));
+    expect(await searchBody(form({ photos: ["a"] }), failing)).toBe(text.search.imageFailed);
+    expect(error).toHaveBeenCalledOnce();
+    error.mockRestore();
+  });
+
+  it("sends the trimmed text, every photo in order, the changed settings and the most results", async () => {
+    const filters = { ...EMPTY_FILTERS, model: "gemini", sources: ["axpol"], minStock: " 50 " };
+    const body = await searchBody(form({ query: " red mug ", photos: ["a", "b"], filters, overrides: { photoOrder: "photo-heavier" } }), encode);
+    expect(body).toEqual({
+      text: "red mug",
+      images: ["data:image/jpeg;base64,a", "data:image/jpeg;base64,b"],
+      model: "gemini",
+      settings: { photoOrder: "photo-heavier" },
+      filters: { sources: ["axpol"], minStock: 50 },
+      limit: 100,
+    });
+  });
+
+  it("leaves out what the form does not set", async () => {
+    expect(await searchBody(form({ photos: ["a"] }), encode)).toEqual({
+      images: ["data:image/jpeg;base64,a"], model: "gemini", filters: {}, limit: 100,
+    });
+  });
+});
+
+describe("initialModel", () => {
+  const model = (name: string, isDefault: boolean, isConfigured: boolean) => ({ name, provider: "x", isDefault, isConfigured });
+  const options = (models: SearchOptions["models"]): SearchOptions => ({ models, sources: [], categories: [], sharedCategories: [] });
+
+  it("takes the default model with a key, else the first with a key, else none", () => {
+    expect(initialModel(options([model("a", false, true), model("b", true, true)]))).toBe("b");
+    expect(initialModel(options([model("a", true, false), model("b", false, true)]))).toBe("b");
+    expect(initialModel(options([model("a", true, false)]))).toBe("");
+  });
+});
+
+describe("isSearchKey", () => {
+  const key = (overrides: Partial<Parameters<typeof isSearchKey>[0]> = {}) => ({
+    key: "Enter", shiftKey: false, isComposing: false, keyCode: 13, ...overrides,
+  });
+
+  it("searches on Enter only, not with Shift nor while an input method composes", () => {
+    expect(isSearchKey(key())).toBe(true);
+    expect(isSearchKey(key({ shiftKey: true }))).toBe(false);
+    expect(isSearchKey(key({ isComposing: true }))).toBe(false);
+    expect(isSearchKey(key({ keyCode: 229 }))).toBe(false);
+    expect(isSearchKey(key({ key: "a" }))).toBe(false);
+  });
+});
+
+describe("searchFailure", () => {
+  const settings = { hasTextPhotoList: false, hasTextTextList: false } as SearchSettings;
+  const refused = new ApiError({ kind: "status", status: 400, detail: null });
+
+  it("names the switched-off text lists for a text alone refused", () => {
+    expect(searchFailure(refused, settings, false)).toEqual({ message: settingsText.noList, detail: null });
+  });
+
+  it("keeps the server's own refusal with a photo or a text list on", () => {
+    expect(searchFailure(refused, settings, true).message).not.toBe(settingsText.noList);
+    expect(searchFailure(refused, { ...settings, hasTextTextList: true }, false).message).not.toBe(settingsText.noList);
+  });
+});
+
+describe("createSingleFlight", () => {
+  it("drops a second task while one runs and runs the next one after", async () => {
+    const once = createSingleFlight();
+    let finish = () => {};
+    const first = vi.fn(() => new Promise<void>((resolve) => { finish = resolve; }));
+    const second = vi.fn(() => Promise.resolve());
+    const running = once(first);
+    expect(await once(second)).toBe(false);
+    finish();
+    expect(await running).toBe(true);
+    expect(await once(second)).toBe(true);
+    expect(first).toHaveBeenCalledTimes(1);
+    expect(second).toHaveBeenCalledTimes(1);
+  });
+
+  it("frees the next task after a failed one", async () => {
+    const once = createSingleFlight();
+    await expect(once(() => Promise.reject(new Error("down")))).rejects.toThrow("down");
+    expect(await once(() => Promise.resolve())).toBe(true);
+  });
+});

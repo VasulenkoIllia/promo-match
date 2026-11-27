@@ -68,6 +68,7 @@ import {
   IdCard,
   Info,
   KeyRound,
+  Kanban,
   Keyboard,
   Landmark,
   Languages,
@@ -485,10 +486,11 @@ export const SHELL_ICONS = {
 } satisfies Record<string, LucideIcon>
 
 /**
- * Подання списку (ADR-0091): та сама вибірка таблицею чи картками. Нове подання (дошка, календар) додає
- * свою іконку сюди разом із собою: словник — у вхідному чанку застосунку.
+ * Подання списку (ADR-0091): та сама вибірка таблицею, картками чи дошкою (templates/board, ADR-0100).
+ * Нове подання (календар) додає свою іконку сюди разом із собою: словник — у вхідному чанку застосунку.
  */
 export const LAYOUT_ICONS = {
   table: Table2,
   cards: LayoutGrid,
+  board: Kanban,
 } satisfies Record<string, LucideIcon>

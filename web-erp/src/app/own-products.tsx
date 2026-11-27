@@ -1,20 +1,67 @@
-import { createContext, type ReactNode, useCallback, useContext, useMemo } from "react";
-import type { NewOwnProduct, OwnProduct, OwnProductList } from "@web/api";
-import { createOwnProduct, fetchOwnProducts, unlinkModel } from "./api";
+import { createContext, type ReactNode, useCallback, useContext, useMemo, useRef, useState } from "react";
+import type { LinkType, ModelLink, NewOwnProduct, OwnProduct, OwnProductList } from "@web/api";
+import { linksByModel } from "@web/format";
+import { createOwnProduct, fetchModelLinks, fetchOwnProducts, linkModel, unlinkModel } from "./api";
+import { isUnauthorized } from "./session-guard";
 import { type Loaded, useLoad } from "./use-load";
 
-// The own products of the shell: its menu counts them, their page shows them, and the search's cards will mark them. The
-// list is read again after every change, so they cannot disagree.
+// The own products of the shell: its menu counts them, their page shows them, and the search's cards mark the models
+// linked to them. The list and the marks are read again after every change, so they cannot disagree.
 interface OwnProducts extends Pick<Loaded<OwnProductList>, "state" | "reload"> {
-  // These two throw the call's error: the form that called shows it
+  // The links of the models the search shows, for the marks on their cards
+  linksOfModels: ReadonlyMap<number, ModelLink[]>;
+  hasMarksFailed: boolean;
+  // The models a new search shows
+  showModels: (modelIds: number[]) => void;
+  // These three throw the call's error: the form that called shows it
   create: (input: NewOwnProduct) => Promise<OwnProduct>;
+  link: (ownProductId: number, modelId: number, type: LinkType) => Promise<void>;
   unlink: (ownProductId: number, modelId: number) => Promise<void>;
+}
+
+interface Marks {
+  byModel: ReadonlyMap<number, ModelLink[]>;
+  hasFailed: boolean;
+}
+
+const NO_MARKS: Marks = { byModel: new Map(), hasFailed: false };
+
+// The marks of the models on screen; a read that a newer one replaced is aborted, so its late answer does not
+// overwrite the newer one
+function useMarks() {
+  const [marks, setMarks] = useState<Marks>(NO_MARKS);
+  const shownModels = useRef<number[]>([]);
+  const reading = useRef<AbortController | null>(null);
+
+  const readMarks = useCallback(async () => {
+    reading.current?.abort();
+    const controller = new AbortController();
+    reading.current = controller;
+    const modelIds = shownModels.current;
+    try {
+      const links = modelIds.length ? await fetchModelLinks(modelIds, controller.signal) : [];
+      if (!controller.signal.aborted) setMarks({ byModel: linksByModel(links), hasFailed: false });
+    } catch (error) {
+      if (controller.signal.aborted) return;
+      // A 401 ends the session on screen (session-guard.ts): nothing for the console
+      if (!isUnauthorized(error)) console.error(error);
+      setMarks((current) => ({ ...current, hasFailed: true }));
+    }
+  }, []);
+
+  const showModels = useCallback((modelIds: number[]) => {
+    shownModels.current = modelIds;
+    void readMarks();
+  }, [readMarks]);
+
+  return { marks, readMarks, showModels };
 }
 
 const OwnProductsContext = createContext<OwnProducts | null>(null);
 
 export function OwnProductsProvider({ children }: { children: ReactNode }) {
   const { state, reload, refresh } = useLoad(fetchOwnProducts);
+  const { marks, readMarks, showModels } = useMarks();
 
   const create = useCallback(async (input: NewOwnProduct) => {
     const product = await createOwnProduct(input);
@@ -22,12 +69,20 @@ export function OwnProductsProvider({ children }: { children: ReactNode }) {
     return product;
   }, [refresh]);
 
+  const link = useCallback(async (ownProductId: number, modelId: number, type: LinkType) => {
+    await linkModel(ownProductId, modelId, type);
+    await Promise.all([refresh(), readMarks()]);
+  }, [refresh, readMarks]);
+
   const unlink = useCallback(async (ownProductId: number, modelId: number) => {
     await unlinkModel(ownProductId, modelId);
-    await refresh();
-  }, [refresh]);
+    await Promise.all([refresh(), readMarks()]);
+  }, [refresh, readMarks]);
 
-  const value = useMemo(() => ({ state, reload, create, unlink }), [state, reload, create, unlink]);
+  // The same object until something changes: the search's cards are memoized on it
+  const value = useMemo(() => ({
+    state, reload, linksOfModels: marks.byModel, hasMarksFailed: marks.hasFailed, showModels, create, link, unlink,
+  }), [state, reload, marks, showModels, create, link, unlink]);
   return <OwnProductsContext value={value}>{children}</OwnProductsContext>;
 }
 

@@ -1,0 +1,117 @@
+// The search form of the new screen as data: what it sends and what a refusal says. The rules and words are the old
+// screen's (web/src/App.tsx, @web/format, @web/text); the photos come from the kit's field here, so their encoding is
+// given by the caller. Pure.
+import { ApiError, type FactFilters, type SearchBody, type SearchFilters, type SearchOptions, type SearchResponse } from "@web/api";
+import { apiFilters, type FilterState, MAX_RESULTS, parseMinStock } from "@web/format";
+import { hasNoListFor, type SearchSettings } from "@web/search-settings";
+import { settingsText } from "@web/settings-text";
+import { type ErrorText, errorTextFor, searchErrorText, text } from "@web/text";
+
+// The API's bound for the text (src/search/request.ts)
+export const MAX_TEXT_CHARS = 1_000;
+// What a browser gives as the key code of a key an input method takes
+const IME_KEY_CODE = 229;
+const BAD_REQUEST = 400;
+
+export const EMPTY_FILTERS: FilterState = {
+  sources: [], supplierCategories: [], sharedCategories: [], minStock: "", model: "", facts: {},
+};
+
+// A search on screen and what it was made of: its suggestions apply to that form only
+export interface ShownSearch<Photo> {
+  // A new search draws new cards, rather than keeping the photo picked in a card of the last one
+  id: number;
+  response: SearchResponse;
+  query: string;
+  photos: readonly Photo[];
+  categories: string[];
+  // The fact filters of the search shown
+  facts: FactFilters;
+  // All its filters as they were sent: a grade keeps them
+  filters: SearchFilters;
+}
+
+export type SearchState<Photo> =
+  | { kind: "idle" }
+  // The previous results stay on screen, dimmed, until the new ones come
+  | { kind: "pending"; previous: ShownSearch<Photo> | null }
+  | { kind: "done"; shown: ShownSearch<Photo> }
+  | { kind: "error"; error: ErrorText };
+
+export interface SearchForm<Photo> {
+  query: string;
+  photos: readonly Photo[];
+  filters: FilterState;
+  // The settings changed on the search screen only (@web/useSearchSettings, overrides)
+  overrides: Partial<SearchSettings>;
+}
+
+// The default model when it has a key, or the first one with a key
+export function initialModel(options: SearchOptions): string {
+  const configured = options.models.filter((model) => model.isConfigured);
+  return (configured.find((model) => model.isDefault) ?? configured[0])?.name ?? "";
+}
+
+interface QueryKey {
+  key: string;
+  shiftKey: boolean;
+  isComposing: boolean;
+  keyCode: number;
+}
+
+// Enter searches and Shift+Enter starts a new line (managers' test, 2026-11-23). A key that ends an IME composition is
+// no search: Safari ends it before that keydown, which then says only keyCode 229. A held Enter is the caller's.
+export function isSearchKey({ key, shiftKey, isComposing, keyCode }: QueryKey): boolean {
+  return key === "Enter" && !shiftKey && !isComposing && keyCode !== IME_KEY_CODE;
+}
+
+// The body of a search from the form, or what is missing from it. encode: a photo in its frame as a data URL of a JPEG.
+export async function searchBody<Photo>(
+  form: SearchForm<Photo>, encode: (photo: Photo) => Promise<string>,
+): Promise<SearchBody | string> {
+  const trimmed = form.query.trim();
+  if (!trimmed && !form.photos.length) return text.search.needInput;
+  if (!form.filters.model) return text.search.noModel;
+  const minStock = parseMinStock(form.filters.minStock);
+  if (minStock === "invalid") return text.filters.minStockInvalid;
+  let images: string[];
+  try {
+    images = await Promise.all(form.photos.map(encode));
+  } catch (error) {
+    console.error(error);
+    return text.search.imageFailed;
+  }
+  return {
+    ...(trimmed ? { text: trimmed } : {}),
+    ...(images.length ? { images } : {}),
+    model: form.filters.model,
+    ...(Object.keys(form.overrides).length ? { settings: form.overrides } : {}),
+    filters: apiFilters(form.filters, minStock),
+    limit: MAX_RESULTS,
+  };
+}
+
+// The server refuses a text alone with both text lists off (400) unless a code in it finds a model, so the screen sends
+// such a search and names the cause when it comes back refused
+export function searchFailure(error: unknown, settings: SearchSettings | null, hasPhoto: boolean): ErrorText {
+  const isRefused = error instanceof ApiError && error.failure.kind === "status" && error.failure.status === BAD_REQUEST;
+  return isRefused && settings && hasNoListFor(settings, hasPhoto)
+    ? { message: settingsText.noList, detail: null }
+    : errorTextFor(error, searchErrorText);
+}
+
+// One search at a time: each is paid, so a second press while one runs, or while its photos are still read, is dropped
+// rather than queued. Settles with whether the task ran; a failed task frees the next one too.
+export function createSingleFlight(): (task: () => Promise<void>) => Promise<boolean> {
+  let isRunning = false;
+  return async (task) => {
+    if (isRunning) return false;
+    isRunning = true;
+    try {
+      await task();
+      return true;
+    } finally {
+      isRunning = false;
+    }
+  };
+}

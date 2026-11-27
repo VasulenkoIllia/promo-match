@@ -34,8 +34,9 @@ function Mark({ text }: { text: string | null }) {
   return text ? <Badge variant="outline" className="ml-2 font-normal">{text}</Badge> : null;
 }
 
-// One setting: a switch, or a list of its values; names and hints in the old screen's words (@web/settings-text)
-function SettingField({ settingKey, value, mark, onChange }: SettingFieldProps) {
+// One setting: a switch, or a list of its values; names and hints in the old screen's words (@web/settings-text). The
+// search screen's own block of settings shows the same fields (src/search/SettingsBlock.tsx).
+export function SettingField({ settingKey, value, mark, onChange }: SettingFieldProps) {
   const id = useId();
   const choices = SETTING_CHOICES[settingKey];
   if (!choices) {
