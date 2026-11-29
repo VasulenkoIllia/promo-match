@@ -1,0 +1,16 @@
+# gitleaks (CI job security, docs/deployment.md): the default rules, read from the repository root.
+[extend]
+useDefault = true
+
+# web-erp/kit-files.json is written by the erp-ui kit's command: kit file paths and the sha256 of each. Paths such as
+# password.ts or api.ts next to a 64-character hex hash read as generic-api-key. Only such hashes in this file pass.
+# The allowlist sits on the rule: a global one with `paths` skips the whole file whatever the condition (gitleaks 8.30).
+[[rules]]
+id = "generic-api-key"
+
+[[rules.allowlists]]
+description = "sha256 of the erp-ui kit files"
+condition = "AND"
+paths = ['''^web-erp/kit-files\.json$''']
+regexTarget = "secret"
+regexes = ['''^[0-9a-f]{64}$''']
