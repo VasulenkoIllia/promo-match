@@ -18,6 +18,7 @@ const SearchPage = lazyWithPreload(() => import("@/pages/SearchPage").then((m) =
 // The pages of the shell, by the first part of their path (src/app/App.tsx)
 export const PATHS = {
   search: "/",
+  catalog: "/catalog",
   ownProducts: "/own-products",
   suppliers: "/suppliers",
   users: "/users",
@@ -39,6 +40,7 @@ function navOf(role: Role, t: Translate, ownCount: number | undefined): NavGroup
     label: t("nav.main"),
     items: [
       { id: "search", label: t("nav.search"), shortLabel: t("nav.searchShort"), href: PATHS.search, icon: ACTION_ICONS.search, mobile: true },
+      { id: "catalog", label: t("nav.catalog"), shortLabel: t("nav.catalogShort"), href: PATHS.catalog, icon: MODULE_ICONS.F5, mobile: true },
       {
         id: "ownProducts", label: t("nav.ownProducts"), shortLabel: t("nav.ownProductsShort"), href: PATHS.ownProducts,
         icon: MODULE_ICONS.F1, badge: ownCount, mobile: true,

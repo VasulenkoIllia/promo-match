@@ -43,7 +43,8 @@ function priceStops(snapshot: NormalizedCatalog, sizes: Sizes, promotionsCount: 
 // The products come in pages: the snapshot is complete only when every page added up to the count the first one gave
 // and no index came twice (a record that moved between pages while they were read). The promotions price the products,
 // so a cut or reshaped list of them stops the import before anything is written: yesterday's prices stay.
-async function fetchCatalog(credentials: Credentials, context: FetchContext): Promise<CatalogSnapshot> {
+async function fetchCatalog(credentials: Credentials, discountPercent: number, context: FetchContext):
+  Promise<CatalogSnapshot> {
   const client = new BluecollectionClient(credentials, context.secrets, context.signal);
   const products = await client.readAll("client-products/");
   context.log(`bluecollection products: ${products.records.length} of ${products.count} in ${products.pages} pages, ${(products.bytes / BYTES_PER_MB).toFixed(1)} MB`);
@@ -54,7 +55,7 @@ async function fetchCatalog(credentials: Credentials, context: FetchContext): Pr
   const snapshot = normalizeBluecollection({
     products: products.records, categories: categories.records, subcategories: subcategories.records,
     promotions: promotions.records,
-  });
+  }, discountPercent);
   const sizes = { products: products.records.length, read: promotions.records.length, current: snapshot.fetched.promotions ?? 0 };
   const stops = priceStops(snapshot, sizes, promotions.count);
   if (stops.length) throw new FeedError(`bluecollection: prices not written, yesterday's stay: ${stops.join("; ")}`);
@@ -63,10 +64,11 @@ async function fetchCatalog(credentials: Credentials, context: FetchContext): Pr
   return { ...snapshot, warnings: [...snapshot.warnings, ...warnings], isComplete };
 }
 
-export function bluecollectionAdapter(credentials: Credentials): SupplierAdapter {
+export function bluecollectionAdapter(credentials: Credentials, discountPercent: number): SupplierAdapter {
   return {
     source: { code: "bluecollection", name: "Blue Collection", kind: "supplier" },
-    fetchCatalog: (context) => fetchCatalog(credentials, context),
+    discountPercent,
+    fetchCatalog: (context) => fetchCatalog(credentials, discountPercent, context),
     probe: (context) => {
       context.log("bluecollection: nothing to probe, see pnpm run smoke:suppliers --only bluecollection");
       return Promise.resolve();

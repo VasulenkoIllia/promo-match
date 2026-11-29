@@ -1,5 +1,6 @@
 import { useMemo } from "react";
 import { useTranslation } from "react-i18next";
+import { Link } from "react-router";
 import { DataTable } from "@/components/erp/data-table";
 import { PageHeader } from "@/components/erp/page-header";
 import { PageState } from "@/components/erp/page-state";
@@ -9,16 +10,18 @@ import { useFormat } from "@/lib/format";
 import { ACTION_ICONS, STATUS_ICONS } from "@/lib/icons";
 import type { SupplierStatus } from "@/core/suppliers-api";
 import {
-  type CellLine, catalogLines, categoryLines, importLines, stockLines, suppliersErrorText, vectorLines,
+  type CellLine, catalogLines, categoryLines, importLines, scheduleLines, stockLines, suppliersErrorText, vectorLines,
 } from "@/core/suppliers-text";
 import { errorTextFor } from "@/core/text";
 import { fetchSuppliers } from "@/app/api";
 import { ErrorNote } from "@/app/ErrorNote";
 import { usePageHeading } from "@/app/page-heading";
+import { PATHS } from "@/app/Shell";
 import { useLoad } from "@/app/use-load";
 
-// A cell of a few lines; a line that needs someone's attention has an icon and says so, not a colour alone
-function Lines({ lines }: { lines: CellLine[] }) {
+// A cell of a few lines; a line that needs someone's attention has an icon and says so, not a colour alone. The
+// supplier's card (SupplierPage.tsx) shows the same lines
+export function Lines({ lines }: { lines: CellLine[] }) {
   const { t } = useTranslation();
   const Warn = STATUS_ICONS.warning;
   return (
@@ -34,7 +37,7 @@ function Lines({ lines }: { lines: CellLine[] }) {
   );
 }
 
-type LinesColumn = "catalog" | "import" | "stock" | "vectors" | "categories";
+type LinesColumn = "catalog" | "import" | "stock" | "vectors" | "categories" | "schedule";
 
 // The supplier's state in the words of core/suppliers-text.ts, one column per part of it
 function useColumns(): DataTableColumn<SupplierStatus>[] {
@@ -45,12 +48,24 @@ function useColumns(): DataTableColumn<SupplierStatus>[] {
       minWidth: 12, overflow: "wrap",
     });
     return [
-      { id: "name", header: t("suppliers.columns.name"), cell: (supplier) => supplier.name, sticky: true, card: "title" },
+      {
+        id: "name", header: t("suppliers.columns.name"), sticky: true, card: "title",
+        cell: (supplier) => (
+          <Link
+            to={`${PATHS.suppliers}/${encodeURIComponent(supplier.code)}`}
+            className="text-primary underline-offset-4 hover:underline"
+            aria-label={t("suppliers.openCard", { name: supplier.name })}
+          >
+            {supplier.name}
+          </Link>
+        ),
+      },
       cell("catalog", catalogLines),
       cell("import", importLines),
       cell("stock", stockLines),
       cell("vectors", vectorLines),
       cell("categories", categoryLines),
+      cell("schedule", scheduleLines),
     ];
   }, [t]);
 }

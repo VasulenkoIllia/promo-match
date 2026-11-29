@@ -7,6 +7,8 @@ import { registerAdminRoutes, registerLinkRoutes } from "./auth/admin-routes.js"
 import {
   type AuthOptions, refuseCrossSite, registerSessionRoutes, registerSignInRoute, requireAdmin, requireUser,
 } from "./auth/routes.js";
+import { registerCatalogRoutes } from "./catalog/routes.js";
+import type { CatalogService } from "./catalog/store.js";
 import { registerGradeRoutes } from "./grades/routes.js";
 import type { GradesService } from "./grades/store.js";
 import { registerOwnProductRoutes } from "./own-products/routes.js";
@@ -20,6 +22,8 @@ import { registerAdminSettingsRoutes, registerSettingsRoutes } from "./search/se
 import type { SearchSettingsService } from "./search/settings-store.js";
 import type { SuppliersService } from "./suppliers/overview.js";
 import { registerSupplierRoutes } from "./suppliers/overview-routes.js";
+import type { SupplierSettingsService } from "./suppliers/settings.js";
+import { registerAdminSupplierRoutes } from "./suppliers/settings-routes.js";
 
 export interface AppOptions {
   logLevel?: string;
@@ -46,8 +50,12 @@ export interface AppOptions {
   ownProducts?: OwnProductsService;
   // The grades of found models (/api/search/grades); unset, the app has none
   grades?: GradesService;
-  // The «Постачальники» screen's overview (/api/suppliers), for every signed-in role; unset, the app has none
+  // The «Постачальники» screen's overview and cards (/api/suppliers), for every signed-in role; unset, the app has none
   suppliers?: SuppliersService;
+  // Saving a supplier's settings (/api/admin/suppliers/:code/settings); unset, the app has none
+  supplierSettings?: SupplierSettingsService;
+  // The suppliers' catalogue (/api/catalog), for every signed-in role; unset, the app has none
+  catalog?: CatalogService;
   // Makito photos through the server (/api/photos/makito), which adds the token; unset, the app has none
   supplierPhotos?: SupplierPhotos;
   // Macma and Easy Gifts photos out of their ZIP archives (/api/photos/promotray); unset, the app has none
@@ -150,7 +158,10 @@ export function buildApp(options: AppOptions = {}): FastifyInstance {
     });
   }
 
-  const { auth, users, search, searchSettings, ownProducts, grades, suppliers, supplierPhotos, archivePhotos, photoStoreDir } = options;
+  const {
+    auth, users, search, searchSettings, ownProducts, grades, suppliers, supplierSettings, catalog, supplierPhotos,
+    archivePhotos, photoStoreDir,
+  } = options;
   if (auth) {
     app.decorateRequest("user", null);
     registerSignInRoute(app, auth);
@@ -170,15 +181,17 @@ export function buildApp(options: AppOptions = {}): FastifyInstance {
       if (ownProducts) registerOwnProductRoutes(signedIn, ownProducts);
       if (grades) registerGradeRoutes(signedIn, grades);
       if (suppliers) registerSupplierRoutes(signedIn, suppliers);
+      if (catalog) registerCatalogRoutes(signedIn, catalog);
       if (supplierPhotos) registerPhotoRoutes(signedIn, supplierPhotos);
       if (archivePhotos) registerPhotoRoutes(signedIn, archivePhotos, ARCHIVE_PHOTO_PATH, "macma");
       if (photoStoreDir) registerStoredPhotoRoute(signedIn, photoStoreDir);
       // A scope inside it: its hook runs after the session's, and every route there is the admin's alone
-      if (users || searchSettings) {
+      if (users || searchSettings || supplierSettings) {
         void signedIn.register((admin, _adminOptions, adminDone) => {
           admin.addHook("onRequest", requireAdmin);
           if (users) registerAdminRoutes(admin, users);
           if (searchSettings) registerAdminSettingsRoutes(admin, searchSettings);
+          if (supplierSettings) registerAdminSupplierRoutes(admin, supplierSettings);
           adminDone();
         });
       }

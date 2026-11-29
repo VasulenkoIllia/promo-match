@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { BLUECOLLECTION_DISCOUNT_PERCENT } from "../discounts.js";
 import { bluecollectionAdapter } from "./adapter.js";
 
 // The pages of client-products and promo-prices against a mocked network: the snapshot is complete only when each adds
@@ -31,46 +32,46 @@ afterEach(() => {
 describe("bluecollectionAdapter", () => {
   it("is complete when the pages add up to the count", async () => {
     serve([product("02003-03"), product("02003-12")], 2);
-    const snapshot = await bluecollectionAdapter(credentials).fetchCatalog(context());
+    const snapshot = await bluecollectionAdapter(credentials, BLUECOLLECTION_DISCOUNT_PERCENT).fetchCatalog(context());
     expect(snapshot).toMatchObject({ isComplete: true, warnings: [] });
   });
 
   it("is not complete, so nothing is marked inactive, when records are missing or an index comes twice", async () => {
     serve([product("02003-03")], 2);
-    const short = await bluecollectionAdapter(credentials).fetchCatalog(context());
+    const short = await bluecollectionAdapter(credentials, BLUECOLLECTION_DISCOUNT_PERCENT).fetchCatalog(context());
     expect(short).toMatchObject({ isComplete: false, warnings: ["products: 1 records read, the first page said 2"] });
     serve([product("02003-03"), product("02003-03")], 2);
-    expect(await bluecollectionAdapter(credentials).fetchCatalog(context())).toMatchObject({ isComplete: false });
+    expect(await bluecollectionAdapter(credentials, BLUECOLLECTION_DISCOUNT_PERCENT).fetchCatalog(context())).toMatchObject({ isComplete: false });
   });
 
   it("writes nothing when the promotions are cut or one comes twice, as their indexes would show a higher price", async () => {
     serve([product("02003-03")], 1, { results: [promotion("02003-03")], count: 2 });
-    await expect(bluecollectionAdapter(credentials).fetchCatalog(context()))
+    await expect(bluecollectionAdapter(credentials, BLUECOLLECTION_DISCOUNT_PERCENT).fetchCatalog(context()))
       .rejects.toThrow("prices not written, yesterday's stay: promotions: 1 records read, the first page said 2");
     serve([product("02003-03")], 1, { results: [promotion("02003-03"), promotion("02003-03")], count: 2 });
-    await expect(bluecollectionAdapter(credentials).fetchCatalog(context())).rejects.toThrow("1 records with a repeated index");
+    await expect(bluecollectionAdapter(credentials, BLUECOLLECTION_DISCOUNT_PERCENT).fetchCatalog(context())).rejects.toThrow("1 records with a repeated index");
   });
 
   it("writes nothing when a list changed its shape, not on a few odd records", async () => {
     const plain = (index: string) => ({ ...product(index), discount_prices: undefined });
     serve([plain("02003-03")], 1);
-    await expect(bluecollectionAdapter(credentials).fetchCatalog(context()))
+    await expect(bluecollectionAdapter(credentials, BLUECOLLECTION_DISCOUNT_PERCENT).fetchCatalog(context()))
       .rejects.toThrow("discount_prices values other than true or false: 1 of 1");
     const renamed = { ...promotion("02003-03"), index: undefined, product_index: "02003-03" };
     serve([product("02003-03")], 1, { results: [renamed], count: 1 });
-    await expect(bluecollectionAdapter(credentials).fetchCatalog(context())).rejects.toThrow("promotions records without index");
+    await expect(bluecollectionAdapter(credentials, BLUECOLLECTION_DISCOUNT_PERCENT).fetchCatalog(context())).rejects.toThrow("promotions records without index");
     const onPromotion = { ...product("02003-03"), price_source: "promo" };
     serve([onPromotion], 1, { results: [], count: 0 });
-    await expect(bluecollectionAdapter(credentials).fetchCatalog(context()))
+    await expect(bluecollectionAdapter(credentials, BLUECOLLECTION_DISCOUNT_PERCENT).fetchCatalog(context()))
       .rejects.toThrow("promo prices without a current promotion: 1 of 1 (e.g. 02003-03)");
     const many = Array.from({ length: 30 }, (_, index) => product(`02003-${index}`));
     serve([...many, plain("02004")], 31);
-    expect(await bluecollectionAdapter(credentials).fetchCatalog(context())).toMatchObject({ isComplete: true });
+    expect(await bluecollectionAdapter(credentials, BLUECOLLECTION_DISCOUNT_PERCENT).fetchCatalog(context())).toMatchObject({ isComplete: true });
   });
 
   it("prices an index by its promotion", async () => {
     serve([product("02003-03"), product("02003-12")], 2, { results: [promotion("02003-03")], count: 1 });
-    const snapshot = await bluecollectionAdapter(credentials).fetchCatalog(context());
+    const snapshot = await bluecollectionAdapter(credentials, BLUECOLLECTION_DISCOUNT_PERCENT).fetchCatalog(context());
     expect(snapshot.isComplete).toBe(true);
     const primary = snapshot.models[0]?.variants.map((variant) => variant.prices.find((price) => price.isPrimary)?.amount);
     expect(primary).toEqual(["0.05", "0.066"]);

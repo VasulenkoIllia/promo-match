@@ -1,6 +1,7 @@
 // Axpol records in the shared model. One Product.List record is one variant (a colour or a size); splitCode reads
 // its model from CodeERP. Stock and printing join by CodeERP.
 import { Checks, compareCodes, hasLeftoverEntity } from "../checks.js";
+import { AXPOL_DISCOUNT_PERCENT } from "../discounts.js";
 import {
   cleanText, isBlank, localized, parseGrams, parseInteger, parseUrl, rawRecords, restOf,
 } from "../normalize.js";
@@ -15,9 +16,6 @@ const LOCALIZED_FIELDS = ["Title", "Description", "Material", "MainCategory", "S
 const CURRENCY = "EUR";
 // GBP prices of the German site: 0.00 in its answer, not a price we buy at, so left out
 const LEFT_OUT = ["NetPriceGBP", "CatalogPriceGBP"];
-// Axpol 2026-11-18: its API prices are the agencies' base prices, ours is the net price less this, but for the
-// promotion and sale prices it marks with 1 (owner's decision 2026-11-19, docs/decisions.md)
-export const AXPOL_DISCOUNT_PERCENT = 25;
 const FLAG_ON = 1;
 const FLAG_OFF = 0;
 const PERCENT = 100;
@@ -97,8 +95,10 @@ function hasNoDiscount(record: Record<string, unknown>, checks: Checks, sku: str
 }
 
 // Our net price is primary (owner's decisions 2026-10-28 and 2026-11-19), the catalogue price goes beside it. A price
-// of 0 means none.
-export function axpolPrices(record: Record<string, unknown>, checks: Checks): PriceInput[] {
+// of 0 means none. Axpol 2026-11-18: its API prices are the agencies' base prices, ours is the net price less our
+// discount (src/suppliers/discounts.ts), but for the promotion and sale prices it marks with 1.
+export function axpolPrices(record: Record<string, unknown>, checks: Checks, discountPercent = AXPOL_DISCOUNT_PERCENT):
+  PriceInput[] {
   const sku = cleanText(record.CodeERP) ?? undefined;
   const base = { currency: CURRENCY, minQuantity: 1, validUntil: null };
   const prices: PriceInput[] = [];
@@ -107,7 +107,7 @@ export function axpolPrices(record: Record<string, unknown>, checks: Checks): Pr
   if (net !== null && !PLAIN_DECIMAL.test(net)) {
     checks.add("NetPriceEUR prices not in plain digits", sku);
   } else if (net !== null) {
-    const amount = hasNoDiscount(record, checks, sku) ? net : lessPercent(net, AXPOL_DISCOUNT_PERCENT);
+    const amount = hasNoDiscount(record, checks, sku) ? net : lessPercent(net, discountPercent);
     prices.push({ ...base, kind: "net", amount, isPrimary: true });
   }
   const catalog = checks.amount("CatalogPriceEUR prices", record.CatalogPriceEUR, sku);
@@ -203,7 +203,7 @@ function photosOf(group: [string, Record<string, unknown>][], checks: Checks): P
 function variantOf(sku: string, record: Record<string, unknown>, feeds: JoinedFeeds, checks: Checks): VariantInput {
   const { color, size } = splitCode(sku);
   const stock = axpolStock(feeds.stock.get(sku), checks);
-  const prices = axpolPrices(record, checks);
+  const prices = axpolPrices(record, checks, feeds.discountPercent);
   if (!stock) checks.add("variants without stock", sku);
   if (!prices.some((price) => price.isPrimary)) checks.add("variants without a net price", sku);
   return {
@@ -226,6 +226,7 @@ function variantOf(sku: string, record: Record<string, unknown>, feeds: JoinedFe
 interface JoinedFeeds {
   stock: Map<string, Record<string, unknown>>;
   printing: Map<string, Record<string, unknown>>;
+  discountPercent: number;
 }
 
 function modelOf(code: string, group: [string, Record<string, unknown>][], feeds: JoinedFeeds, checks: Checks): ModelInput {
@@ -263,9 +264,11 @@ function modelOf(code: string, group: [string, Record<string, unknown>][], feeds
 }
 
 // Variants grouped into models, sorted by code so a repeated import builds the same rows
-export function normalizeAxpol(feeds: AxpolFeeds): NormalizedCatalog {
+export function normalizeAxpol(feeds: AxpolFeeds, discountPercent = AXPOL_DISCOUNT_PERCENT): NormalizedCatalog {
   const checks = new Checks();
-  const joined = { stock: byCode(feeds.stock, "Stock.List", checks), printing: byCode(feeds.printing, "Printing.List", checks) };
+  const joined = {
+    stock: byCode(feeds.stock, "Stock.List", checks), printing: byCode(feeds.printing, "Printing.List", checks), discountPercent,
+  };
   const variants = new Map<string, Record<string, unknown>>();
   for (const [productId, record] of feeds.products) {
     const sku = cleanText(record.CodeERP);

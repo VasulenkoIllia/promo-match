@@ -1,7 +1,8 @@
 // One-off jobs of the same image, picked by WORKER (src/main.ts). WORKER=import runs the catalogue import:
 //   pnpm run import:catalog [--dry-run] [--only axpol|midocean|inspirion|bluecollection|makito|macma|easygifts|anda] [--probe] [--allow-mass-deactivation]
 // --dry-run reads the suppliers and the database and writes nothing; --probe only sends the small reads that find
-// the APIs' limits. Supplier APIs are read only. Macma, Easy Gifts and the paused Makito are read with --only alone.
+// the APIs' limits. Supplier APIs are read only. Without --only the run reads the suppliers whose settings on the card
+// say so for this day (src/suppliers/settings.ts, nightlyPlan); --only reads that one, paused or not.
 // WORKER=embed makes the vectors of photos and texts and the photos' reduced copies in PHOTO_STORE_DIR
 // (docs/integrations.md, «Ембедінги каталогу», «Сховище зменшених фото»):
 //   pnpm run embed:catalog [--dry-run] [--only axpol|midocean|inspirion|bluecollection|makito|macma|easygifts|anda] [--limit <n>] [--retry-failed]
@@ -20,8 +21,9 @@ import { budgetFromEnv, PROVIDER_CODES, providerCodeFromEnv, providerFromEnv } f
 import { runEmbeddings } from "./embeddings/run.js";
 import { ImportStopped } from "./import/errors.js";
 import { runImport } from "./import/run.js";
-import { adapterFor, DEFAULT_IMPORT_CODES, isSupplierCode, SUPPLIER_CODES } from "./suppliers/registry.js";
+import { adapterFor, isSupplierCode, SUPPLIER_CODES, type SupplierCode } from "./suppliers/registry.js";
 import { scrub } from "./suppliers/secrets.js";
+import { nightlyPlan, readSchedules, SCHEDULE_TIME_ZONE, type SourceSchedule, weekdayIn } from "./suppliers/settings.js";
 import type { FetchContext } from "./suppliers/types.js";
 
 // After a stop signal the job finishes its statement and exits; this long at most
@@ -42,7 +44,19 @@ function parseOptions(argv: string[]) {
   if (only !== undefined && !isSupplierCode(only)) {
     throw new ConfigError(`--only must be one of ${SUPPLIER_CODES.join(", ")}, got "${only}"`);
   }
-  return { ...values, codes: only === undefined ? [...DEFAULT_IMPORT_CODES] : [only] };
+  return { ...values, only };
+}
+
+// The suppliers of a run without --only, with a line on those it leaves out. A probe checks every supplier we read,
+// whatever the day.
+function scheduledCodes(schedules: ReadonlyMap<string, SourceSchedule>, log: (line: string) => void, isAnyDay: boolean):
+  SupplierCode[] {
+  const weekday = weekdayIn(new Date());
+  const plan = nightlyPlan(SUPPLIER_CODES, schedules, isAnyDay ? null : weekday);
+  const skipped = plan.skipped.map(({ code, reason }) => `${code} (${reason})`).join(", ");
+  log(`schedule: ${isAnyDay ? "any day" : `day ${weekday}`} in ${SCHEDULE_TIME_ZONE}, due ${plan.due.join(", ") || "none"}`
+    + `${skipped ? `; left out ${skipped}` : ""}`);
+  return plan.due.filter(isSupplierCode);
 }
 
 // The first SIGTERM or Ctrl+C stops the job between requests and batches; a second one, or a stop that takes too
@@ -119,15 +133,22 @@ async function runEmbedJob(argv: string[], context: FetchContext): Promise<numbe
   }
 }
 
+// A probe of one supplier needs no database: its reads take no discount
 async function runImportJob(argv: string[], context: FetchContext): Promise<number> {
   const options = parseOptions(argv);
-  const adapters = options.codes.map(adapterFor);
-  if (options.probe) {
-    for (const adapter of adapters) await adapter.probe(context);
+  if (options.probe && options.only) {
+    await adapterFor(options.only).probe(context);
     return 0;
   }
   const db = openDatabase(context);
   try {
+    const schedules = await readSchedules(db);
+    const codes = options.only ? [options.only] : scheduledCodes(schedules, context.log, options.probe);
+    const adapters = codes.map((code) => adapterFor(code, schedules.get(code)));
+    if (options.probe) {
+      for (const adapter of adapters) await adapter.probe(context);
+      return 0;
+    }
     const isOk = await runImport(db, {
       adapters, isDryRun: options["dry-run"], allowMassDeactivation: options["allow-mass-deactivation"], context,
     });

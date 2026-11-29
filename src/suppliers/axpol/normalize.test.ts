@@ -1,7 +1,8 @@
 import { describe, expect, it } from "vitest";
 import { Checks } from "../checks.js";
+import { AXPOL_DISCOUNT_PERCENT } from "../discounts.js";
 import {
-  AXPOL_DISCOUNT_PERCENT, axpolOffer, axpolPrices, axpolStock, lessPercent, normalizeAxpol, splitCode,
+  axpolOffer, axpolPrices, axpolStock, lessPercent, normalizeAxpol, splitCode,
 } from "./normalize.js";
 
 // Records shaped like Product.List, Stock.List and Printing.List of the smoke test; prices made up
@@ -85,6 +86,12 @@ describe("axpolPrices", () => {
     }
     expect(checks.counts).toEqual({ "FinalNetPrice values other than 0 or 1": 4 });
     expect(checks.examples["FinalNetPrice values other than 0 or 1"]?.[0]).toBe("V1-00");
+  });
+
+  it("takes the admin's discount instead of 25% where the card sets one, and none to a final price", () => {
+    expect(axpolPrices({ NetPriceEUR: "3.40", FinalNetPrice: 0 }, new Checks(), 30)[0]?.amount).toBe("2.38");
+    expect(axpolPrices({ NetPriceEUR: "3.40", FinalNetPrice: 0 }, new Checks(), 0)[0]?.amount).toBe("3.4");
+    expect(axpolPrices({ NetPriceEUR: "1.87", FinalNetPrice: 1 }, new Checks(), 30)[0]?.amount).toBe("1.87");
   });
 
   it("gives the discount to a sale variant with FinalNetPrice 0, as the live data show for 28 of them", () => {

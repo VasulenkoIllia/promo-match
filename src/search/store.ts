@@ -158,11 +158,10 @@ function factFilters({ volumeMl, materials, sizeCm, printTechniques, sheets }: S
   return parts;
 }
 
-// A model passes when it is active, in the sources and categories asked for, within the facts asked for, and has an
-// active variant (with fresh stock when asked). On product_model m joined with source s.
-function modelFilter(filters: StoreFilters, freshRuns: FreshRuns): Prisma.Sql {
-  const parts = [Prisma.sql`m.is_active`];
-  if (filters.modelIds) parts.push(Prisma.sql`m.id = ANY(${filters.modelIds}::integer[])`);
+// The model is in the sources and categories asked for and within the facts asked for: the search's filter and the
+// catalogue's (src/catalog/store.ts). On product_model m joined with source s.
+export function placeFilters(filters: StoreFilters): Prisma.Sql[] {
+  const parts: Prisma.Sql[] = [];
   if (filters.sources?.length) {
     parts.push(Prisma.sql`s.code IN (SELECT jsonb_array_elements_text(${jsonParam(filters.sources)}::jsonb))`);
   }
@@ -183,10 +182,24 @@ function modelFilter(filters: StoreFilters, freshRuns: FreshRuns): Prisma.Sql {
         AND sc.category_id = ANY(${filters.sharedCategoryIds}::integer[]))`);
   }
   parts.push(...factFilters(filters));
-  const stock = filters.minStock === undefined ? Prisma.empty
+  return parts;
+}
+
+// Of variant v: at least this much fresh stock; empty without minStock
+export function stockFilter(minStock: number | undefined, freshRuns: FreshRuns): Prisma.Sql {
+  return minStock === undefined ? Prisma.empty
     : Prisma.sql`AND EXISTS (SELECT 1 FROM stock st WHERE st.variant_id = v.id AND ${freshStock(freshRuns)}
-        AND st.in_stock >= ${filters.minStock})`;
-  parts.push(Prisma.sql`EXISTS (SELECT 1 FROM variant v WHERE v.model_id = m.id AND v.is_active ${stock})`);
+        AND st.in_stock >= ${minStock})`;
+}
+
+// A model passes when it is active, in its place (placeFilters), and has an active variant (with fresh stock when
+// asked). On product_model m joined with source s.
+function modelFilter(filters: StoreFilters, freshRuns: FreshRuns): Prisma.Sql {
+  const parts = [Prisma.sql`m.is_active`];
+  if (filters.modelIds) parts.push(Prisma.sql`m.id = ANY(${filters.modelIds}::integer[])`);
+  parts.push(...placeFilters(filters));
+  parts.push(Prisma.sql`EXISTS (SELECT 1 FROM variant v WHERE v.model_id = m.id AND v.is_active
+    ${stockFilter(filters.minStock, freshRuns)})`);
   return Prisma.join(parts, " AND ");
 }
 
@@ -232,7 +245,7 @@ function scanSettings({ scan, limit }: NearestQuery): Prisma.Sql {
     set_config('statement_timeout', ${STATEMENT_TIMEOUT}, true)`;
 }
 
-function timeoutSettings(timeout: string): Prisma.Sql {
+export function timeoutSettings(timeout: string): Prisma.Sql {
   return Prisma.sql`SELECT set_config('statement_timeout', ${timeout}, true)`;
 }
 
@@ -296,8 +309,8 @@ function sqlState(error: unknown): unknown {
 }
 
 // One query of a list in a transaction of its own, so its settings hold for it alone; the lists of a search run side
-// by side, each within Prisma's 5 s for a transaction
-async function readInTransaction<T>(db: PrismaClient, settings: Prisma.Sql, query: Prisma.Sql): Promise<T[]> {
+// by side, each within Prisma's 5 s for a transaction. The catalogue reads its pages so too (src/catalog/store.ts)
+export async function readInTransaction<T>(db: PrismaClient, settings: Prisma.Sql, query: Prisma.Sql): Promise<T[]> {
   try {
     const [, rows] = await db.$transaction([db.$queryRaw(settings), db.$queryRaw<T[]>(query)]);
     return rows;

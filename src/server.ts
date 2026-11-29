@@ -6,6 +6,7 @@ import { isLoopbackHostname } from "./auth/session.js";
 import { createAuthService } from "./auth/store.js";
 import { config } from "./config.js";
 import { createPrisma } from "./db.js";
+import { createCatalogService } from "./catalog/store.js";
 import { createGradesService } from "./grades/store.js";
 import { createOwnProductsService } from "./own-products/store.js";
 import { createArchivePhotos } from "./photos/archive.js";
@@ -19,6 +20,7 @@ import { createSearchService, dailyBudgetFromEnv, QueryEmbedder, type SearchServ
 import { createSearchSettingsService } from "./search/settings-store.js";
 import { ArchiveReader } from "./suppliers/macma/archive.js";
 import { createSuppliersService } from "./suppliers/overview.js";
+import { createSupplierSettingsService } from "./suppliers/settings.js";
 import { MakitoSession } from "./suppliers/makito/api.js";
 
 // Below stop_grace_period in docker-compose.yml, so the app exits on its own before Docker kills it
@@ -58,6 +60,7 @@ export async function startServer(): Promise<void> {
   const checker = new FeatureChecker(parser.model, dailyBudgetFromEnv("FEATURE_CHECK_BUDGET_USD"), createMessage);
   const supplierPhotos = makitoPhotos();
   const searchJournal = createSearchJournal(journalWriter(prisma));
+  const supplierSettings = createSupplierSettingsService(prisma);
   const app = buildApp({
     logLevel: config.logLevel,
     webRoot,
@@ -70,7 +73,9 @@ export async function startServer(): Promise<void> {
     searchSettings: createSearchSettingsService(prisma),
     ownProducts: createOwnProductsService(prisma),
     grades: createGradesService(prisma),
-    suppliers: createSuppliersService(prisma),
+    suppliers: createSuppliersService(prisma, supplierSettings),
+    supplierSettings,
+    catalog: createCatalogService(prisma),
     supplierPhotos,
     archivePhotos: createArchivePhotos(new ArchiveReader()),
     photoStoreDir: config.photoStoreDir,

@@ -1,0 +1,139 @@
+import { type ReactNode, useCallback, useState } from "react";
+import { useTranslation } from "react-i18next";
+import { LoadingFallback } from "@/components/erp/page-state";
+import { PhotoGallery } from "@/components/erp/photo-gallery";
+import { ProductVariants } from "@/components/erp/product-grid";
+import { StatusBadge } from "@/components/erp/status-badge";
+import { Button } from "@/components/ui/button";
+import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "@/components/ui/sheet";
+import { useFormat } from "@/lib/format";
+import type { CatalogModel } from "@/core/catalog-api";
+import { catalogModelErrorText, printNames } from "@/core/catalog-text";
+import { capitalized } from "@/core/suppliers-text";
+import { errorTextFor, formatNumber, text } from "@/core/text";
+import { fetchCatalogModel } from "@/app/api";
+import { ErrorNote } from "@/app/ErrorNote";
+import { useLoad } from "@/app/use-load";
+import { galleryPhoto } from "./CatalogItemCard";
+import { VARIANT_COLUMNS } from "./variant-columns";
+
+// The panel's own scroll: a focusable region, so the keys scroll a long card too
+const SCROLL = "min-h-0 flex-1 space-y-5 overflow-y-auto px-4 pt-0.5 pb-4 outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset";
+
+function weightText(grams: string | null, unit: (grams: string) => string): string | null {
+  if (grams === null) return null;
+  const value = Number(grams);
+  return unit(Number.isFinite(value) ? formatNumber(value) : grams);
+}
+
+function Facts({ model }: { model: CatalogModel }) {
+  const { t } = useTranslation();
+  const format = useFormat();
+  const rows: [string, ReactNode][] = [
+    [t("catalog.model.category"), model.category.length ? <span lang="en">{model.category.join(" > ")}</span> : null],
+    [t("catalog.model.material"), model.material],
+    [t("catalog.model.brand"), model.brand],
+    [t("catalog.model.dimensions"), model.dimensions],
+    [t("catalog.model.weight"), weightText(model.weightGrams, (grams) => t("catalog.model.weightValue", { grams }))],
+    [t("catalog.model.country"), model.countryOfOrigin],
+    [t("catalog.model.print"), model.printTechniques.length ? capitalized(printNames(model.printTechniques)) : null],
+    [t("catalog.model.firstSeen"), format.date(model.firstSeenAt, "date")],
+    [t("catalog.model.deactivated"), model.deactivatedAt ? format.date(model.deactivatedAt, "date") : null],
+  ];
+  return (
+    <dl className="grid gap-2 text-sm">
+      {rows.filter(([, value]) => value !== null && value !== "").map(([name, value]) => (
+        <div key={name}>
+          <dt className="text-muted-foreground">{name}</dt>
+          <dd className="break-words">{value}</dd>
+        </div>
+      ))}
+    </dl>
+  );
+}
+
+function ModelCard({ model }: { model: CatalogModel }) {
+  const { t } = useTranslation();
+  const name = model.name ?? model.code;
+  return (
+    <>
+      <SheetHeader className="pr-12">
+        <SheetTitle>{model.name ?? text.results.noName}</SheetTitle>
+        <SheetDescription>{`${model.source.name} · ${model.code}`}</SheetDescription>
+      </SheetHeader>
+      <div role="region" aria-label={name} tabIndex={0} className={SCROLL}>
+        <PhotoGallery photos={model.photos.map(galleryPhoto)} name={name} className="max-w-sm" />
+        <div className="flex flex-wrap items-center gap-3 text-sm">
+          {model.isActive ? null : <StatusBadge status={{ id: "inactive", label: t("catalog.inactiveBadge"), tone: "neutral" }} />}
+          {model.pageUrl ? (
+            <a
+              className="text-primary underline-offset-4 hover:underline"
+              href={model.pageUrl}
+              target="_blank"
+              rel="noreferrer"
+              aria-label={text.results.supplierPageOf(name)}
+            >
+              {text.results.supplierPage}
+            </a>
+          ) : null}
+        </div>
+        <section className="space-y-2">
+          <h3 className="font-medium">{t("catalog.model.facts")}</h3>
+          <Facts model={model} />
+        </section>
+        {model.description ? (
+          <section className="space-y-2">
+            <h3 className="font-medium">{t("catalog.model.description")}</h3>
+            <p className="text-sm break-words whitespace-pre-line">{model.description}</p>
+          </section>
+        ) : null}
+        <section className="space-y-2">
+          <h3 className="font-medium">{t("catalog.model.variants")}</h3>
+          <ProductVariants
+            summary={capitalized(text.results.variants(model.variants.length))}
+            columns={VARIANT_COLUMNS}
+            rows={model.variants}
+            getRowId={(variant) => variant.sku}
+            label={t("catalog.model.variantsOf", { name })}
+          />
+        </section>
+      </div>
+    </>
+  );
+}
+
+function ModelBody({ modelId }: { modelId: number }) {
+  const { t } = useTranslation();
+  const load = useCallback((signal: AbortSignal) => fetchCatalogModel(modelId, signal), [modelId]);
+  const { state, reload } = useLoad(load);
+  if (state.kind === "ok") return <ModelCard model={state.value} />;
+  return (
+    <>
+      <SheetHeader className="pr-12">
+        <SheetTitle>{t("catalog.open")}</SheetTitle>
+        <SheetDescription>{state.kind === "loading" ? t("catalog.model.loading") : ""}</SheetDescription>
+      </SheetHeader>
+      <div className="px-4 pb-4">
+        {state.kind === "loading" ? <LoadingFallback className="py-12" /> : (
+          <ErrorNote error={errorTextFor(state.error, catalogModelErrorText)}>
+            <Button variant="outline" size="sm" className="relative touch-target" onClick={reload}>{t("common.retry")}</Button>
+          </ErrorNote>
+        )}
+      </div>
+    </>
+  );
+}
+
+// The card of the model the address names (decision 2026-11-29): a link opens it, Back and the close button close it
+export function ModelSheet({ modelId, onClose }: { modelId: number | null; onClose: () => void }) {
+  // The card stays drawn while the panel slides away
+  const [shownId, setShownId] = useState(modelId);
+  if (modelId !== null && modelId !== shownId) setShownId(modelId);
+  return (
+    <Sheet open={modelId !== null} onOpenChange={(isOpen) => { if (!isOpen) onClose(); }}>
+      <SheetContent className="data-[side=right]:w-full data-[side=right]:sm:max-w-2xl">
+        {shownId === null ? null : <ModelBody key={shownId} modelId={shownId} />}
+      </SheetContent>
+    </Sheet>
+  );
+}

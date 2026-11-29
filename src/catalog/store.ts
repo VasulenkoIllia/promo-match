@@ -1,0 +1,263 @@
+// The suppliers' catalogue (docs/integrations.md, «Каталог»; decision 2026-11-29): a page of models by the search's own
+// filters and a few of its own, and one model's card. A variant filter (stock, price, offer) holds on one variant: a
+// model passes when one of its active variants has the stock, the price and the offer asked for. Prices are purchase
+// prices in the supplier's currency (confidential: never in logs, git or dumps).
+import { Prisma, type PrismaClient } from "../generated/prisma/client.js";
+import { thumbUrl } from "../photos/thumbs.js";
+import { categoryOf, pagedVariant, resultPhoto, type ResultPhoto, type ResultVariant, variantOf } from "../search/results.js";
+import { resolveFilters } from "../search/search.js";
+import {
+  type FreshRuns, freshStock, type PhotoRow, placeFilters, readFreshRuns, readInTransaction, readVariants, stockFilter,
+  type StoreFilters, timeoutSettings,
+} from "../search/store.js";
+import { supplierPageUrl } from "../suppliers/page-url.js";
+import type { OfferKind } from "../suppliers/types.js";
+import { CATALOG_PAGE_SIZE, type CatalogOrder, type CatalogQuery, containsPattern } from "./request.js";
+
+// As a search's query: locally the slowest page (by price) takes 270 ms on 18 thousand models (2026-11-29)
+const STATEMENT_TIMEOUT = "4s";
+
+export interface CatalogItem {
+  modelId: number;
+  source: { code: string; name: string };
+  code: string;
+  name: string | null;
+  category: string[];
+  isActive: boolean;
+  // The first active photo, a photo of an inactive model else; null: none
+  photo: { url: string; thumbUrl: string | null } | null;
+  // Active variants
+  variants: number;
+  // The lowest primary price of an active variant, from how many pieces it holds
+  price: { amount: string; currency: string; minQuantity: number } | null;
+  // The fresh stock of the active variants together; null: none known
+  stock: number | null;
+  offers: OfferKind[];
+}
+
+export interface CatalogPage {
+  total: number;
+  page: number;
+  pageSize: number;
+  items: CatalogItem[];
+}
+
+export interface CatalogModel {
+  modelId: number;
+  source: { code: string; name: string };
+  code: string;
+  name: string | null;
+  description: string | null;
+  material: string | null;
+  brand: string | null;
+  dimensions: string | null;
+  // Decimal as text
+  weightGrams: string | null;
+  countryOfOrigin: string | null;
+  category: string[];
+  // Codes of the shared list (src/suppliers/printing.ts)
+  printTechniques: string[];
+  isActive: boolean;
+  // ISO times
+  firstSeenAt: string;
+  deactivatedAt: string | null;
+  pageUrl: string | null;
+  // Every active photo, in the supplier's order
+  photos: ResultPhoto[];
+  // The active variants with fresh stock and the primary price, as on a search's card
+  variants: ResultVariant[];
+}
+
+export interface CatalogService {
+  page(query: CatalogQuery): Promise<CatalogPage>;
+  // null: no such model
+  model(modelId: number): Promise<CatalogModel | null>;
+}
+
+// Of variant v: a primary price in the range and an offer asked for
+function variantFilters(query: CatalogQuery, freshRuns: FreshRuns): Prisma.Sql {
+  const { min, max } = query.price;
+  const price = min === undefined && max === undefined ? Prisma.empty
+    : Prisma.sql`AND EXISTS (SELECT 1 FROM price pr WHERE pr.variant_id = v.id AND pr.is_primary AND pr.is_active
+        ${min === undefined ? Prisma.empty : Prisma.sql`AND pr.amount >= ${min}::numeric`}
+        ${max === undefined ? Prisma.empty : Prisma.sql`AND pr.amount <= ${max}::numeric`})`;
+  const offer = query.offers.length ? Prisma.sql`AND v.offer::text = ANY(${query.offers}::text[])` : Prisma.empty;
+  return Prisma.sql`${stockFilter(query.filters.minStock, freshRuns)} ${price} ${offer}`;
+}
+
+// On product_model m joined with source s
+export function catalogWhere(query: CatalogQuery, filters: StoreFilters, freshRuns: FreshRuns): Prisma.Sql {
+  const parts = placeFilters(filters);
+  const hasVariantFilter = query.filters.minStock !== undefined || query.price.min !== undefined
+    || query.price.max !== undefined || query.offers.length > 0;
+  if (!query.isInactiveShown) parts.push(Prisma.sql`m.is_active`);
+  if (!query.isInactiveShown || hasVariantFilter) {
+    parts.push(Prisma.sql`EXISTS (SELECT 1 FROM variant v WHERE v.model_id = m.id AND v.is_active
+      ${variantFilters(query, freshRuns)})`);
+  }
+  for (const word of query.words) {
+    const pattern = containsPattern(word);
+    parts.push(Prisma.sql`(m.code ILIKE ${pattern} OR m.name->>'en' ILIKE ${pattern}
+      OR EXISTS (SELECT 1 FROM variant w WHERE w.model_id = m.id AND w.sku ILIKE ${pattern}))`);
+  }
+  return parts.length ? Prisma.join(parts, " AND ") : Prisma.sql`true`;
+}
+
+// Ties and models without a price or stock keep the code's order; those go last whichever the direction
+export function catalogOrderBy(order: CatalogOrder, freshRuns: FreshRuns): Prisma.Sql {
+  const lowestPrice = Prisma.sql`(SELECT min(pr.amount) FROM variant v
+    JOIN price pr ON pr.variant_id = v.id AND pr.is_primary AND pr.is_active WHERE v.model_id = m.id AND v.is_active)`;
+  const stock = Prisma.sql`(SELECT sum(st.in_stock) FROM variant v
+    JOIN stock st ON st.variant_id = v.id AND ${freshStock(freshRuns)} WHERE v.model_id = m.id AND v.is_active)`;
+  const byCode = Prisma.sql`m.code, s.code, m.id`;
+  switch (order) {
+    case "code":
+      return byCode;
+    case "price-asc":
+      return Prisma.sql`${lowestPrice} ASC NULLS LAST, ${byCode}`;
+    case "price-desc":
+      return Prisma.sql`${lowestPrice} DESC NULLS LAST, ${byCode}`;
+    case "stock-desc":
+      return Prisma.sql`${stock} DESC NULLS LAST, ${byCode}`;
+    case "newest":
+      return Prisma.sql`m.first_seen_at DESC, m.id DESC`;
+  }
+}
+
+interface ItemRow {
+  modelId: number;
+  sourceCode: string;
+  sourceName: string;
+  code: string;
+  name: string | null;
+  category: unknown;
+  isActive: boolean;
+  photoUrl: string | null;
+  thumbSha256: string | null;
+  variants: number;
+  stock: number | null;
+  offers: string[] | null;
+  priceAmount: string | null;
+  priceCurrency: string | null;
+  priceMinQuantity: number | null;
+}
+
+const isOffer = (value: string): value is OfferKind => value === "promotion" || value === "sale";
+
+export function catalogItem(row: ItemRow): CatalogItem {
+  return {
+    modelId: row.modelId,
+    source: { code: row.sourceCode, name: row.sourceName },
+    code: row.code,
+    name: row.name,
+    category: categoryOf(row.category),
+    isActive: row.isActive,
+    photo: row.photoUrl === null ? null : { url: row.photoUrl, thumbUrl: thumbUrl(row.thumbSha256) },
+    variants: row.variants,
+    price: row.priceAmount !== null && row.priceCurrency !== null && row.priceMinQuantity !== null
+      ? { amount: row.priceAmount, currency: row.priceCurrency, minQuantity: row.priceMinQuantity } : null,
+    stock: row.stock,
+    offers: (row.offers ?? []).filter(isOffer).sort(),
+  };
+}
+
+// A page in three reads whatever its size: the count, the ids in order, the cards of those ids. Each holds its
+// connection no longer than a search's query (src/search/store.ts): past it the database stops the read and the API
+// answers 504, so a few heavy pages at once cannot keep the pool from the sign-in and the search
+async function readPage(db: PrismaClient, query: CatalogQuery): Promise<CatalogPage> {
+  const [freshRuns, filters] = await Promise.all([readFreshRuns(db), resolveFilters(db, query.filters)]);
+  const where = catalogWhere(query, filters, freshRuns);
+  const offset = (query.page - 1) * CATALOG_PAGE_SIZE;
+  const timeout = timeoutSettings(STATEMENT_TIMEOUT);
+  const [counted, ids] = await Promise.all([
+    readInTransaction<{ total: number }>(db, timeout, Prisma.sql`
+      SELECT count(*)::integer AS total FROM product_model m JOIN source s ON s.id = m.source_id WHERE ${where}`),
+    readInTransaction<{ id: number }>(db, timeout, Prisma.sql`
+      SELECT m.id FROM product_model m JOIN source s ON s.id = m.source_id WHERE ${where}
+      ORDER BY ${catalogOrderBy(query.order, freshRuns)} LIMIT ${CATALOG_PAGE_SIZE} OFFSET ${offset}`),
+  ]);
+  const modelIds = ids.map((row) => row.id);
+  const rows = modelIds.length ? await readInTransaction<ItemRow>(db, timeout, itemsSql(modelIds, freshRuns)) : [];
+  const byId = new Map(rows.map((row) => [row.modelId, catalogItem(row)]));
+  return {
+    total: counted[0]?.total ?? 0, page: query.page, pageSize: CATALOG_PAGE_SIZE,
+    items: modelIds.flatMap((id) => byId.get(id) ?? []),
+  };
+}
+
+function itemsSql(modelIds: number[], freshRuns: FreshRuns): Prisma.Sql {
+  return Prisma.sql`
+    SELECT m.id AS "modelId", s.code AS "sourceCode", s.name AS "sourceName", m.code, m.name->>'en' AS name,
+      m.category->'en' AS category, m.is_active AS "isActive", cover.url AS "photoUrl", cover.thumb_sha256 AS "thumbSha256",
+      agg.variants, agg.stock, agg.offers, low.amount::text AS "priceAmount", low.currency AS "priceCurrency",
+      low.min_quantity AS "priceMinQuantity"
+    FROM product_model m JOIN source s ON s.id = m.source_id
+    LEFT JOIN LATERAL (SELECT p.url, p.thumb_sha256 FROM photo p WHERE p.model_id = m.id AND (p.is_active OR NOT m.is_active)
+      ORDER BY p.is_active DESC, p.position, p.id LIMIT 1) cover ON true
+    LEFT JOIN LATERAL (SELECT count(*)::integer AS variants, sum(st.in_stock)::integer AS stock,
+        array_agg(DISTINCT v.offer::text) FILTER (WHERE v.offer IS NOT NULL) AS offers
+      FROM variant v LEFT JOIN stock st ON st.variant_id = v.id AND ${freshStock(freshRuns)}
+      WHERE v.model_id = m.id AND v.is_active) agg ON true
+    LEFT JOIN LATERAL (SELECT pr.amount, pr.currency, pr.min_quantity FROM variant v
+      JOIN price pr ON pr.variant_id = v.id AND pr.is_primary AND pr.is_active
+      WHERE v.model_id = m.id AND v.is_active ORDER BY pr.amount, pr.id LIMIT 1) low ON true
+    WHERE m.id = ANY(${modelIds}::integer[])`;
+}
+
+interface ModelRow {
+  modelId: number;
+  sourceCode: string;
+  sourceName: string;
+  code: string;
+  name: string | null;
+  description: string | null;
+  material: string | null;
+  brand: string | null;
+  dimensions: string | null;
+  weightGrams: string | null;
+  countryOfOrigin: string | null;
+  category: unknown;
+  printTechniques: string[];
+  isActive: boolean;
+  firstSeenAt: Date;
+  deactivatedAt: Date | null;
+}
+
+async function readModel(db: PrismaClient, modelId: number): Promise<CatalogModel | null> {
+  const [models, photos, freshRuns] = await Promise.all([
+    db.$queryRaw<ModelRow[]>`
+      SELECT m.id AS "modelId", s.code AS "sourceCode", s.name AS "sourceName", m.code, m.name->>'en' AS name,
+        m.description->>'en' AS description, m.material->>'en' AS material, m.brand, m.dimensions,
+        m.weight_grams::text AS "weightGrams", m.country_of_origin AS "countryOfOrigin", m.category->'en' AS category,
+        coalesce(m.print_techniques, '{}') AS "printTechniques", m.is_active AS "isActive", m.first_seen_at AS "firstSeenAt",
+        m.deactivated_at AS "deactivatedAt"
+      FROM product_model m JOIN source s ON s.id = m.source_id WHERE m.id = ${modelId}`,
+    db.$queryRaw<PhotoRow[]>`
+      SELECT p.id, p.url, p.url_large AS "urlLarge", p.thumb_sha256 AS "thumbSha256",
+        array(SELECT v.sku FROM photo_variant pv JOIN variant v ON v.id = pv.variant_id
+          WHERE pv.photo_id = p.id AND v.is_active ORDER BY v.sku) AS skus
+      FROM photo p WHERE p.model_id = ${modelId}
+        AND (p.is_active OR NOT EXISTS (SELECT 1 FROM product_model m WHERE m.id = p.model_id AND m.is_active))
+      ORDER BY p.is_active DESC, p.position, p.id`,
+    readFreshRuns(db),
+  ]);
+  const [model] = models;
+  if (!model) return null;
+  const variants = await readVariants(db, [modelId], freshRuns);
+  const paged = pagedVariant(variants, undefined);
+  const { sourceCode, sourceName, category, firstSeenAt, deactivatedAt, ...rest } = model;
+  return {
+    ...rest,
+    source: { code: sourceCode, name: sourceName },
+    category: categoryOf(category),
+    firstSeenAt: firstSeenAt.toISOString(),
+    deactivatedAt: deactivatedAt?.toISOString() ?? null,
+    pageUrl: paged ? supplierPageUrl(sourceCode, model.code, paged) : null,
+    photos: photos.map((photo) => resultPhoto(photo, null)),
+    variants: variants.map(variantOf),
+  };
+}
+
+export function createCatalogService(db: PrismaClient): CatalogService {
+  return { page: (query) => readPage(db, query), model: (modelId) => readModel(db, modelId) };
+}

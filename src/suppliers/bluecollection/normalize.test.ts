@@ -44,6 +44,14 @@ describe("bluecollectionPrices", () => {
     expect(checks.counts).toEqual({});
   });
 
+  it("takes the admin's discount instead of 45% where the card sets one, and none to a promotion", () => {
+    const checks = new Checks();
+    expect(bluecollectionPrices(product("x", ""), undefined, checks, 40)).toEqual(euro("0.072"));
+    const promo = { ...product("x", ""), price_source: "promo" };
+    expect(bluecollectionPrices(promo, promotion("x"), checks, 40)).toEqual(euro("0.05"));
+    expect(checks.counts).toEqual({});
+  });
+
   it("keeps the whole EUR catalogue price without the discount, and on a mark it cannot read", () => {
     const checks = new Checks();
     const base = { ...product("x", ""), discount_prices: false, price_source: "base", purchase_price: "0.50" };

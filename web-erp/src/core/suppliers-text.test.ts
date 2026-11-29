@@ -1,6 +1,9 @@
 import { describe, expect, it } from "vitest";
 import type { SupplierStatus } from "./suppliers-api";
-import { catalogLines, categoryLines, importLines, stockLines, vectorLines } from "./suppliers-text";
+import type { RunView } from "./suppliers-api";
+import {
+  catalogLines, categoryLines, importLines, runResultText, runTimeText, scheduleLines, stockLines, vectorLines, weekdaysText,
+} from "./suppliers-text";
 import { formatNumber as n } from "./text";
 import { momentText } from "./users-text";
 
@@ -25,6 +28,7 @@ function supplier(overrides: Partial<SupplierStatus> = {}): SupplierStatus {
       lastRun: { status: "succeeded", startedAt: EARLIER, finishedAt: EARLIER },
     },
     categories: { paths: 214, pathsWithout: 0, modelsWithout: 0 },
+    schedule: { isSetUp: true, isPaused: false, weekdays: [1, 2, 3, 4, 5, 6, 7] },
     ...overrides,
   };
 }
@@ -120,5 +124,38 @@ describe("categoryLines", () => {
   it("marks the models and paths outside the shared list", () => {
     const lines = categoryLines(supplier({ categories: { paths: 216, pathsWithout: 2, modelsWithout: 225 } }));
     expect(warned(lines)).toEqual(["Без спільної категорії 225 моделей", "Без зіставлення 2"]);
+  });
+});
+
+describe("scheduleLines", () => {
+  it("says every night, some nights, a pause and a card not saved, the last two marked", () => {
+    expect(texts(scheduleLines(supplier()))).toEqual(["Щоночі"]);
+    expect(texts(scheduleLines(supplier({ schedule: { isSetUp: true, isPaused: false, weekdays: [1, 4] } })))).toEqual(["Вночі на Пн, Чт"]);
+    const paused = scheduleLines(supplier({ schedule: { isSetUp: true, isPaused: true, weekdays: [1, 2, 3, 4, 5, 6, 7] } }));
+    expect(warned(paused)).toEqual(["На паузі"]);
+    expect(texts(paused)[1]).toBe("Коли відновити: щоночі");
+    expect(warned(scheduleLines(supplier({ schedule: { isSetUp: false, isPaused: true, weekdays: [1] } })))).toHaveLength(1);
+    expect(weekdaysText([6, 7])).toBe("вночі на Сб, Нд");
+  });
+});
+
+describe("runResultText", () => {
+  const run: RunView = {
+    id: 1, kind: "catalog", status: "succeeded", startedAt: STARTED, finishedAt: "2026-11-06T18:20:10.000Z",
+    models: { created: 2, changed: 5, missing: 1, reactivated: 0 }, discountPercent: 25, embedded: null, error: null,
+  };
+
+  it("says what an import changed and the discount it priced with, and how long it took", () => {
+    expect(runResultText(run)).toBe("Нових 2, змінених 5, зникли 1, знижка 25%");
+    expect(runResultText({ ...run, models: null, discountPercent: null })).toBe("");
+    expect(runTimeText(run)).toBe(`${momentText(STARTED)}, 15 хв`);
+    expect(runTimeText({ ...run, finishedAt: null })).toBe(momentText(STARTED));
+  });
+
+  it("says what an embeddings run embedded and spent", () => {
+    const embed: RunView = {
+      ...run, kind: "embed", models: null, discountPercent: null, embedded: { provider: "gemini", photos: 1200, texts: 4, spentUsd: 0.5 },
+    };
+    expect(runResultText(embed)).toBe(`Фото ${n(1200)}, тексти 4, $${n(0.5)} за прайсом`);
   });
 });

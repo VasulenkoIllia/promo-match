@@ -1,7 +1,7 @@
 // The words of the suppliers' page (pages/SuppliersPage.tsx), kept beside text.ts, whose rules they follow. Each cell
 // of the table is a few lines; a line that needs someone's attention is marked.
 import type { ApiFailure } from "./api";
-import type { RunSummary, SupplierStatus } from "./suppliers-api";
+import type { RunSummary, RunView, SupplierStatus } from "./suppliers-api";
 import { type ErrorText, formatNumber, plural } from "./text";
 import { defaultStatusText, momentText, statusErrorText } from "./users-text";
 
@@ -23,7 +23,7 @@ function runText({ status, startedAt, finishedAt }: RunSummary): string {
   return `${momentText(finishedAt ?? startedAt)}, ${status === "succeeded" ? "успішно" : "збій"}`;
 }
 
-function capitalized(text: string): string {
+export function capitalized(text: string): string {
   return text.charAt(0).toUpperCase() + text.slice(1);
 }
 
@@ -89,4 +89,70 @@ export function categoryLines({ categories }: SupplierStatus): CellLine[] {
 
 export function suppliersErrorText(failure: ApiFailure): ErrorText {
   return statusErrorText(failure, defaultStatusText);
+}
+
+// ISO days, Monday 1, as the card's checkboxes name them
+export const WEEKDAY_NAMES: Readonly<Record<number, { short: string; long: string }>> = {
+  1: { short: "Пн", long: "понеділок" }, 2: { short: "Вт", long: "вівторок" }, 3: { short: "Ср", long: "середа" },
+  4: { short: "Чт", long: "четвер" }, 5: { short: "Пт", long: "п'ятниця" }, 6: { short: "Сб", long: "субота" },
+  7: { short: "Нд", long: "неділя" },
+};
+const ALL_DAYS = 7;
+
+export function weekdaysText(weekdays: number[]): string {
+  if (weekdays.length >= ALL_DAYS) return "щоночі";
+  return `вночі на ${weekdays.map((day) => WEEKDAY_NAMES[day]?.short ?? String(day)).join(", ")}`;
+}
+
+// The nightly import of the supplier in a line of the table; a pause and a card not saved need someone's attention
+export function scheduleLines({ schedule }: SupplierStatus): CellLine[] {
+  if (!schedule.isSetUp) return [line("Не налаштовано: вночі не оновлюється", true)];
+  if (schedule.isPaused) return [line("На паузі", true), line(`Коли відновити: ${weekdaysText(schedule.weekdays)}`)];
+  return [line(capitalized(weekdaysText(schedule.weekdays)))];
+}
+
+function durationText(startedAt: string, finishedAt: string | null): string {
+  if (!finishedAt) return "";
+  const minutes = Math.round((Date.parse(finishedAt) - Date.parse(startedAt)) / 60_000);
+  return minutes < 1 ? "менше хвилини" : `${formatNumber(minutes)} хв`;
+}
+
+// What a run did, in a line of the card's history
+export function runResultText(run: RunView): string {
+  if (run.kind === "embed") {
+    if (!run.embedded) return "";
+    const spent = run.embedded.spentUsd === null ? "" : `, $${formatNumber(run.embedded.spentUsd)} за прайсом`;
+    return `Фото ${formatNumber(run.embedded.photos)}, тексти ${formatNumber(run.embedded.texts)}${spent}`;
+  }
+  const parts = run.models ? [
+    `нових ${formatNumber(run.models.created)}`, `змінених ${formatNumber(run.models.changed)}`,
+    `зникли ${formatNumber(run.models.missing)}`,
+  ] : [];
+  if (run.discountPercent !== null) parts.push(`знижка ${formatNumber(run.discountPercent)}%`);
+  return capitalized(parts.join(", "));
+}
+
+export function runTimeText(run: RunView): string {
+  const duration = durationText(run.startedAt, run.finishedAt);
+  return duration ? `${momentText(run.startedAt)}, ${duration}` : momentText(run.startedAt);
+}
+
+export function settingsSaveErrorText(failure: ApiFailure): ErrorText {
+  return statusErrorText(failure, (status) => {
+    switch (status) {
+      case 400:
+        return "Сервер не прийняв налаштування. Перевірте дні й знижку.";
+      case 403:
+        return "Змінювати налаштування може лише адміністратор. Оновіть сторінку.";
+      case 404:
+        return "Не знайшов цього постачальника. Оновіть сторінку.";
+      default:
+        return defaultStatusText(status);
+    }
+  });
+}
+
+export function supplierCardErrorText(failure: ApiFailure): ErrorText {
+  return statusErrorText(failure, (status) =>
+    (status === 404 ? "Такого постачальника немає. Поверніться до переліку." : defaultStatusText(status)));
 }

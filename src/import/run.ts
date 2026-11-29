@@ -37,6 +37,11 @@ async function readAndPlan(db: PrismaClient, adapter: SupplierAdapter, sourceId:
   counts: Record<string, unknown> = {}) {
   const { log } = options.context;
   const code = adapter.source.code;
+  // The run keeps the percent its prices were made with: the supplier's card shows it beside the setting
+  if (adapter.discountPercent !== undefined) {
+    log(`${code}: our discount ${adapter.discountPercent}% off the supplier's price`);
+    counts.discountPercent = adapter.discountPercent;
+  }
   const snapshot = await adapter.fetchCatalog(options.context);
   for (const line of snapshotLines(code, snapshot)) log(line);
   const rows = rowsOf(snapshot);

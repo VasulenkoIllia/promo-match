@@ -89,8 +89,33 @@ model Source {
   rawRecords      RawRecord[]
   syncRuns        SyncRun[]
   categories      SourceCategory[]
+  settings        SourceSettings?
 
   @@map("source")
+}
+
+// What an admin sets for a source on its card (src/suppliers/settings.ts, decisions 2026-11-29): the nights the nightly
+// import reads it, its pause, the discount its adapter takes off the supplier's price, the team's notes. A source
+// without a row is new: the nightly import leaves it out until an admin sets it up; --only reads it all the same.
+model SourceSettings {
+  sourceId        Int      @id @map("source_id")
+  isPaused        Boolean  @default(true) @map("is_paused")
+  // ISO days of the week in Europe/Kyiv, Monday 1; CHECK of migration source_settings: 1 to 7, at least one
+  // No default: each row says its days (a default on a list column reads back as drift to Prisma)
+  weekdays        Int[]    @db.SmallInt
+  // A whole percent, 0 to 99 (CHECK); null for a supplier whose adapter takes none (src/suppliers/registry.ts)
+  discountPercent Int?     @map("discount_percent") @db.SmallInt
+  // Up to 2000 characters (CHECK)
+  notes           String?
+  updatedAt       DateTime @default(now()) @map("updated_at") @db.Timestamptz
+  // null for the rows the migration made
+  updatedById     Int?     @map("updated_by_id")
+
+  source    Source   @relation(fields: [sourceId], references: [id], onDelete: Restrict)
+  updatedBy AppUser? @relation(fields: [updatedById], references: [id], onDelete: Restrict)
+
+  @@index([updatedById])
+  @@map("source_settings")
 }
 
 // The shared category list, the same for every source (decision 2026-10-30): groups and their categories. The list
@@ -466,8 +491,9 @@ model AppUser {
   grades         ResultGrade[]
   searches       SearchJournal[]
   searchSettings SearchSetting[]
-  createdInvites UserInvite[]    @relation("InviteCreatedBy")
-  invites        UserInvite[]    @relation("InviteUser")
+  sourceSettings SourceSettings[]
+  createdInvites UserInvite[]     @relation("InviteCreatedBy")
+  invites        UserInvite[]     @relation("InviteUser")
 
   @@map("app_user")
 }

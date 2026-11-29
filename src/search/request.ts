@@ -96,6 +96,53 @@ export interface SearchInput {
   isFeatureCheck?: boolean;
 }
 
+// The filters of a search, the catalogue's too (src/catalog/request.ts)
+export const searchFiltersSchema = {
+  type: "object",
+  additionalProperties: false,
+  properties: {
+    // An empty list would mean no filter while it reads as "none": a filter not wanted is left out
+    sources: { type: "array", items: SOURCE_CODE, minItems: 1, maxItems: MAX_SOURCE_FILTERS, uniqueItems: true },
+    categories: {
+      type: "array",
+      minItems: 1,
+      maxItems: MAX_CATEGORY_FILTERS,
+      items: {
+        type: "object",
+        additionalProperties: false,
+        required: ["source", "path"],
+        properties: {
+          source: SOURCE_CODE,
+          path: {
+            type: "array", minItems: 1, maxItems: MAX_CATEGORY_DEPTH,
+            items: { type: "string", minLength: 1, maxLength: MAX_NAME_CHARS },
+          },
+        },
+      },
+    },
+    // Codes of the shared category list: "drinkware" (a group) or "drinkware.mugs"
+    sharedCategories: {
+      type: "array", minItems: 1, maxItems: MAX_CATEGORY_FILTERS, uniqueItems: true,
+      items: { type: "string", pattern: CATEGORY_CODE_PATTERN, maxLength: MAX_NAME_CHARS },
+    },
+    minStock: { type: "integer", minimum: 1, maximum: MAX_MIN_STOCK },
+    volumeMl: {
+      type: "object", additionalProperties: false, minProperties: 1,
+      properties: {
+        min: { type: "number", minimum: 0, maximum: MAX_VOLUME_ML }, max: { type: "number", minimum: 0, maximum: MAX_VOLUME_ML },
+      },
+    },
+    materials: {
+      type: "array", minItems: 1, maxItems: MATERIAL_CODES.length, uniqueItems: true,
+      items: { type: "string", enum: MATERIAL_CODES },
+    },
+    // Sides in centimetres, longest first
+    sizeCm: {
+      type: "object", additionalProperties: false, minProperties: 1, properties: { min: SIDES, max: SIDES },
+    },
+  },
+} as const;
+
 export const searchBodySchema = {
   type: "object",
   additionalProperties: false,
@@ -116,51 +163,7 @@ export const searchBodySchema = {
     conditionPass: { type: "boolean" },
     // Some of the search settings for this search alone (src/search/settings.ts); the rest are the defaults
     settings: settingsSchema,
-    filters: {
-      type: "object",
-      additionalProperties: false,
-      properties: {
-        // An empty list would mean no filter while it reads as "none": a filter not wanted is left out
-        sources: { type: "array", items: SOURCE_CODE, minItems: 1, maxItems: MAX_SOURCE_FILTERS, uniqueItems: true },
-        categories: {
-          type: "array",
-          minItems: 1,
-          maxItems: MAX_CATEGORY_FILTERS,
-          items: {
-            type: "object",
-            additionalProperties: false,
-            required: ["source", "path"],
-            properties: {
-              source: SOURCE_CODE,
-              path: {
-                type: "array", minItems: 1, maxItems: MAX_CATEGORY_DEPTH,
-                items: { type: "string", minLength: 1, maxLength: MAX_NAME_CHARS },
-              },
-            },
-          },
-        },
-        // Codes of the shared category list: "drinkware" (a group) or "drinkware.mugs"
-        sharedCategories: {
-          type: "array", minItems: 1, maxItems: MAX_CATEGORY_FILTERS, uniqueItems: true,
-          items: { type: "string", pattern: CATEGORY_CODE_PATTERN, maxLength: MAX_NAME_CHARS },
-        },
-        minStock: { type: "integer", minimum: 1, maximum: MAX_MIN_STOCK },
-        volumeMl: {
-          type: "object", additionalProperties: false, minProperties: 1,
-          properties: {
-            min: { type: "number", minimum: 0, maximum: MAX_VOLUME_ML }, max: { type: "number", minimum: 0, maximum: MAX_VOLUME_ML },
-          },
-        },
-        materials: {
-          type: "array", minItems: 1, maxItems: MATERIAL_CODES.length, uniqueItems: true,
-          items: { type: "string", enum: MATERIAL_CODES },
-        },
-        // Sides in centimetres, longest first
-        sizeCm: {
-          type: "object", additionalProperties: false, minProperties: 1, properties: { min: SIDES, max: SIDES },
-        },
-      },
-    },
+    filters: searchFiltersSchema,
   },
 } as const;
 

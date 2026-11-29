@@ -8,7 +8,11 @@ import { photoTotals, type PhotoTotals } from "../embeddings/store.js";
 import { readTextPlan, type TextPlan } from "../embeddings/texts.js";
 import { DEFAULT_SEARCH_MODEL } from "../search/models.js";
 import { type FreshRuns, freshStock } from "../search/store.js";
+import { type CardRuns, readCardRuns } from "./card.js";
 import { isRecord } from "./normalize.js";
+import {
+  ISO_WEEKDAYS, readSchedules, type SourceSchedule, type SupplierSettings, type SupplierSettingsService,
+} from "./settings.js";
 
 export type RunStatus = "running" | "succeeded" | "failed";
 
@@ -60,6 +64,8 @@ export interface SupplierStatus {
   // Distinct English paths of active models; those no mapping covers; active models outside every shared category,
   // those without an English path included
   categories: { paths: number; pathsWithout: number; modelsWithout: number };
+  // When the nightly import reads it (src/suppliers/settings.ts): read fresh, so a saved card shows at once
+  schedule: { isSetUp: boolean; isPaused: boolean; weekdays: number[] };
 }
 
 export interface SuppliersOverview {
@@ -68,8 +74,17 @@ export interface SuppliersOverview {
   suppliers: SupplierStatus[];
 }
 
+// One supplier's card: its state as in the table, its settings and its last runs (src/suppliers/card.ts)
+export interface SupplierCard extends CardRuns {
+  model: string;
+  supplier: SupplierStatus;
+  settings: SupplierSettings;
+}
+
 export interface SuppliersService {
   overview(): Promise<SuppliersOverview>;
+  // null: no supplier of that code
+  card(code: string): Promise<SupplierCard | null>;
 }
 
 export interface SourceRow {
@@ -144,7 +159,14 @@ export function textTotals(plan: TextPlan): TextTotals {
 
 const NO_PHOTOS: PhotoTotals = { inScope: 0, ready: 0, failed: 0, pending: 0, thumbs: 0, thumbsPending: 0, thumbsFailed: 0 };
 
-export function supplierOverview(rows: OverviewRows): SuppliersOverview {
+// A source without a settings row is paused every day, as the import takes it (src/suppliers/settings.ts)
+function scheduleOf(schedule: SourceSchedule | undefined): SupplierStatus["schedule"] {
+  return schedule ? { isSetUp: true, isPaused: schedule.isPaused, weekdays: schedule.weekdays }
+    : { isSetUp: false, isPaused: true, weekdays: [...ISO_WEEKDAYS] };
+}
+
+export function supplierOverview(rows: OverviewRows, schedules: ReadonlyMap<string, SourceSchedule> = new Map()):
+  SuppliersOverview {
   const sum = (sourceId: number, key: Exclude<keyof CountRow, "sourceId">) =>
     rows.counts.filter((row) => row.sourceId === sourceId).reduce((total, row) => total + count(row[key]), 0);
   const lastOf = (list: RunRow[], sourceId: number, kind: RunRow["kind"]) =>
@@ -170,6 +192,7 @@ export function supplierOverview(rows: OverviewRows): SuppliersOverview {
         lastRun: lastEmbed ? runSummary(lastEmbed) : null,
       },
       categories: { paths: sum(id, "paths"), pathsWithout: sum(id, "pathsWithout"), modelsWithout: sum(id, "modelsWithout") },
+      schedule: scheduleOf(schedules.get(code)),
     };
   });
   return { model: DEFAULT_SEARCH_MODEL, suppliers };
@@ -248,6 +271,20 @@ export function cachedRead<T>(read: () => Promise<T>, ttlMs: number, now: () => 
   };
 }
 
-export function createSuppliersService(db: PrismaClient): SuppliersService {
-  return { overview: cachedRead(async () => supplierOverview(await readOverviewRows(db)), OVERVIEW_TTL_MS) };
+// The counts come from the cache, the schedules and a card's settings and runs are read on each call (a few rows)
+export function createSuppliersService(db: PrismaClient, settings: SupplierSettingsService): SuppliersService {
+  const overviewRows = cachedRead(() => readOverviewRows(db), OVERVIEW_TTL_MS);
+  const overview = async () => {
+    const [rows, schedules] = await Promise.all([overviewRows(), readSchedules(db)]);
+    return supplierOverview(rows, schedules);
+  };
+  return {
+    overview,
+    async card(code) {
+      const [all, supplierSettings, runs] = await Promise.all([overview(), settings.read(code), readCardRuns(db, code)]);
+      const supplier = all.suppliers.find((each) => each.code === code);
+      if (!supplier || !supplierSettings) return null;
+      return { model: all.model, supplier, settings: supplierSettings, ...runs };
+    },
+  };
 }

@@ -22,7 +22,14 @@ interface FiltersProps {
 
 type Change = (next: FilterState) => void;
 
-function Sources({ options, value, onChange }: Pick<FiltersProps, "options" | "value" | "onChange">) {
+// The suppliers' checkboxes and the minimum stock, here and in the catalogue's filters (src/catalog/CatalogFilters.tsx)
+type SourcesValue = Pick<FilterState, "sources" | "supplierCategories">;
+
+export function Sources<Value extends SourcesValue>({ options, value, onChange }: {
+  options: SearchOptions;
+  value: Value;
+  onChange: (next: Value) => void;
+}) {
   const id = useId();
   const toggle = (code: string, isChecked: boolean) => onChange(withSources(value,
     isChecked ? [...value.sources, code] : value.sources.filter((each) => each !== code)));
@@ -75,8 +82,14 @@ function AppliedFacts({ value, onChange, fallbackFocus }: AppliedFactsProps) {
   );
 }
 
-function MinStock({ options, value, onChange, isMinStockInvalid, inputRef }: Omit<FiltersProps, "categories"> & {
-  inputRef: RefObject<HTMLInputElement | null>;
+export function MinStock<Value extends Pick<FilterState, "minStock">>({
+  options, value, onChange, isMinStockInvalid, inputRef,
+}: {
+  options: SearchOptions;
+  value: Value;
+  onChange: (next: Value) => void;
+  isMinStockInvalid: boolean;
+  inputRef?: RefObject<HTMLInputElement | null>;
 }) {
   const id = useId();
   // A server without the field says nothing of stock, rather than that no one has it

@@ -374,7 +374,8 @@ async function readQuery(embedder: QueryEmbedder, parser: TextParser | undefined
   };
 }
 
-async function resolveFilters(db: PrismaClient, filters: SearchFilters): Promise<StoreFilters> {
+// The search's and the catalogue's (src/catalog/store.ts): SearchInputError for a source or shared category not known
+export async function resolveFilters(db: PrismaClient, filters: SearchFilters): Promise<StoreFilters> {
   const { sharedCategories, ...rest } = filters;
   const [sharedCategoryIds] = await Promise.all([
     sharedCategories ? resolveSharedCategories(db, sharedCategories) : undefined, checkSources(db, filters),

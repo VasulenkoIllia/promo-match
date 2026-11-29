@@ -1,10 +1,12 @@
 // The suppliers the import knows, each built from its .env keys when it is asked for. A new supplier is a module of
-// its own (src/suppliers/<code>/) and a line here.
+// its own (src/suppliers/<code>/) and a line here. Which of them a nightly run reads is their settings on the card
+// (src/suppliers/settings.ts, nightlyPlan).
 import { required } from "../config.js";
 import { andaAdapter } from "./anda/adapter.js";
 import { andaSource } from "./anda/api.js";
 import { axpolAdapter } from "./axpol/adapter.js";
 import { bluecollectionAdapter } from "./bluecollection/adapter.js";
+import { AXPOL_DISCOUNT_PERCENT, BLUECOLLECTION_DISCOUNT_PERCENT } from "./discounts.js";
 import { inspirionAdapter } from "./inspirion/adapter.js";
 import { easygiftsAdapter, macmaAdapter } from "./macma/adapter.js";
 import { FEED_URL_VARIABLES, feedUrl } from "./macma/api.js";
@@ -13,27 +15,25 @@ import type { UrlFetch } from "./http.js";
 import { makitoAdapter } from "./makito/adapter.js";
 import { type Credentials, MakitoSession, makitoPhotoFetch } from "./makito/api.js";
 import { midoceanAdapter } from "./midocean/adapter.js";
+import type { SourceSchedule } from "./settings.js";
 import type { SupplierAdapter } from "./types.js";
 
 export const SUPPLIER_CODES = [
   "axpol", "midocean", "inspirion", "bluecollection", "makito", "macma", "easygifts", "anda",
 ] as const;
 export type SupplierCode = (typeof SUPPLIER_CODES)[number];
-// Read only with --only: the feeds of Macma and Easy Gifts are read once for the demo (owner's decision 2026-11-05);
-// Makito's nightly import is paused (owner's decision 2026-11-23), its catalogue stays as the last import left it
-const ONE_OFF_CODES: ReadonlySet<SupplierCode> = new Set(["macma", "easygifts", "makito"]);
-export const DEFAULT_IMPORT_CODES = SUPPLIER_CODES.filter((code) => !ONE_OFF_CODES.has(code));
 
 export function isSupplierCode(value: string): value is SupplierCode {
   return (SUPPLIER_CODES as readonly string[]).includes(value);
 }
 
-export function adapterFor(code: SupplierCode): SupplierAdapter {
+// schedule: the source's settings row, whose discount the adapter takes; the code's percent without one
+export function adapterFor(code: SupplierCode, schedule?: SourceSchedule): SupplierAdapter {
   switch (code) {
     case "axpol":
       return axpolAdapter({
         login: required("AXPOL_LOGIN"), password: required("AXPOL_PASSWORD"), apiKey: required("AXPOL_API_KEY"),
-      });
+      }, schedule?.discountPercent ?? AXPOL_DISCOUNT_PERCENT);
     case "midocean":
       return midoceanAdapter(required("MIDOCEAN_API_KEY"));
     case "inspirion":
@@ -41,7 +41,7 @@ export function adapterFor(code: SupplierCode): SupplierAdapter {
     case "bluecollection":
       return bluecollectionAdapter({
         username: required("BLUECOLLECTION_USERNAME"), password: required("BLUECOLLECTION_PASSWORD"),
-      });
+      }, schedule?.discountPercent ?? BLUECOLLECTION_DISCOUNT_PERCENT);
     case "makito":
       return makitoAdapter(makitoCredentials());
     case "macma":

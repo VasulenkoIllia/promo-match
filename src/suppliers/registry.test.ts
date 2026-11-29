@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { adapterFor, DEFAULT_IMPORT_CODES, photoFetchFor } from "./registry.js";
+import { adapterFor, photoFetchFor } from "./registry.js";
 
 // config.ts reads DATABASE_URL on import; the fetches need only required()
 vi.mock("../config.js", () => {
@@ -14,16 +14,21 @@ vi.mock("../config.js", () => {
   };
 });
 
-// What the nightly import reads (deploy/nightly.sh runs the import without --only)
-describe("DEFAULT_IMPORT_CODES", () => {
-  it("leaves out the suppliers read only by hand: Macma, Easy Gifts and the paused Makito", () => {
-    expect(DEFAULT_IMPORT_CODES).toEqual(["axpol", "midocean", "inspirion", "bluecollection", "anda"]);
-  });
-});
-
 describe("adapterFor", () => {
   afterEach(() => {
     vi.unstubAllEnvs();
+  });
+
+  // The price the import writes: the card's percent, the code's one for a source not set up yet
+  it("gives Axpol and Blue Collection the discount of their settings, and no discount to the others", () => {
+    for (const name of ["AXPOL_LOGIN", "AXPOL_PASSWORD", "AXPOL_API_KEY", "BLUECOLLECTION_USERNAME", "BLUECOLLECTION_PASSWORD",
+      "MIDOCEAN_API_KEY"]) vi.stubEnv(name, "x");
+    const schedule = { isPaused: false, weekdays: [1], discountPercent: 30 };
+    expect(adapterFor("axpol", schedule).discountPercent).toBe(30);
+    expect(adapterFor("axpol").discountPercent).toBe(25);
+    expect(adapterFor("bluecollection", schedule).discountPercent).toBe(30);
+    expect(adapterFor("bluecollection").discountPercent).toBe(45);
+    expect(adapterFor("midocean", schedule).discountPercent).toBeUndefined();
   });
 
   // The addresses name the client, so they live in .env, not in the public repository

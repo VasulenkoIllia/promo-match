@@ -66,12 +66,12 @@ export interface SearchResult {
 }
 
 // The variant a code named, or one in stock: Axpol takes a variant that ran out off its site
-function pagedVariant(rows: VariantRow[], matchedCode: string | undefined): VariantRow | undefined {
+export function pagedVariant(rows: VariantRow[], matchedCode: string | undefined): VariantRow | undefined {
   const sku = matchedCode?.toLowerCase();
   return rows.find((row) => row.sku.toLowerCase() === sku) ?? rows.find((row) => row.inStock) ?? rows[0];
 }
 
-function variantOf(row: VariantRow): ResultVariant {
+export function variantOf(row: VariantRow): ResultVariant {
   const hasArrival = row.nextArrivalDate !== null || row.nextArrivalQuantity !== null;
   return {
     sku: row.sku,
@@ -87,7 +87,7 @@ function variantOf(row: VariantRow): ResultVariant {
   };
 }
 
-function resultPhoto(photo: PhotoRow, similarity: number | null): ResultPhoto {
+export function resultPhoto(photo: PhotoRow, similarity: number | null): ResultPhoto {
   return {
     id: photo.id, url: photo.url, urlLarge: photo.urlLarge, thumbUrl: thumbUrl(photo.thumbSha256), similarity, skus: photo.skus,
   };

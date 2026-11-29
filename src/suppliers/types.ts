@@ -143,6 +143,9 @@ export interface FetchContext {
 
 export interface SupplierAdapter {
   source: SourceInfo;
+  // The discount the adapter takes off the supplier's price (src/suppliers/discounts.ts); the import writes it with
+  // the run. Absent for a supplier that takes none.
+  discountPercent?: number;
   fetchCatalog(context: FetchContext): Promise<CatalogSnapshot>;
   // Small read-only requests that find the API's limits; their findings go to docs/integrations.md
   probe(context: FetchContext): Promise<void>;

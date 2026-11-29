@@ -16,6 +16,8 @@ const LoginPage = lazyWithPreload(() => import("@/pages/LoginPage").then((m) => 
 const LinkPage = lazyWithPreload(() => import("@/pages/LinkPage").then((m) => m.LinkPage));
 const OwnProductsPage = lazyWithPreload(() => import("@/pages/OwnProductsPage").then((m) => m.OwnProductsPage));
 const SuppliersPage = lazyWithPreload(() => import("@/pages/SuppliersPage").then((m) => m.SuppliersPage));
+const SupplierPage = lazyWithPreload(() => import("@/pages/SupplierPage").then((m) => m.SupplierPage));
+const CatalogPage = lazyWithPreload(() => import("@/pages/CatalogPage").then((m) => m.CatalogPage));
 const UsersPage = lazyWithPreload(() => import("@/pages/UsersPage").then((m) => m.UsersPage));
 const SearchSettingsPage = lazyWithPreload(() => import("@/pages/SearchSettingsPage").then((m) => m.SearchSettingsPage));
 
@@ -105,7 +107,10 @@ const router = createBrowserRouter(
           // The search is the shell's own: it stays mounted while another page is open (Shell.tsx)
           { index: true, element: null },
           { path: PATHS.ownProducts, element: <OwnProductsPage /> },
+          { path: PATHS.catalog, element: <CatalogPage /> },
           { path: PATHS.suppliers, element: <SuppliersPage /> },
+          // A manager sees the card too, its settings without the save (decision 2026-11-29)
+          { path: `${PATHS.suppliers}/:code`, element: <SupplierPage /> },
           { path: PATHS.users, element: <AdminOnly><UsersPage /></AdminOnly> },
           { path: PATHS.searchSettings, element: <AdminOnly><SearchSettingsPage /></AdminOnly> },
           { path: "*", element: <NotFound /> },

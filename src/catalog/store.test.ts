@@ -1,0 +1,47 @@
+import { describe, expect, it, vi } from "vitest";
+import { parseCatalogBody } from "./request.js";
+import { catalogItem, catalogWhere } from "./store.js";
+
+// config.ts reads DATABASE_URL on import, through the search's filters
+vi.mock("../config.js", () => ({ ConfigError: class extends Error {}, required: () => "" }));
+
+describe("catalogItem", () => {
+  const row = {
+    modelId: 4, sourceCode: "axpol", sourceName: "Axpol", code: "V0001", name: "Pen", category: ["WRITING", "pens"],
+    isActive: true, photoUrl: "https://cdn.example/1.jpg", thumbSha256: null, variants: 3, stock: 120, offers: ["sale", "promotion"],
+    priceAmount: "0.5500", priceCurrency: "EUR", priceMinQuantity: 1,
+  };
+
+  it("gives the lowest price with its lot, the stock and the offers in order", () => {
+    expect(catalogItem(row)).toEqual({
+      modelId: 4, source: { code: "axpol", name: "Axpol" }, code: "V0001", name: "Pen", category: ["WRITING", "pens"],
+      isActive: true, photo: { url: "https://cdn.example/1.jpg", thumbUrl: null }, variants: 3,
+      price: { amount: "0.5500", currency: "EUR", minQuantity: 1 }, stock: 120, offers: ["promotion", "sale"],
+    });
+  });
+
+  it("shows no price, photo or offers where the model has none", () => {
+    expect(catalogItem({ ...row, photoUrl: null, priceAmount: null, offers: null, stock: null })).toMatchObject({
+      photo: null, price: null, offers: [], stock: null,
+    });
+  });
+});
+
+describe("catalogWhere", () => {
+  it("holds stock, price and offer to one active variant, and the words to the code, the name or a SKU", () => {
+    const query = parseCatalogBody({ filters: { minStock: 10 }, price: { max: 2 }, offers: ["sale"], text: "v_1" });
+    const where = catalogWhere(query, { minStock: 10 }, { 1: 7 });
+    expect(where.sql.match(/EXISTS \(SELECT 1 FROM variant v /g)).toHaveLength(1);
+    expect(where.sql).toContain("m.is_active");
+    expect(where.values).toEqual(expect.arrayContaining([10, 2, ["sale"], "%v\\_1%"]));
+  });
+
+  it("shows inactive models too when asked, unless a variant filter needs an active variant", () => {
+    const shown = parseCatalogBody({ isInactiveShown: true });
+    expect(catalogWhere(shown, {}, {}).sql).toBe("true");
+    const withStock = parseCatalogBody({ isInactiveShown: true, filters: { minStock: 1 } });
+    const where = catalogWhere(withStock, { minStock: 1 }, {}).sql;
+    expect(where).not.toContain("m.is_active");
+    expect(where).toContain("v.is_active");
+  });
+});

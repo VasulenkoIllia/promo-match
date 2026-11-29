@@ -12,7 +12,13 @@ import type { SearchSettings } from "@/core/search-settings";
 import {
   fetchSearchSettings as fetchSearchSettingsCall, saveSearchSettings as saveSearchSettingsCall,
 } from "@/core/search-settings-api";
-import { fetchSuppliers as fetchSuppliersCall } from "@/core/suppliers-api";
+import {
+  type CatalogBody, fetchCatalogModel as fetchCatalogModelCall, fetchCatalogPage as fetchCatalogPageCall,
+} from "@/core/catalog-api";
+import {
+  fetchSupplierCard as fetchSupplierCardCall, fetchSuppliers as fetchSuppliersCall,
+  saveSupplierSettings as saveSupplierSettingsCall, type SettingsInput,
+} from "@/core/suppliers-api";
 import {
   type CreatedLink, createInvite as createInviteCall, createReset as createResetCall, fetchUsers as fetchUsersCall,
   type LinkKind, setUserActive as setUserActiveCall,
@@ -138,6 +144,12 @@ export const createInvite = (role: Role) => guarded(() => checkedLink(createInvi
 export const createReset = (userId: number) => guarded(() => checkedLink(createResetCall(userId)));
 export const setUserActive = (userId: number, isActive: boolean) => guarded(() => setUserActiveCall(userId, isActive));
 export const fetchSuppliers = (signal: AbortSignal) => guarded(() => fetchSuppliersCall(signal));
+export const fetchSupplierCard = (code: string, signal: AbortSignal) => guarded(() => fetchSupplierCardCall(code, signal));
+export const saveSupplierSettings = (code: string, input: SettingsInput) =>
+  guarded(() => saveSupplierSettingsCall(code, input));
+export const fetchCatalogPage = (body: CatalogBody, signal: AbortSignal) => guarded(() => fetchCatalogPageCall(body, signal));
+export const fetchCatalogModel = (modelId: number, signal: AbortSignal) =>
+  guarded(() => fetchCatalogModelCall(modelId, signal));
 export const fetchSearchSettings = (signal: AbortSignal) => guarded(() => fetchSearchSettingsCall(signal));
 export const saveSearchSettings = (settings: SearchSettings) => guarded(() => saveSearchSettingsCall(settings));
 export const fetchOwnProducts = (signal: AbortSignal) => guarded(() => fetchOwnProductsCall(signal));

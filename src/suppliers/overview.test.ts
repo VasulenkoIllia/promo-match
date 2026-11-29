@@ -92,8 +92,17 @@ describe("supplierOverview", () => {
         lastRun: { status: "succeeded", startedAt: EARLIER.toISOString(), finishedAt: EARLIER.toISOString() },
       },
       categories: { paths: 211, pathsWithout: 1, modelsWithout: 4 },
+      schedule: { isSetUp: false, isPaused: true, weekdays: [1, 2, 3, 4, 5, 6, 7] },
     });
     expect(macma?.catalog).toEqual({ models: 1192, variants: 0, photos: 0 });
+  });
+
+  it("shows each supplier's nightly days and pause from its settings", () => {
+    const schedules = new Map([["macma", { isPaused: false, weekdays: [1, 4], discountPercent: null }]]);
+    const overview = supplierOverview(rows(), schedules);
+    expect(overview.suppliers.map((supplier) => supplier.schedule)).toEqual([
+      { isSetUp: false, isPaused: true, weekdays: [1, 2, 3, 4, 5, 6, 7] }, { isSetUp: true, isPaused: false, weekdays: [1, 4] },
+    ]);
   });
 
   it("shows no model changes of a failed import, whose plan may be written in part", () => {
@@ -143,7 +152,7 @@ describe("GET /api/suppliers", () => {
   });
 
   it("answers a manager, not the signed-out", async () => {
-    app = buildApp({ auth, suppliers: { overview: () => Promise.resolve(overview) } });
+    app = buildApp({ auth, suppliers: { overview: () => Promise.resolve(overview), card: () => Promise.resolve(null) } });
     const signedIn = await app.inject({ method: "GET", url: "/api/suppliers", headers: { cookie: "session=t1" } });
     expect(signedIn.statusCode).toBe(200);
     expect(signedIn.json()).toEqual(overview);

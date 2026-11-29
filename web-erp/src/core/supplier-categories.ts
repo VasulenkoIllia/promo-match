@@ -61,7 +61,9 @@ export function supplierCategoriesOf({ sources, supplierCategories }: FilterStat
 }
 
 // Another choice of suppliers drops the nodes of a tree no longer shown, rather than keep a filter the screen hides
-export function withSources(form: FilterState, sources: string[]): FilterState {
+export function withSources<Form extends Pick<FilterState, "sources" | "supplierCategories">>(
+  form: Form, sources: string[],
+): Form {
   const only = sources.length === 1 ? sources[0] : undefined;
   return { ...form, sources, supplierCategories: form.supplierCategories.filter((each) => each.source === only) };
 }

@@ -6,6 +6,7 @@ import { lessPercent } from "../axpol/normalize.js";
 import {
   Checks, arrivalsInOrder, compareCodes, hasLeftoverEntity, recordsByKey, requiredRecords, weightInGrams,
 } from "../checks.js";
+import { BLUECOLLECTION_DISCOUNT_PERCENT } from "../discounts.js";
 import { FeedError } from "../errors.js";
 import { cleanText, isRecord, parseDate, parseDecimal, parseInteger, parseUrl, rawRecords, restOf } from "../normalize.js";
 import type {
@@ -18,9 +19,6 @@ const LANGUAGES: Readonly<Record<string, string>> = { pl: "pl", en: "en", de: "d
 // Prices in EUR whatever the account's currency (owner's decision 2026-11-23): the catalogue price of each index comes in
 // four currencies, and a promotion's price too
 const CURRENCY = "EUR";
-// Our discount on the catalogue price of an index with discount_prices (owner's decision 2026-11-23); the account's
-// discount_percent (40 on 2026-11-23) is not read
-const BLUECOLLECTION_DISCOUNT_PERCENT = 45;
 const PLAIN_DECIMAL = /^\d+(?:\.\d+)?$/;
 // material_en, material_pl...: the additional values that give the material in one language
 const MATERIAL_ITEM = /^material_([a-z]{2})$/;
@@ -133,10 +131,12 @@ function hasDiscount(row: Row, checks: Checks, sku: string | undefined): boolean
 }
 
 // Our net price in EUR is primary (owner's decision 2026-11-23): a current promotion's price for one piece, else the
-// EUR catalogue price less our discount where discount_prices says it applies, else the whole catalogue price (the
-// account's own purchase price of such an index is its catalogue price too). The catalogue price goes beside it. The
-// account's purchase_price and currency are left in the raw record.
-export function bluecollectionPrices(row: Row, promotion: Row | undefined, checks: Checks): PriceInput[] {
+// EUR catalogue price less our discount (src/suppliers/discounts.ts; owner's decision 2026-11-23, the account's
+// discount_percent, 40 on 2026-11-23, is not read) where discount_prices says it applies, else the whole catalogue
+// price (the account's own purchase price of such an index is its catalogue price too). The catalogue price goes beside
+// it. The account's purchase_price and currency are left in the raw record.
+export function bluecollectionPrices(row: Row, promotion: Row | undefined, checks: Checks,
+  discountPercent = BLUECOLLECTION_DISCOUNT_PERCENT): PriceInput[] {
   const sku = cleanText(row.index) ?? undefined;
   const catalog = euroCatalogue(row, checks, sku);
   const promo = promotion ? promotionPrice(promotion, checks, sku) : null;
@@ -146,7 +146,7 @@ export function bluecollectionPrices(row: Row, promotion: Row | undefined, check
   // A JSON number may read as "1e-7", which lessPercent cannot take; the API gives prices as strings (2026-11-23)
   if (catalog !== null && !PLAIN_DECIMAL.test(catalog)) checks.add("EUR catalogue prices not in plain digits", sku);
   const regular = catalog !== null && PLAIN_DECIMAL.test(catalog)
-    ? (hasDiscount(row, checks, sku) ? lessPercent(catalog, BLUECOLLECTION_DISCOUNT_PERCENT) : catalog) : null;
+    ? (hasDiscount(row, checks, sku) ? lessPercent(catalog, discountPercent) : catalog) : null;
   if (promo !== null) {
     // The supplier's own rule is the lowest of the two; ours takes the promotion (owner's decision 2026-11-23)
     if (regular !== null && Number(promo) > Number(regular)) checks.add("promotions above the regular price, the promotion taken", sku);
@@ -203,8 +203,7 @@ function colourOf(additional: Record<string, unknown>, checks: Checks): Localize
   return english ? { en: english, pl: polish } : { pl: polish };
 }
 
-function variantOf(sku: string, row: Row, photos: Map<string, PhotoInput>, promotions: Map<string, Row>,
-  checks: Checks): VariantInput {
+function variantOf(sku: string, row: Row, photos: Map<string, PhotoInput>, lists: Lists, checks: Checks): VariantInput {
   const urls = checks.records(row.image, "photos", sku).flatMap((image) => {
     const url = parseUrl(image.url);
     if (!url) checks.add("photo links that are not https URLs", sku);
@@ -220,7 +219,7 @@ function variantOf(sku: string, row: Row, photos: Map<string, PhotoInput>, promo
   });
   if (!urls.length) checks.add("variants without photos", sku);
   const additional = additionalOf(row, checks, sku);
-  const prices = bluecollectionPrices(row, promotions.get(sku), checks);
+  const prices = bluecollectionPrices(row, lists.promotions.get(sku), checks, lists.discountPercent);
   if (!prices.length) checks.add("variants without a price", sku);
   else if (!prices.some((price) => price.isPrimary)) checks.add("variants without a net price", sku);
   return {
@@ -230,10 +229,12 @@ function variantOf(sku: string, row: Row, photos: Map<string, PhotoInput>, promo
   };
 }
 
+// The lists the products are read against, and our discount
 interface Lists {
   categories: Map<string, Row>;
   subcategories: Map<string, Row>;
   promotions: Map<string, Row>;
+  discountPercent: number;
 }
 
 // [category, subcategory] in English, in Polish where the English name is missing
@@ -257,7 +258,7 @@ function isPrintedCatalogue(group: [string, Row][]): boolean {
 function modelOf(code: string, group: [string, Row][], lists: Lists, checks: Checks): ModelInput {
   const [, first] = group[0] ?? ["", {}];
   const photos = new Map<string, PhotoInput>();
-  const variants = group.map(([sku, row]) => variantOf(sku, row, photos, lists.promotions, checks));
+  const variants = group.map(([sku, row]) => variantOf(sku, row, photos, lists, checks));
   const firstAdditional = variants[0]?.attributes.additional;
   const additional = isRecord(firstAdditional) ? firstAdditional : {};
   const path = categoryPath(first, lists, checks);
@@ -300,13 +301,15 @@ function currentPromotions(value: unknown, checks: Checks): Map<string, Row> {
   return recordsByKey(current, "index", "promotions", checks);
 }
 
-export function normalizeBluecollection(feeds: BluecollectionFeeds): NormalizedCatalog {
+export function normalizeBluecollection(feeds: BluecollectionFeeds, discountPercent = BLUECOLLECTION_DISCOUNT_PERCENT):
+  NormalizedCatalog {
   const checks = new Checks();
   const products = recordsByKey(requiredRecords(feeds.products, "products", checks), "index", "products", checks);
   const lists: Lists = {
     categories: recordsByKey(requiredRecords(feeds.categories, "categories", checks), "id", "categories", checks),
     subcategories: recordsByKey(requiredRecords(feeds.subcategories, "subcategories", checks), "id", "subcategories", checks),
     promotions: currentPromotions(feeds.promotions, checks),
+    discountPercent,
   };
   for (const index of lists.promotions.keys()) {
     if (!products.has(index)) checks.add("promotions of an index not in the products", index);

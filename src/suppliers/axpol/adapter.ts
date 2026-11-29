@@ -53,7 +53,8 @@ function describeRead(feed: AxpolFeed, read: FeedRead): string {
   return `axpol ${feed}.List: ${read.records.size} records of ${read.count} in ${read.pages} pages${repeated}${end}`;
 }
 
-async function fetchCatalog(credentials: AxpolCredentials, context: FetchContext): Promise<CatalogSnapshot> {
+async function fetchCatalog(credentials: AxpolCredentials, discountPercent: number, context: FetchContext):
+  Promise<CatalogSnapshot> {
   const client = new AxpolClient(credentials, context.secrets, context.signal);
   const reads = new Map<AxpolFeed, FeedRead>();
   for (const feed of ["Product", "Stock", "Printing"] as const) {
@@ -67,7 +68,8 @@ async function fetchCatalog(credentials: AxpolCredentials, context: FetchContext
   const stock = reads.get("Stock");
   const printing = reads.get("Printing");
   if (!products || !stock || !printing) throw new Error("axpol: a feed was not read");
-  const snapshot = normalizeAxpol({ products: products.records, stock: stock.records, printing: printing.records });
+  const snapshot = normalizeAxpol({ products: products.records, stock: stock.records, printing: printing.records },
+    discountPercent);
   for (const [feed, read] of reads) {
     snapshot.fetched[`${feed}.Count`] = read.count;
     snapshot.fetched[`${feed}.List`] = read.records.size;
@@ -119,10 +121,11 @@ async function probe(credentials: AxpolCredentials, context: FetchContext): Prom
   context.log(`axpol: every limit up to ${PROBE_LIMITS.at(-1)} was honoured`);
 }
 
-export function axpolAdapter(credentials: AxpolCredentials): SupplierAdapter {
+export function axpolAdapter(credentials: AxpolCredentials, discountPercent: number): SupplierAdapter {
   return {
     source: { code: "axpol", name: "Axpol", kind: "supplier" },
-    fetchCatalog: (context) => fetchCatalog(credentials, context),
+    discountPercent,
+    fetchCatalog: (context) => fetchCatalog(credentials, discountPercent, context),
     probe: (context) => probe(credentials, context),
   };
 }
