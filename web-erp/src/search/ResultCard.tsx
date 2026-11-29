@@ -1,12 +1,14 @@
 import { memo, type ReactNode } from "react";
 import { type GalleryPhoto, PhotoGallery } from "@/components/erp/photo-gallery";
-import { ProductCard, ProductVariants, type VariantColumn } from "@/components/erp/product-grid";
+import { ProductCard } from "@/components/erp/product-grid";
 import { Badge } from "@/components/ui/badge";
-import type { ConditionMatch, ConfidenceLevel, Grade, Match, ModelLink, ResultVariant, SearchResult } from "@/core/api";
-import { askedMatches, photoSrc, variantSummary } from "@/core/format";
-import { formatNumber, priceSpanText, priceText, text } from "@/core/text";
+import { ACTION_ICONS } from "@/lib/icons";
+import type { ConditionMatch, ConfidenceLevel, Grade, Match, ModelLink, SearchResult } from "@/core/api";
+import { askedMatches, categoryLine, photoSrc, variantSummary } from "@/core/format";
+import { priceSpanText, text } from "@/core/text";
 import { ModelLinks } from "./ModelLinks";
 import { ResultGrade } from "./ResultGrade";
+import { VariantsSheet } from "./VariantsSheet";
 
 // Colours named in the card before the rest are counted
 const SHOWN_COLORS = 4;
@@ -19,24 +21,16 @@ const WRAP = "h-auto whitespace-normal";
 const MATCH_BADGES: Record<Match, BadgeVariant> = { fits: "success", unknown: "secondary", against: "destructive" };
 const CONFIDENCE_BADGES: Record<ConfidenceLevel, BadgeVariant> = { high: "success", medium: "warning", low: "secondary" };
 
-const table = text.results.table;
-// Sizes, arrivals and the supplier's offers are often empty for a whole model (mugs, pens): the kit leaves out a column
-// empty in every row, so the table fits the card
-const VARIANT_COLUMNS: VariantColumn<ResultVariant>[] = [
-  { id: "sku", header: table.sku, value: (variant) => variant.sku, keep: true },
-  { id: "color", header: table.color, value: (variant) => variant.color ?? "", keep: true },
-  { id: "size", header: table.size, value: (variant) => variant.size ?? "" },
-  {
-    id: "stock", header: table.stock, numeric: true, keep: true,
-    value: (variant) => (variant.inStock === null ? text.results.unknown : formatNumber(variant.inStock)),
-  },
-  {
-    id: "arrival", header: table.arrival,
-    value: (variant) => (variant.nextArrival ? text.results.arrival(variant.nextArrival.date, variant.nextArrival.quantity) : ""),
-  },
-  { id: "price", header: table.price, numeric: true, keep: true, value: (variant) => (variant.price ? priceText(variant.price) : "") },
-  { id: "offer", header: table.offer, value: (variant) => (variant.offer ? text.results.offerName(variant.offer) : "") },
-];
+// Suppliers' photos sit on white: the gallery stays light in the dark theme too (the kit's data-theme="light"), on the
+// card's white rather than the muted grey, so a photo has no box around it; a wider frame keeps the card lower, the
+// thumbnails a size easier to tell apart. The selectors lean on the kit's markup (the thumbnails have no data-slot):
+// look at the cards after a kit update
+const PHOTO_CLASS = [
+  "**:data-[slot=photo-gallery-frame]:aspect-4/3 **:data-[slot=photo-gallery-frame]:bg-card",
+  "[&_[role=group]>button]:size-14 [&_[role=group]>button]:bg-card",
+].join(" ");
+
+const SupplierPageIcon = ACTION_ICONS.link;
 
 // The colour of the variant a SKU named, to compare with what the buyer asked for; a model's code names no colour
 function matchedColor({ matchedCode, variants }: SearchResult): string | null {
@@ -78,6 +72,30 @@ function RankBadge({ rank }: { rank: number }) {
   );
 }
 
+// Supplier and code on one line, the supplier's page behind an icon: in a narrow card the words took a second line. A
+// long supplier name is cut, the code never is
+function Eyebrow({ result, name }: { result: SearchResult; name: string }) {
+  return (
+    <div className="flex min-w-0 items-center">
+      <span className="truncate">{result.source.name}</span>
+      {/* pre: a flex item drops its leading space, and the line would read «Makito· 22160» */}
+      <span className="shrink-0 whitespace-pre">{` · ${result.code}`}</span>
+      {result.pageUrl ? (
+        <a
+          className="relative ml-2 inline-flex shrink-0 touch-target rounded-sm text-primary outline-none focus-visible:ring-2 focus-visible:ring-ring"
+          href={result.pageUrl}
+          target="_blank"
+          rel="noreferrer"
+          aria-label={text.results.supplierPageOf(name)}
+          title={text.results.supplierPage}
+        >
+          <SupplierPageIcon aria-hidden className="size-3.5" />
+        </a>
+      ) : null}
+    </div>
+  );
+}
+
 export interface CardItem {
   result: SearchResult;
   grade: Grade | null;
@@ -88,11 +106,12 @@ interface ResultCardProps extends CardItem {
   onGrade: (result: SearchResult, grade: Grade | null) => Promise<void>;
 }
 
-// One model the search found, as the old screen's card showed it, on the kit's card. Memoized: the grid gives a card a
-// new item whenever a grade or a mark changes anywhere, and only the card whose grade or links changed draws again
+// One model the search found, on the kit's card. Memoized: the grid gives a card a new item whenever a grade or a mark
+// changes anywhere, and only the card whose grade or links changed draws again
 export const ResultCard = memo(function ResultCard({ result, grade, links, onGrade }: ResultCardProps) {
   const name = result.name ?? result.code;
   const summary = variantSummary(result.variants);
+  const category = categoryLine(result.category);
   const hiddenColors = summary.colors.length - SHOWN_COLORS;
   const variantsLine = [
     text.results.variants(summary.count),
@@ -102,29 +121,19 @@ export const ResultCard = memo(function ResultCard({ result, grade, links, onGra
   return (
     <ProductCard
       title={result.name ?? text.results.noName}
-      photo={<PhotoGallery photos={galleryPhotos(result)} name={name} badge={<RankBadge rank={result.rank} />} />}
-      eyebrow={
-        <div className="flex flex-wrap items-center gap-x-2">
-          <span>{result.source.name} · {result.code}</span>
-          {result.pageUrl ? (
-            <a
-              className="text-primary underline-offset-4 hover:underline"
-              href={result.pageUrl}
-              target="_blank"
-              rel="noreferrer"
-              aria-label={text.results.supplierPageOf(name)}
-            >
-              {text.results.supplierPage}
-            </a>
-          ) : null}
+      photo={
+        // Above the eyebrow's link: its 44 px touch zone reaches up into the thumbnails, which keep their own clicks
+        <div data-theme="light" className="relative z-1">
+          <PhotoGallery photos={galleryPhotos(result)} name={name} badge={<RankBadge rank={result.rank} />} className={PHOTO_CLASS} />
         </div>
       }
+      eyebrow={<Eyebrow result={result} name={name} />}
       description={
         <>
           {result.matchedCode
             ? <p className="text-foreground">{text.results.matchedCode(result.matchedCode, matchedColor(result), result.matchedCodeModels)}</p>
             : null}
-          {result.category.length > 0 ? <p lang="en">{result.category.join(" > ")}</p> : null}
+          {category ? <p lang="en" className="truncate" title={category}>{category}</p> : null}
           <p>{summary.stock === null ? text.results.noStock : text.results.stock(summary.stock, summary.hasUnknownStock)}</p>
         </>
       }
@@ -148,15 +157,7 @@ export const ResultCard = memo(function ResultCard({ result, grade, links, onGra
           </>
         ) : null
       }
-      variants={
-        <ProductVariants
-          summary={variantsLine}
-          columns={VARIANT_COLUMNS}
-          rows={result.variants}
-          getRowId={(variant) => variant.sku}
-          label={text.results.variants(summary.count)}
-        />
-      }
+      variants={result.variants.length ? <VariantsSheet result={result} name={name} summary={variantsLine} /> : null}
       actions={
         <>
           <ResultGrade modelName={name} grade={grade} onChange={(next) => onGrade(result, next)} />

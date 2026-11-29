@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { Grade, ModelLink, ResultVariant, SearchResult } from "./api";
 import {
-  amountOf, apiFilters, askedMatches, countChoices, factChoices, factKeysOf, formatDate, gradeBody, isFactApplied, isFactKey, keptLinks,
+  amountOf, apiFilters, askedMatches, categoryLine, countChoices, factChoices, factKeysOf, formatDate, gradeBody, isFactApplied, isFactKey, keptLinks,
   linksByModel,
   parseMinStock, photoSrc, sharedCategoryIndex, variantSummary, withGrade, withoutFact,
 } from "./format";
@@ -20,6 +20,18 @@ describe("countChoices", () => {
   it("leaves one choice when the fewest would show it all", () => {
     expect(countChoices(12)).toEqual([12]);
     expect(countChoices(0)).toEqual([0]);
+  });
+});
+
+describe("categoryLine", () => {
+  it("drops a level that repeats the one above it, whatever its case", () => {
+    expect(categoryLine(["Drinkware", "Cups", "Cups"])).toBe("Drinkware > Cups");
+    expect(categoryLine(["BAGS", "bags", "Backpacks"])).toBe("BAGS > Backpacks");
+  });
+
+  it("keeps a level that only repeats one further up", () => {
+    expect(categoryLine(["Pens", "Metal", "Pens"])).toBe("Pens > Metal > Pens");
+    expect(categoryLine([])).toBe("");
   });
 });
 

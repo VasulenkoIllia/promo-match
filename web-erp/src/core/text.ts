@@ -336,6 +336,7 @@ export const text = {
     supplierPageOf: (name: string) => `Відкрити ${name} на сайті постачальника`,
     rankHint: "Місце за схожістю",
     variants: (count: number) => plural(count, { one: "варіант", few: "варіанти", many: "варіантів" }),
+    variantsOf: (name: string) => `Варіанти: ${name}`,
     moreColors: (count: number) => `ще ${formatNumber(count)}`,
     noPrice: "ціни немає",
     offers: "Акції постачальника",

@@ -45,6 +45,12 @@ export interface OfferSpan {
 
 const OFFER_ORDER: OfferKind[] = ["promotion", "sale"];
 
+// A supplier's category path on one line of a card: a level that repeats the one above it says nothing new
+// ("Drinkware > Cups > Cups"), the filters keep the path whole
+export function categoryLine(category: string[]): string {
+  return category.filter((level, index) => level.toLowerCase() !== category[index - 1]?.toLowerCase()).join(" > ");
+}
+
 // A price's amount as a number, or null for anything but a decimal (Number("") would be 0)
 export function amountOf(text: string): number | null {
   return DECIMAL.test(text) ? Number(text) : null;
