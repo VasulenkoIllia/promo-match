@@ -4,7 +4,7 @@ import { OwnProductExists, OwnProductNotFound } from "./errors.js";
 import { assembleOwnProducts, createOwnProductsService, type LinkedModelRow, type OwnProduct } from "./store.js";
 
 const row = (ownProductId: number, modelId: number): LinkedModelRow => ({
-  ownProductId, modelId, type: "same", sourceCode: "axpol", sourceName: "Axpol", code: `V${modelId}`, name: "Mug",
+  ownProductId, modelId, type: "same", sourceCode: "axpol", sourceName: "Axpol", sourceKind: "supplier", code: `V${modelId}`, name: "Mug",
   category: ["DRINKWARE", "mugs"], isActive: true, photoUrl: "https://files.axpol.com/a.jpg", photoThumbSha256: "cd".repeat(32),
 });
 const product = (id: number): OwnProduct => ({ id, name: `Товар ${id}`, code: null });
@@ -23,6 +23,11 @@ describe("assembleOwnProducts", () => {
       category: ["DRINKWARE", "mugs"], isActive: true, photoUrl: "https://files.axpol.com/a.jpg",
       photoThumbUrl: `/api/photos/stored/${"cd".repeat(32)}.webp`,
     });
+  });
+
+  it("shows a competitor's photo only as our copy", () => {
+    const list = assembleOwnProducts([product(1)], [{ ...row(1, 7), sourceKind: "competitor", photoUrl: "https://shop.example/a.jpg" }]);
+    expect(list.products[0]?.links[0]?.photoUrl).toBe(`/api/photos/stored/${"cd".repeat(32)}.webp`);
   });
 
   it("shows a model with no English category with an empty path", () => {

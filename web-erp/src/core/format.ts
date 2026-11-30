@@ -1,7 +1,7 @@
 // What a result card and the filters compute from the API's data, apart from the words they show (text.ts)
 import type {
   CategoryFilter, ConditionMatch, Conditions, FactFilters, Grade, GradeBody, Match, ModelLink, OfferKind, ResultVariant,
-  SearchFilters, SearchResult, SharedGroupOption,
+  SearchFilters, SearchResult, SharedGroupOption, SourceScope,
 } from "./api";
 import { supplierCategoriesOf } from "./supplier-categories";
 
@@ -100,6 +100,8 @@ export function sharedCategoryIndex(groups: SharedGroupOption[]): Map<string, Sh
 
 // The filters as the form holds them (Filters.tsx): an empty list or field is no filter
 export interface FilterState {
+  // The search's: whose models; the catalogue keeps its own beside its form (catalog-query.ts)
+  scope?: SourceScope;
   sources: string[];
   // Nodes of the one chosen supplier's own tree (supplier-categories.ts)
   supplierCategories: CategoryFilter[];
@@ -122,6 +124,8 @@ export function parseMinStock(value: string): number | undefined | "invalid" {
 export function apiFilters(form: FilterState, minStock: number | undefined): SearchFilters {
   const categories = supplierCategoriesOf(form);
   return {
+    // The suppliers' when left out, so a search of theirs is sent as before stage 8b
+    ...(form.scope && form.scope !== "suppliers" ? { scope: form.scope } : {}),
     ...(form.sources.length ? { sources: form.sources } : {}),
     ...(categories.length ? { categories } : {}),
     ...(form.sharedCategories.length ? { sharedCategories: form.sharedCategories } : {}),

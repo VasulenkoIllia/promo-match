@@ -6,8 +6,9 @@
 # Installed by hand into <environment folder>-deploy, like deploy-entry.sh, and never updated by a release: it runs on
 # the shared host with access to Docker, so a new image must not be able to change it (docs/deployment.md, «Розклад»).
 #
-#   nightly.sh             import, then embeddings (paid: each run stops at EMBED_BUDGET_USD of .env)
-#   nightly.sh --dry-run   both plans and the cost at list prices, no writes and no paid calls
+#   nightly.sh             import (a competitor's new texts translated, paid: TRANSLATE_BUDGET_USD of .env), then
+#                          embeddings (paid: each run stops at EMBED_BUDGET_USD), then the competitors' categories
+#   nightly.sh --dry-run   the plans and the cost at list prices, no writes and no paid calls
 #
 # Two runs of one source never overlap anyway: the import and the embeddings each keep a lease in the database
 # (src/import/lock.ts, src/embeddings/lease.ts). The locks here keep the import away from a deploy, whose migrations
@@ -23,6 +24,7 @@ readonly PROJECT=promo-match
 readonly LOCK_WAIT_SECONDS=3600
 readonly IMPORT_TIMEOUT_SECONDS=10800
 readonly EMBED_TIMEOUT_SECONDS=21600
+readonly CATEGORIES_TIMEOUT_SECONDS=1800
 # The worker stops between requests on SIGTERM and exits within 30 s (src/worker.ts)
 readonly STOP_GRACE_SECONDS=45
 
@@ -80,6 +82,10 @@ exec 9>&-
 
 # Also after a failed import: the sources that did import still get their vectors
 run_job embed "$EMBED_TIMEOUT_SECONDS" ${mode:+"$mode"} || { code=$?; failed=true; say "embeddings failed, exit $code" >&2; }
+
+# The competitors' shared categories, by code and by the vectors just made; a server that reads no competitor has none
+run_job competitor-categories "$CATEGORIES_TIMEOUT_SECONDS" ${mode:+"$mode"} \
+  || { code=$?; failed=true; say "competitor categories failed, exit $code" >&2; }
 
 if [ "$failed" = true ]; then
   say "FAILED, see above"

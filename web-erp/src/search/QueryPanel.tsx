@@ -5,11 +5,12 @@ import { Button } from "@/components/ui/button";
 import { Field, FieldDescription, FieldError, FieldLabel } from "@/components/ui/field";
 import { Textarea } from "@/components/ui/textarea";
 import type { PhotoChoiceState } from "@/hooks/use-photo-choice";
-import { optionsOfKinds, type SearchOptions } from "@/core/api";
+import { optionsOfKinds, SCOPE_KINDS, type SearchOptions } from "@/core/api";
 import { type FilterState, parseMinStock, type SharedCategoryEntry } from "@/core/format";
 import { type ErrorText, errorTextFor, searchErrorText, text } from "@/core/text";
 import type { SearchSettingsChoice } from "@/core/useSearchSettings";
 import { ErrorNote } from "@/app/ErrorNote";
+import { ScopeSwitch } from "@/app/ScopeSwitch";
 import { isSearchKey, MAX_TEXT_CHARS } from "@/app/search-form";
 import type { LoadState } from "@/app/use-load";
 import { Filters } from "./Filters";
@@ -42,8 +43,9 @@ export function QueryPanel(props: QueryPanelProps) {
   const { t } = useTranslation();
   const { photos, maxPhotos, query, onQuery, options, filters, onFilters, settings, isPending, formError, onSearch } = props;
   const queryId = useId();
-  // The search reads suppliers only until the competitors have vectors (stage 8b): their sources are no filter here
-  const supplierOptions = useMemo(() => (options.kind === "ok" ? optionsOfKinds(options.value, ["supplier"]) : null), [options]);
+  const scope = filters.scope ?? "suppliers";
+  // The sources of the scope, and the shared categories counting its models
+  const scopeOptions = useMemo(() => (options.kind === "ok" ? optionsOfKinds(options.value, SCOPE_KINDS[scope]) : null), [options, scope]);
 
   const onSubmit = (event: SubmitEvent<HTMLFormElement>) => {
     event.preventDefault();
@@ -81,14 +83,21 @@ export function QueryPanel(props: QueryPanelProps) {
           <Button variant="outline" size="sm" className="relative touch-target" onClick={props.onRetryOptions}>{t("common.retry")}</Button>
         </ErrorNote>
       ) : null}
-      {supplierOptions ? (
-        <Filters
-          options={supplierOptions}
-          value={filters}
-          onChange={onFilters}
-          categories={props.categories}
-          isMinStockInvalid={parseMinStock(filters.minStock) === "invalid"}
-        />
+      {scopeOptions ? (
+        <>
+          {/* Another scope starts without the sources and categories of the other one; nothing is searched until asked */}
+          <ScopeSwitch
+            scope={scope}
+            onChange={(next) => onFilters({ ...filters, scope: next, sources: [], supplierCategories: [], sharedCategories: [] })}
+          />
+          <Filters
+            options={scopeOptions}
+            value={filters}
+            onChange={onFilters}
+            categories={props.categories}
+            isMinStockInvalid={parseMinStock(filters.minStock) === "invalid"}
+          />
+        </>
       ) : null}
       <SettingsBlock choice={settings} />
       <div className="space-y-2">

@@ -245,7 +245,10 @@ export interface ModelTextRow extends ModelTextFields {
   textHash: string | null;
 }
 
-// Every active model of a source with its English fields; bounded by the source's catalogue (thousands of rows)
+// Every active model of a source with its English fields; bounded by the source's catalogue (thousands of rows). A
+// competitor's English texts are the import's translation; its shared category stays out of its text: the category is
+// voted by the text vectors (src/competitors/categories.ts), and in the text it would vote for itself, and every model
+// it is given would be embedded, and paid for, again.
 export async function readModelTexts(db: PrismaClient, sourceId: number, embeddingModel: string): Promise<ModelTextRow[]> {
   const rows = await db.$queryRaw<(Omit<ModelTextRow, "textHash"> & { text_hash: string | null })[]>`
     SELECT m.id, m.code, m.name->>'en' AS name, m.description->>'en' AS description, m.material->>'en' AS material,

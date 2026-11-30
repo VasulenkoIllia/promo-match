@@ -9,6 +9,7 @@ import type { Demotion } from "./conditions.js";
 import { SearchInputError } from "./errors.js";
 import { DEFAULT_SEARCH_MODEL, SEARCH_MODEL_NAMES, type SearchModelName } from "./models.js";
 import { LIST_NAMES, type ListName } from "./rank.js";
+import { SOURCE_SCOPES } from "./scope.js";
 import {
   CODE_DEFAULT_SETTINGS, mergeSettings, type SearchSettings, settingsInput, settingsSchema,
 } from "./settings.js";
@@ -101,6 +102,7 @@ export const searchFiltersSchema = {
   type: "object",
   additionalProperties: false,
   properties: {
+    scope: { type: "string", enum: SOURCE_SCOPES },
     // An empty list would mean no filter while it reads as "none": a filter not wanted is left out
     sources: { type: "array", items: SOURCE_CODE, minItems: 1, maxItems: MAX_SOURCE_FILTERS, uniqueItems: true },
     categories: {

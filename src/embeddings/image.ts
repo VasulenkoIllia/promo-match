@@ -83,6 +83,11 @@ export function isPublicHttpsUrl(text: string): boolean {
     && !host.endsWith(".localhost") && !host.startsWith("[") && !/^[\d.]+$/.test(host);
 }
 
+// A link the source's photos may not come from (src/competitors/photos.ts): the photo fails without a request
+export class RefusedLink extends Error {
+  override name = "RefusedLink";
+}
+
 // ok: the bytes to send; failed: the photo itself is broken or gone (marked failed, retried with --retry-failed);
 // deferred: the CDN did not give it now (stays pending for the next run)
 export type Download =
@@ -120,7 +125,7 @@ export async function downloadImage(link: string, signal: AbortSignal, fetchUrl:
   } catch (error) {
     if (signal.aborted) throw signal.reason;
     const message = error instanceof Error ? error.message : String(error);
-    if (error instanceof NotPublicHost) return { kind: "failed", error: message };
+    if (error instanceof NotPublicHost || error instanceof RefusedLink) return { kind: "failed", error: message };
     // A file the CDN says is over the cap is the photo's fault; a timeout or a reset, even mid-body, is not
     const length = error instanceof HttpError ? Number(error.response?.headers["content-length"]) : Number.NaN;
     return { kind: length > MAX_IMAGE_BYTES ? "failed" : "deferred", error: message };

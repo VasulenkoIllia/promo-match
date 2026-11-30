@@ -241,7 +241,7 @@ export function outputSchema(codes: string[]): Record<string, unknown> {
   };
 }
 
-function badAnswer(message: string): ParseFailed {
+export function badAnswer(message: string): ParseFailed {
   return new ParseFailed("bad-answer", message);
 }
 

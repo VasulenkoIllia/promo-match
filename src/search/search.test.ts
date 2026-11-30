@@ -51,6 +51,8 @@ describe("canTellCloseness", () => {
   it("tells for a text alone when the reading names a product", () => {
     expect(canTellCloseness({ filters: {} }, named)).toBe(true);
     expect(canTellCloseness({ filters: { sources: [] } }, named)).toBe(true);
+    expect(canTellCloseness({ filters: { scope: "suppliers" } }, named)).toBe(true);
+    expect(canTellCloseness({ filters: { scope: "competitors" } }, named)).toBe(false);
   });
 
   it("stays silent on a query of a fact alone, an unread text or a photo", () => {

@@ -1,4 +1,5 @@
 import { type RefObject, useId, useRef } from "react";
+import { useTranslation } from "react-i18next";
 import { Checkbox } from "@/components/ui/checkbox";
 import {
   Field, FieldDescription, FieldError, FieldGroup, FieldLabel, FieldLegend, FieldSet,
@@ -148,13 +149,16 @@ function ModelPicker({ options, value, onChange }: Pick<FiltersProps, "options" 
 
 // The search's filters on the kit's fields, in the words of core/text.ts
 export function Filters({ options, value, onChange, categories, isMinStockInvalid }: FiltersProps) {
+  const { t } = useTranslation();
   // The one supplier chosen, whose own tree is shown
   const onlySource = value.sources.length === 1 ? options.sources.find((source) => source.code === value.sources[0]) : undefined;
   const minStock = useRef<HTMLInputElement>(null);
   return (
     <FieldGroup>
-      <Sources options={options} value={value} onChange={onChange} />
+      <Sources options={options} value={value} onChange={onChange} legend={t(`catalog.sourcesOf.${value.scope ?? "suppliers"}`)} />
+      {/* A category picked in one scope and not added is no choice of the other's */}
       <CategoryPicker
+        key={value.scope ?? "suppliers"}
         groups={options.sharedCategories}
         chosen={value.sharedCategories}
         categories={categories}

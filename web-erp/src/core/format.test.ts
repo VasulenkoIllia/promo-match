@@ -170,13 +170,19 @@ describe("apiFilters", () => {
     expect(apiFilters({ sources: ["axpol"], supplierCategories: [], sharedCategories: ["drinkware.mugs"], minStock: "5", model: "m", facts: {} }, 5))
       .toEqual({ sources: ["axpol"], sharedCategories: ["drinkware.mugs"], minStock: 5 });
   });
+
+  it("sends a scope other than the suppliers', and theirs as before", () => {
+    const form = { sources: [], supplierCategories: [], sharedCategories: [], minStock: "", model: "m", facts: {} };
+    expect(apiFilters({ ...form, scope: "competitors" }, undefined)).toEqual({ scope: "competitors" });
+    expect(apiFilters({ ...form, scope: "suppliers" }, undefined)).toEqual({});
+  });
 });
 
 describe("sharedCategoryIndex", () => {
   it("gives groups and their categories by code, with their names and models", () => {
     const index = sharedCategoryIndex([{
-      code: "drinkware", name: { uk: "Посуд", en: "Drinkware" }, models: 3,
-      categories: [{ code: "drinkware.mugs", name: { uk: "Кухлі", en: "Mugs" }, models: 3 }],
+      code: "drinkware", name: { uk: "Посуд", en: "Drinkware" }, models: 3, competitorModels: 0,
+      categories: [{ code: "drinkware.mugs", name: { uk: "Кухлі", en: "Mugs" }, models: 3, competitorModels: 0 }],
     }]);
     expect(index.get("drinkware")).toEqual({ name: "Посуд", models: 3 });
     expect(index.get("drinkware.mugs")).toEqual({ name: "Кухлі", models: 3 });

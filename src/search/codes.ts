@@ -27,6 +27,8 @@ export interface CodeMatch {
   // source and model code, for the messages
   label: string;
   isModelCode: boolean;
+  // A competitor's model: the supplier's model whose code its page gives (src/search/store.ts, readCodeMatches)
+  pairedModelId?: number;
 }
 
 // A model's own code goes before a SKU equal to it: 8 SKUs equal the code of another model (2026-10-30), and that model
@@ -55,6 +57,19 @@ export interface CodeHit {
   modelId: number;
   // As the text has it
   code: string;
+  pairedModelId?: number;
+}
+
+// The product a match stands for: a competitor's model is its supplier's
+function productOf({ modelId, pairedModelId }: Pick<CodeMatch, "modelId" | "pairedModelId">): number {
+  return pairedModelId ?? modelId;
+}
+
+// The products by tieOrder, each supplier's model before the competitors' that sell it
+function byProduct(left: CodeMatch, right: CodeMatch): number {
+  return tieOrder(productOf(left)) - tieOrder(productOf(right))
+    || Number(left.pairedModelId !== undefined) - Number(right.pairedModelId !== undefined)
+    || tieOrder(left.modelId) - tieOrder(right.modelId);
 }
 
 // The models the tokens stand for, in the order of the text, each once; a code two sources share by tieOrder
@@ -62,8 +77,8 @@ export function codeHits(tokens: string[], matches: Map<string, CodeMatch[]>): C
   const hits = new Map<number, CodeHit>();
   for (const code of tokens) {
     const found = preferredMatches(matches.get(code.toLowerCase()) ?? []);
-    for (const { modelId } of found.toSorted((left, right) => tieOrder(left.modelId) - tieOrder(right.modelId))) {
-      if (!hits.has(modelId)) hits.set(modelId, { modelId, code });
+    for (const { modelId, pairedModelId } of found.toSorted(byProduct)) {
+      if (!hits.has(modelId)) hits.set(modelId, pairedModelId === undefined ? { modelId, code } : { modelId, code, pairedModelId });
     }
   }
   return [...hits.values()];
@@ -79,12 +94,12 @@ export function textWithoutCodes(text: string, codes: string[]): string | undefi
 // The models a code named first, in the order of the text, then the rest of the ranking. One the vectors found too keeps
 // its photos and lists; another has no list, and shows its cover. Each counts the models its code named among the hits
 // (those past the filters, before the limit): 553 codes of 4-5 digits name a model of two or three suppliers, one model
-// each (1099 models, 2026-11-06), and the card says so.
+// each (1099 models, 2026-11-06), and the card says so. A competitor's model counts as its supplier's: the same product.
 export function withCodeHits(fused: FusedModel[], hits: CodeHit[], limit: number): FusedModel[] {
   const byId = new Map(fused.map((model) => [model.modelId, model]));
   const first = hits.map(({ modelId, code }): FusedModel => ({
     ...byId.get(modelId) ?? { modelId, score: 0, lists: {}, photos: [] }, matchedCode: code,
-    matchedCodeModels: hits.filter((hit) => hit.code === code).length,
+    matchedCodeModels: new Set(hits.filter((hit) => hit.code === code).map(productOf)).size,
   }));
   const rest = fused.filter(({ modelId }) => !hits.some((hit) => hit.modelId === modelId));
   return [...first, ...rest].slice(0, limit);

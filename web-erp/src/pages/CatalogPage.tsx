@@ -7,8 +7,8 @@ import { PageHeader } from "@/components/erp/page-header";
 import { Button } from "@/components/ui/button";
 import { Field, FieldLabel } from "@/components/ui/field";
 import { ACTION_ICONS, LAYOUT_ICONS } from "@/lib/icons";
-import { optionsOfKinds, type SourceKind } from "@/core/api";
-import { CATALOG_ORDERS, CATALOG_SCOPES, type CatalogBody, type CatalogOrder, type CatalogScope } from "@/core/catalog-api";
+import { optionsOfKinds, SCOPE_KINDS, type SourceScope } from "@/core/api";
+import { CATALOG_ORDERS, type CatalogBody, type CatalogOrder } from "@/core/catalog-api";
 import {
   catalogBodyOf, type CatalogForm, catalogParamsOf, type CatalogState, catalogStateOf, type CatalogView,
   EMPTY_CATALOG_FORM, EMPTY_CATALOG_STATE, hasFilters, withModel,
@@ -17,17 +17,13 @@ import { sharedCategoryIndex } from "@/core/format";
 import { errorTextFor, searchErrorText, text } from "@/core/text";
 import { fetchCatalogPage, fetchSearchOptions } from "@/app/api";
 import { ErrorNote } from "@/app/ErrorNote";
+import { ScopeSwitch } from "@/app/ScopeSwitch";
 import { usePageHeading } from "@/app/page-heading";
 import { useLoad } from "@/app/use-load";
 import { CatalogFilters } from "@/catalog/CatalogFilters";
 import { CatalogResults } from "@/catalog/CatalogResults";
 import { isFromList } from "@/catalog/model-link";
 import { ModelSheet } from "@/catalog/ModelSheet";
-
-// The sources each scope lists in the filters
-const SCOPE_KINDS: Record<CatalogScope, readonly SourceKind[]> = {
-  suppliers: ["supplier"], competitors: ["competitor"], all: ["supplier", "competitor"],
-};
 
 const VIEWS: { view: CatalogView; icon: (typeof LAYOUT_ICONS)[keyof typeof LAYOUT_ICONS] }[] = [
   { view: "grid", icon: LAYOUT_ICONS.cards },
@@ -47,7 +43,7 @@ function useCatalogPage(body: CatalogBody) {
 
 // The form as typed; the address holds what was applied, and a move in the history puts that back in the form. A form
 // belongs to its scope: another scope starts from what it applied, not from boxes of the other's sources
-function useDraft(applied: CatalogForm, scope: CatalogScope) {
+function useDraft(applied: CatalogForm, scope: SourceScope) {
   const appliedKey = catalogParamsOf({ ...EMPTY_CATALOG_STATE, scope, form: applied }).toString();
   const [draft, setDraft] = useState(applied);
   const [draftFor, setDraftFor] = useState(appliedKey);
@@ -58,35 +54,18 @@ function useDraft(applied: CatalogForm, scope: CatalogScope) {
   return [draft, setDraft] as const;
 }
 
-// Whose models (decision 2026-11-30): another scope starts from its first page, without the sources of the other one
-function ScopeSwitch({ state, go }: { state: CatalogState; go: (next: CatalogState) => void }) {
-  const { t } = useTranslation();
-  const choose = (scope: CatalogScope) => {
-    if (scope === state.scope) return;
-    go({ ...state, scope, page: 1, modelId: null, form: { ...state.form, sources: [], supplierCategories: [], sharedCategories: [] } });
-  };
-  return (
-    <div role="group" aria-label={t("catalog.scope")} className="flex flex-wrap gap-1">
-      {CATALOG_SCOPES.map((scope) => (
-        <Button
-          key={scope}
-          variant={state.scope === scope ? "secondary" : "ghost"}
-          aria-pressed={state.scope === scope}
-          onClick={() => choose(scope)}
-        >
-          {t(`catalog.scopes.${scope}`)}
-        </Button>
-      ))}
-    </div>
-  );
-}
-
 function Toolbar({ state, go }: { state: CatalogState; go: (next: CatalogState) => void }) {
   const { t } = useTranslation();
   const id = useId();
   return (
     <div className="flex flex-wrap items-end justify-between gap-3">
-      <ScopeSwitch state={state} go={go} />
+      {/* Another scope starts from its first page, without the sources and categories of the other one */}
+      <ScopeSwitch
+        scope={state.scope}
+        onChange={(scope) => go({
+          ...state, scope, page: 1, modelId: null, form: { ...state.form, sources: [], supplierCategories: [], sharedCategories: [] },
+        })}
+      />
       <Field className="w-auto min-w-56">
         <FieldLabel htmlFor={id}>{t("catalog.order")}</FieldLabel>
         <FormSelect<CatalogOrder>

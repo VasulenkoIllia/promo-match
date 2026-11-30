@@ -22,6 +22,8 @@
     "embed:compare": "node --env-file-if-exists=.env --import tsx scripts/compare-embeddings.ts",
     "embed:brand-free": "node --env-file-if-exists=.env --import tsx scripts/embed-brand-free.ts",
     "categories:sync": "WORKER=categories node --env-file-if-exists=.env --import tsx src/main.ts",
+    "categories:competitors": "WORKER=competitor-categories node --env-file-if-exists=.env --import tsx src/main.ts",
+    "match:photos": "WORKER=competitor-photo-match node --env-file-if-exists=.env --import tsx src/main.ts",
     "search": "node --env-file-if-exists=.env --import tsx scripts/search.ts",
     "search:quality": "node --env-file-if-exists=.env --import tsx scripts/quality-test.ts",
     "search:independent": "node --env-file-if-exists=.env --import tsx scripts/independent-test.ts",

@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import {
-  ApiError, createOwnProduct, fetchModelLinks, fetchOptions, fetchOwnProducts, fetchSignedInUser, linkModel, search,
-  signIn, signOut, unlinkModel,
+  ApiError, createOwnProduct, fetchModelLinks, fetchOptions, fetchOwnProducts, fetchSignedInUser, linkModel, optionsOfKinds, search,
+  type SearchOptions, signIn, signOut, unlinkModel,
 } from "./api";
 
 const OPTIONS = { models: [], sources: [], categories: [], sharedCategories: [] };
@@ -157,5 +157,26 @@ describe("the own products client", () => {
     await unlinkModel(1, 7);
     expect(requestOf(unlinked)[0]).toBe("/api/own-products/1/links/7");
     expect(requestOf(unlinked)[1].method).toBe("DELETE");
+  });
+});
+
+describe("optionsOfKinds", () => {
+  const category = (code: string, models: number, competitorModels: number) =>
+    ({ code, name: { uk: code, en: code }, models, competitorModels });
+  const options: SearchOptions = {
+    models: [], categories: [],
+    sources: [
+      { code: "axpol", name: "Axpol", kind: "supplier", hasStock: true },
+      { code: "competitor-a", name: "A", kind: "competitor", hasStock: false },
+    ],
+    sharedCategories: [{ ...category("bags", 10, 4), categories: [category("bags.backpacks", 10, 4)] }],
+  };
+
+  it("lists a scope's sources and counts its models in the shared categories", () => {
+    const competitors = optionsOfKinds(options, ["competitor"]);
+    expect(competitors.sources.map((source) => source.code)).toEqual(["competitor-a"]);
+    expect([competitors.sharedCategories[0]?.models, competitors.sharedCategories[0]?.categories[0]?.models]).toEqual([4, 4]);
+    expect(optionsOfKinds(options, ["supplier", "competitor"]).sharedCategories[0]?.models).toBe(14);
+    expect(optionsOfKinds(options, ["supplier"]).sharedCategories[0]?.categories[0]?.models).toBe(10);
   });
 });

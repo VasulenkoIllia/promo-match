@@ -1,4 +1,4 @@
-import type { SearchResponse, SearchResult } from "@/core/api";
+import { PRICE_TERMS, SOURCE_KINDS, type SearchResponse, type SearchResult } from "@/core/api";
 
 // The answer of a search as the cards and the notes above them read it (core/api.ts, SearchResponse, as
 // src/search/search.ts, results.ts and query-parse-contract.ts make it): a server of another version, or a proxy's page,
@@ -8,6 +8,8 @@ type Fields = Record<string, unknown>;
 type Check = readonly [string, (fields: Fields) => boolean];
 
 const CONFIDENCE_LEVELS: readonly unknown[] = ["high", "medium", "low"];
+const SOURCE_KIND_VALUES: readonly unknown[] = SOURCE_KINDS;
+const PRICE_TERM_VALUES: readonly unknown[] = PRICE_TERMS;
 // A link the card puts in an href: the supplier's page on the web, never a script
 const WEB_URL = /^https?:\/\//i;
 
@@ -43,9 +45,13 @@ const RESULT_CHECKS: readonly Check[] = [
   ["rank", (result) => isNumber(result.rank)],
   ["code", (result) => isString(result.code)],
   ["name", (result) => isStringOrNull(result.name)],
-  ["source", (result) => isObject(result.source) && isString(result.source.code) && isString(result.source.name)],
+  ["source", (result) => isObject(result.source) && isString(result.source.code) && isString(result.source.name)
+    && SOURCE_KIND_VALUES.includes(result.source.kind)],
   ["category", (result) => isListOf(result.category, isString)],
   ["pageUrl", (result) => result.pageUrl === null || (isString(result.pageUrl) && WEB_URL.test(result.pageUrl))],
+  // The card formats the date: a string that is none would show as an invalid one
+  ["collectedAt", (result) => result.collectedAt === null || (isString(result.collectedAt) && !Number.isNaN(Date.parse(result.collectedAt)))],
+  ["priceTerms", (result) => result.priceTerms === null || PRICE_TERM_VALUES.includes(result.priceTerms)],
   ["matchedCode", (result) => isStringOrNull(result.matchedCode) && isNumberOrNull(result.matchedCodeModels)],
   ["conditionMatch", (result) => isObjectOrNull(result.conditionMatch)],
   ["confidence", (result) => isConfidence(result.confidence)],

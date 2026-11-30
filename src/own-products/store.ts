@@ -4,6 +4,7 @@ import { Prisma, type PrismaClient } from "../generated/prisma/client.js";
 import type { OwnProductLinkType } from "../generated/prisma/enums.js";
 import { thumbUrl } from "../photos/thumbs.js";
 import { categoryOf } from "../search/results.js";
+import type { SourceKind } from "../suppliers/types.js";
 import { OwnProductExists, OwnProductNotFound } from "./errors.js";
 import type { NewOwnProduct } from "./request.js";
 
@@ -70,6 +71,7 @@ export interface LinkedModelRow {
   type: OwnProductLinkType;
   sourceCode: string;
   sourceName: string;
+  sourceKind: SourceKind;
   code: string;
   name: string | null;
   category: unknown;
@@ -82,17 +84,20 @@ export function prismaCode(error: unknown): string | undefined {
   return error instanceof Prisma.PrismaClientKnownRequestError ? error.code : undefined;
 }
 
-// The photos of a deactivated model stay in their table, so it keeps its picture; its active ones come first otherwise
+// The photos of a deactivated model stay in their table, so it keeps its picture; its active ones come first otherwise.
+// A competitor's model shows its German texts and only our copy of a photo, as the catalogue (src/catalog/store.ts)
 function readLinkedModels(db: PrismaClient, ownProductIds: number[]): Promise<LinkedModelRow[]> {
   return db.$queryRaw<LinkedModelRow[]>`
     SELECT l.own_product_id AS "ownProductId", l.model_id AS "modelId", l.type::text AS type,
-      s.code AS "sourceCode", s.name AS "sourceName", m.code, m.name->>'en' AS name, m.category->'en' AS category,
+      s.code AS "sourceCode", s.name AS "sourceName", s.kind::text AS "sourceKind", m.code,
+      coalesce(m.name->>'en', m.name->>'de') AS name, coalesce(m.category->'en', m.category->'de') AS category,
       m.is_active AS "isActive", cover.url AS "photoUrl", cover.thumb_sha256 AS "photoThumbSha256"
     FROM own_product_link l
     JOIN product_model m ON m.id = l.model_id
     JOIN source s ON s.id = m.source_id
     LEFT JOIN LATERAL (
-      SELECT p.url, p.thumb_sha256 FROM photo p WHERE p.model_id = m.id ORDER BY p.is_active DESC, p.position, p.id LIMIT 1
+      SELECT p.url, p.thumb_sha256 FROM photo p WHERE p.model_id = m.id AND (s.kind = 'supplier' OR p.thumb_sha256 IS NOT NULL)
+      ORDER BY p.is_active DESC, p.position, p.id LIMIT 1
     ) cover ON true
     WHERE l.own_product_id = ANY(${ownProductIds}::integer[])
     ORDER BY l.created_at DESC, l.model_id DESC
@@ -108,7 +113,7 @@ function linkedModelOf(row: LinkedModelRow): LinkedModel {
     name: row.name,
     category: categoryOf(row.category),
     isActive: row.isActive,
-    photoUrl: row.photoUrl,
+    photoUrl: row.sourceKind === "supplier" ? row.photoUrl : thumbUrl(row.photoThumbSha256),
     photoThumbUrl: thumbUrl(row.photoThumbSha256),
   };
 }

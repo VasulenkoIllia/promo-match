@@ -31,6 +31,7 @@ import { type QueryParse, type QueryParser, readingUsd } from "./query-parse.js"
 import type { ColorGroup, Conditions } from "./query-parse-contract.js";
 import { type QueryImage, type SearchInput, searchedLists } from "./request.js";
 import { assembleResults, type SearchResult } from "./results.js";
+import { DEFAULT_SCOPE } from "./scope.js";
 import {
   type CandidateQuery, countCandidates, EXACT_MAX_ROWS, type FilterOptions, type FreshRuns, type ListKind, type ListScan,
   type NearestQuery, readCodeMatches, readFreshRuns, readModelColors, readModelFacts, readModels, readModelsInCategories,
@@ -461,8 +462,10 @@ async function voteByConditions(db: PrismaClient, ranking: ProductRanking, lists
   return { ...ranking, fused: addVotes(ranking.fused, read.map(({ entries }) => fittingEntries(entries, conditions, asked, facts)), weight) };
 }
 
-function hasAnyFilter(filters: SearchFilters): boolean {
-  return Object.values(filters).some((value) => (Array.isArray(value) ? value.length > 0 : value !== undefined));
+// The default scope narrows nothing a search before stage 8b did not
+function hasAnyFilter({ scope, ...filters }: SearchFilters): boolean {
+  return (scope !== undefined && scope !== DEFAULT_SCOPE)
+    || Object.values(filters).some((value) => (Array.isArray(value) ? value.length > 0 : value !== undefined));
 }
 
 // The bound on the nearest text holds for a product a query names, over the whole catalogue: a filter narrows what is

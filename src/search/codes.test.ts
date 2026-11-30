@@ -50,6 +50,15 @@ describe("codeHits", () => {
     const shared = new Map([["x1", [match(1, true), match(2, true)]]]);
     expect(codeHits(["X1"], shared).map((hit) => hit.modelId).toSorted()).toEqual([1, 2]);
   });
+
+  it("puts each supplier's model before the competitors' that sell it", () => {
+    const paired = (modelId: number, pairedModelId: number) => ({ ...match(modelId, true), pairedModelId });
+    const hits = codeHits(["X1"], new Map([["x1", [paired(30, 1), match(2, true), paired(31, 2), match(1, true)]]]));
+    const products = hits.map((hit) => hit.pairedModelId ?? hit.modelId);
+    expect(products.indexOf(1)).toBeLessThan(hits.findIndex((hit) => hit.modelId === 30));
+    expect(products.indexOf(2)).toBeLessThan(hits.findIndex((hit) => hit.modelId === 31));
+    expect(hits.find((hit) => hit.modelId === 30)).toEqual({ modelId: 30, code: "X1", pairedModelId: 1 });
+  });
 });
 
 describe("textWithoutCodes", () => {
@@ -84,6 +93,12 @@ describe("withCodeHits", () => {
     const hits = [{ modelId: 9, code: "5246" }, { modelId: 2, code: "5246" }, { modelId: 4, code: "12618" }];
     expect(withCodeHits(fused, hits, 2).map((model) => [model.modelId, model.matchedCodeModels])).toEqual([[9, 2], [2, 2]]);
     expect(withCodeHits(fused, hits, 24).at(2)?.matchedCodeModels).toBe(1);
+  });
+
+  it("counts a competitor's model as the supplier's product it sells", () => {
+    const hits = [{ modelId: 9, code: "AP1" }, { modelId: 30, code: "AP1", pairedModelId: 9 }, { modelId: 31, code: "AP1", pairedModelId: 9 }];
+    expect(withCodeHits(fused, hits, 24).slice(0, 3).map((model) => model.matchedCodeModels)).toEqual([1, 1, 1]);
+    expect(withCodeHits(fused, hits.slice(1), 24)[0]?.matchedCodeModels).toBe(1);
   });
 
   it("stays within the limit and leaves the ranking alone without a code", () => {

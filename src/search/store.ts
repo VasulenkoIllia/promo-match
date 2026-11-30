@@ -16,6 +16,7 @@ import { SearchTimedOut } from "./errors.js";
 import { isSearchModelName, isTextVariantName, SEARCH_MODELS, type SearchModelName, TEXT_VARIANTS, type TextVariantName } from "./models.js";
 import type { SizeRange, ValueRange } from "./query-parse-contract.js";
 import type { PhotoHit, TextHit } from "./rank.js";
+import { DEFAULT_SCOPE, scopeFilters, type SourceScope } from "./scope.js";
 
 // The literals of a model's index: its name for the WHERE of the partial index, the cast of its expression. Raw SQL,
 // so the name is checked against the list here too, not only by the callers' types.
@@ -34,6 +35,8 @@ export interface CategoryFilter {
 }
 
 export interface SearchFilters {
+  // Whose models (src/search/scope.ts): the suppliers' when left out
+  scope?: SourceScope;
   sources?: string[];
   categories?: CategoryFilter[];
   // Codes of the shared category list (src/categories): a group's code stands for all its categories
@@ -159,8 +162,8 @@ function factFilters({ volumeMl, materials, sizeCm, printTechniques, sheets }: S
 }
 
 // The model is in the sources and categories asked for and within the facts asked for: the search's filter and the
-// catalogue's (src/catalog/store.ts). On product_model m joined with source s.
-export function placeFilters(filters: StoreFilters): Prisma.Sql[] {
+// catalogue's (src/catalog/store.ts), each with its scope. On product_model m joined with source s.
+export function placeFilters(filters: StoreFilters, scope: SourceScope): Prisma.Sql[] {
   const parts: Prisma.Sql[] = [];
   if (filters.sources?.length) {
     parts.push(Prisma.sql`s.code IN (SELECT jsonb_array_elements_text(${jsonParam(filters.sources)}::jsonb))`);
@@ -173,16 +176,29 @@ export function placeFilters(filters: StoreFilters): Prisma.Sql[] {
         SELECT 1 FROM jsonb_array_elements_text(c.path) WITH ORDINALITY AS x(name, i)
         WHERE (m.category->'en')->>(x.i::integer - 1) IS DISTINCT FROM x.name))`);
   }
-  if (filters.sharedCategoryIds) {
-    // The model's whole English path is mapped to one of the categories. The ids go as an array, not jsonb: the
-    // planner then sees how many paths they have (a set-returning function counts as 100 rows, so a category of one
-    // path looked like most of the catalogue and the exact lists scanned every photo, EXPLAIN 2026-10-30).
-    parts.push(Prisma.sql`EXISTS (SELECT 1 FROM source_category sc
-      WHERE sc.source_id = m.source_id AND sc.path = m.category->'en'
-        AND sc.category_id = ANY(${filters.sharedCategoryIds}::integer[]))`);
-  }
+  if (filters.sharedCategoryIds) parts.push(inSharedCategories(filters.sharedCategoryIds, scope));
   parts.push(...factFilters(filters));
   return parts;
+}
+
+// A supplier's model by its whole English path mapped to one of the categories, a competitor's by the category given to
+// it (model_category, src/competitors/categories.ts). The ids go as an array, not jsonb: the planner then sees how many
+// paths they have (a set-returning function counts as 100 rows, so a category of one path looked like most of the
+// catalogue and the exact lists scanned every photo, EXPLAIN 2026-10-30). Null ids: in any category. One form per scope:
+// the two EXISTS joined by OR took a count of photo candidates from 17-32 ms to 155-200 ms, and two lists by IN to
+// about 80 ms (2026-11-30, local), so the suppliers' scope keeps its form and only «all» pays for both.
+function inSharedCategories(categoryIds: number[] | null, scope: SourceScope): Prisma.Sql {
+  const ofIds = (column: Prisma.Sql) => (categoryIds === null ? Prisma.empty : Prisma.sql`AND ${column} = ANY(${categoryIds}::integer[])`);
+  const ofPath = ofIds(Prisma.sql`sc.category_id`);
+  const ofModel = ofIds(Prisma.sql`mc.category_id`);
+  if (scope === "suppliers") {
+    return Prisma.sql`EXISTS (SELECT 1 FROM source_category sc
+      WHERE sc.source_id = m.source_id AND sc.path = m.category->'en' ${ofPath})`;
+  }
+  const byModel = Prisma.sql`m.id IN (SELECT mc.model_id FROM model_category mc WHERE true ${ofModel})`;
+  if (scope === "competitors") return byModel;
+  return Prisma.sql`((m.source_id, m.category->'en') IN (SELECT sc.source_id, sc.path FROM source_category sc WHERE true ${ofPath})
+    OR ${byModel})`;
 }
 
 // Of variant v: at least this much fresh stock; empty without minStock
@@ -192,13 +208,13 @@ export function stockFilter(minStock: number | undefined, freshRuns: FreshRuns):
         AND st.in_stock >= ${minStock})`;
 }
 
-// A model passes when it is a supplier's, active, in its place (placeFilters), and has an active variant (with fresh
-// stock when asked). On product_model m joined with source s. Competitors stay out of every search, its code matches
-// included, until stage 8b gives them vectors (decisions 2026-11-30).
+// A model passes when it is of the scope's sources (the suppliers' when left out), active, in its place (placeFilters),
+// and has an active variant (with fresh stock when asked). On product_model m joined with source s.
 function modelFilter(filters: StoreFilters, freshRuns: FreshRuns): Prisma.Sql {
-  const parts = [Prisma.sql`s.kind = 'supplier'`, Prisma.sql`m.is_active`];
+  const scope = filters.scope ?? DEFAULT_SCOPE;
+  const parts = [...scopeFilters(scope), Prisma.sql`m.is_active`];
   if (filters.modelIds) parts.push(Prisma.sql`m.id = ANY(${filters.modelIds}::integer[])`);
-  parts.push(...placeFilters(filters));
+  parts.push(...placeFilters(filters, scope));
   parts.push(Prisma.sql`EXISTS (SELECT 1 FROM variant v WHERE v.model_id = m.id AND v.is_active
     ${stockFilter(filters.minStock, freshRuns)})`);
   return Prisma.join(parts, " AND ");
@@ -206,21 +222,30 @@ function modelFilter(filters: StoreFilters, freshRuns: FreshRuns): Prisma.Sql {
 
 // Model codes and SKUs of every supplier, whatever the case a person wrote them in: neither has two spellings of one
 // code (2026-10-30). A SKU of an inactive variant still names its model. The reference of REF_CODE_SOURCES counts as a
-// model code (2026-11-05). A competitor's page number or article is no code of the search (stage 8b).
+// model code (2026-11-05). A competitor's model is named by the supplier's code its page gives (competitor_match), so a
+// supplier's code reaches the competitors that sell its model; a competitor's own page number or article names nothing:
+// its digits would meet the suppliers' numeric codes (stage 8b). The scope's filter then keeps the models it reads.
 export async function readCodeMatches(db: PrismaClient, keys: string[]): Promise<Map<string, CodeMatch[]>> {
-  const rows = await db.$queryRaw<(CodeMatch & { key: string })[]>`
-    SELECT lower(m.code) AS key, m.id AS "modelId", s.code || ' ' || m.code AS label, true AS "isModelCode"
-    FROM product_model m JOIN source s ON s.id = m.source_id
-    WHERE lower(m.code) = ANY(${keys}::text[]) AND s.kind = 'supplier'
-    UNION
-    SELECT lower(m.external_id), m.id, s.code || ' ' || m.code, true
-    FROM product_model m JOIN source s ON s.id = m.source_id
-    WHERE s.code = ANY(${[...REF_CODE_SOURCES]}::text[]) AND lower(m.external_id) = ANY(${keys}::text[])
-    UNION
-    SELECT lower(v.sku), m.id, s.code || ' ' || m.code, false
-    FROM variant v JOIN product_model m ON m.id = v.model_id JOIN source s ON s.id = m.source_id
-    WHERE lower(v.sku) = ANY(${keys}::text[]) AND s.kind = 'supplier'`;
-  return Map.groupBy(rows, (row) => row.key);
+  const rows = await db.$queryRaw<(Omit<CodeMatch, "pairedModelId"> & { key: string; pairedModelId: number | null })[]>`
+    WITH supplier AS (
+      SELECT lower(m.code) AS key, m.id AS "modelId", s.code || ' ' || m.code AS label, true AS "isModelCode"
+      FROM product_model m JOIN source s ON s.id = m.source_id
+      WHERE lower(m.code) = ANY(${keys}::text[]) AND s.kind = 'supplier'
+      UNION
+      SELECT lower(m.external_id), m.id, s.code || ' ' || m.code, true
+      FROM product_model m JOIN source s ON s.id = m.source_id
+      WHERE s.code = ANY(${[...REF_CODE_SOURCES]}::text[]) AND lower(m.external_id) = ANY(${keys}::text[])
+      UNION
+      SELECT lower(v.sku), m.id, s.code || ' ' || m.code, false
+      FROM variant v JOIN product_model m ON m.id = v.model_id JOIN source s ON s.id = m.source_id
+      WHERE lower(v.sku) = ANY(${keys}::text[]) AND s.kind = 'supplier')
+    SELECT key, "modelId", label, "isModelCode", NULL::integer AS "pairedModelId" FROM supplier
+    UNION ALL
+    SELECT x.key, c.id, cs.code || ' ' || c.code, x."isModelCode", x."modelId"
+    FROM supplier x JOIN competitor_match cm ON cm.model_id = x."modelId"
+      JOIN product_model c ON c.id = cm.competitor_model_id JOIN source cs ON cs.id = c.source_id`;
+  return Map.groupBy(rows.map(({ pairedModelId, ...row }) => (pairedModelId === null ? row : { ...row, pairedModelId })),
+    (row) => row.key);
 }
 
 // The models of the list that pass the filters: a code found by name obeys them like a model found by a list
@@ -345,6 +370,10 @@ export interface ModelRow {
   id: number;
   sourceCode: string;
   sourceName: string;
+  sourceKind: SourceKind;
+  // A competitor's page and when the collection service last saw it, as it gives them (src/competitors/normalize.ts)
+  ownPageUrl: string | null;
+  seenAt: string | null;
   code: string;
   name: string | null;
   category: unknown;
@@ -378,16 +407,21 @@ export interface PhotoRow {
 }
 
 // The models found, at most the search's limit, still active (an import may deactivate one between the reads); the
-// cover is the first photo in the search (by variant position)
+// cover is the first photo in the search (by variant position). A competitor's name in German until its import has
+// the English (src/competitors/translations.ts), its category the German path of its site, as in the catalogue. Its
+// cover is the first photo with our copy, the only one a card shows (shownPhotos, results.ts).
 export async function readModels(db: PrismaClient, modelIds: number[]): Promise<ModelRow[]> {
   if (!modelIds.length) return [];
   return db.$queryRaw<ModelRow[]>`
-    SELECT m.id, s.code AS "sourceCode", s.name AS "sourceName", m.code, m.name->>'en' AS name,
-      m.category->'en' AS category, cover.url AS "coverPhotoUrl", cover.thumb_sha256 AS "coverThumbSha256"
+    SELECT m.id, s.code AS "sourceCode", s.name AS "sourceName", s.kind::text AS "sourceKind",
+      m.attributes->>'pageUrl' AS "ownPageUrl", m.attributes->>'seenAt' AS "seenAt", m.code,
+      coalesce(m.name->>'en', m.name->>'de') AS name, coalesce(m.category->'en', m.category->'de') AS category,
+      cover.url AS "coverPhotoUrl", cover.thumb_sha256 AS "coverThumbSha256"
     FROM product_model m JOIN source s ON s.id = m.source_id
     LEFT JOIN LATERAL (
       SELECT p.url, p.thumb_sha256 FROM photo p JOIN photo_variant pv ON pv.photo_id = p.id JOIN variant v ON v.id = pv.variant_id
-      WHERE p.model_id = m.id AND p.is_active AND v.is_active ORDER BY pv.position, p.position, p.id LIMIT 1) cover ON true
+      WHERE p.model_id = m.id AND p.is_active AND v.is_active AND (s.kind = 'supplier' OR p.thumb_sha256 IS NOT NULL)
+      ORDER BY pv.position, p.position, p.id LIMIT 1) cover ON true
     WHERE m.id IN (SELECT jsonb_array_elements_text(${jsonParam(modelIds)}::jsonb)::integer) AND m.is_active`;
 }
 
@@ -420,11 +454,8 @@ export async function readModelColors(db: PrismaClient, modelIds: number[]): Pro
 export async function readModelsInCategories(db: PrismaClient, modelIds: number[], categoryIds: number[] | null):
   Promise<Set<number>> {
   if (!modelIds.length) return new Set();
-  const inCategories = categoryIds === null ? Prisma.empty : Prisma.sql`AND sc.category_id = ANY(${categoryIds}::integer[])`;
   const rows = await db.$queryRaw<{ id: number }[]>`
-    SELECT m.id FROM product_model m
-    WHERE m.id = ANY(${modelIds}::integer[]) AND EXISTS (SELECT 1 FROM source_category sc
-      WHERE sc.source_id = m.source_id AND sc.path = m.category->'en' ${inCategories})`;
+    SELECT m.id FROM product_model m WHERE m.id = ANY(${modelIds}::integer[]) AND ${inSharedCategories(categoryIds, "all")}`;
   return new Set(rows.map((row) => row.id));
 }
 
@@ -477,7 +508,7 @@ export async function readPhotos(db: PrismaClient, photoIds: number[]): Promise<
 export interface SourceOption {
   code: string;
   name: string;
-  // The search reads suppliers only; the catalogue shows competitors behind its switch (stage 8)
+  // The search and the catalogue list the sources of their scope (src/search/scope.ts)
   kind: SourceKind;
   // false: no active variant has fresh stock, so minStock leaves out every model of the source (Macma and Easy Gifts,
   // whose feeds have none, 2026-11-05)
@@ -493,7 +524,9 @@ export interface CategoryOption {
 export interface SharedCategoryOption {
   code: string;
   name: CategoryName;
+  // Active models of the suppliers, and of the competitors: the screen counts those of its scope
   models: number;
+  competitorModels: number;
 }
 
 export interface SharedGroupOption extends SharedCategoryOption {
@@ -511,13 +544,14 @@ export function sharedCategoryTree(rows: SharedCategoryRow[]): SharedGroupOption
   const groups = new Map<string, SharedGroupOption>();
   for (const { groupCode, ...option } of rows) {
     if (groupCode === null) {
-      groups.set(option.code, { ...option, models: 0, categories: [] });
+      groups.set(option.code, { ...option, models: 0, competitorModels: 0, categories: [] });
       continue;
     }
     const group = groups.get(groupCode);
     if (!group) continue;
     group.categories.push(option);
     group.models += option.models;
+    group.competitorModels += option.competitorModels;
   }
   return [...groups.values()];
 }
@@ -530,39 +564,50 @@ export interface FilterOptions {
   sources: SourceOption[];
   categories: CategoryOption[];
   sharedCategories: SharedGroupOption[];
-  // The paths of active models that no mapping covers (WORKER=categories reports them too); [] for no English category
+  // The suppliers' paths of active models that no mapping covers (WORKER=categories reports them too); [] for no
+  // English category
   unmappedCategories: CategoryOption[];
 }
 
 interface PathCountRow {
   source: string;
+  kind: SourceKind;
+  // A competitor's: null, its German path maps to no category (its category is its model's, model_category)
   path: unknown;
   // null: no mapping covers the path
   categoryId: number | null;
   models: number;
 }
 
-type CategoryListRow = Omit<SharedCategoryRow, "models"> & { id: number };
+type CategoryListRow = Omit<SharedCategoryRow, "models" | "competitorModels"> & { id: number };
+
+function modelsByCategory(paths: PathCountRow[]): Map<number, number> {
+  const counts = new Map<number, number>();
+  for (const row of paths) {
+    if (row.categoryId !== null) counts.set(row.categoryId, (counts.get(row.categoryId) ?? 0) + row.models);
+  }
+  return counts;
+}
 
 // One count of active models per source path serves the three lists, so product_model is read once
 export function filterOptions(sources: SourceOption[], categoryRows: CategoryListRow[], paths: PathCountRow[]):
   FilterOptions {
-  const modelsByCategory = new Map<number, number>();
-  for (const row of paths) {
-    if (row.categoryId !== null) modelsByCategory.set(row.categoryId, (modelsByCategory.get(row.categoryId) ?? 0) + row.models);
-  }
+  const suppliers = paths.filter((row) => row.kind === "supplier");
+  const [ofSuppliers, ofCompetitors] = [modelsByCategory(suppliers), modelsByCategory(paths.filter((row) => row.kind === "competitor"))];
   const option = ({ source, path, models }: PathCountRow) => ({ source, path: pathOf(path), models });
   return {
     sources,
-    categories: paths.filter((row) => Array.isArray(row.path)).map(option),
-    sharedCategories: sharedCategoryTree(categoryRows.map(({ id, ...row }) => ({ ...row, models: modelsByCategory.get(id) ?? 0 }))),
-    unmappedCategories: paths.filter((row) => row.categoryId === null).map(option),
+    categories: suppliers.filter((row) => Array.isArray(row.path)).map(option),
+    sharedCategories: sharedCategoryTree(categoryRows.map(({ id, ...row }) => ({
+      ...row, models: ofSuppliers.get(id) ?? 0, competitorModels: ofCompetitors.get(id) ?? 0,
+    }))),
+    unmappedCategories: suppliers.filter((row) => row.categoryId === null).map(option),
   };
 }
 
 // For the filters: sources, the English category paths of the suppliers' active models and the shared categories, with
 // counts of active models (hundreds of rows). A source has stock by the same fresh rows as the minStock filter (45 ms,
-// 2026-11-06). A competitor's path is German and mapped to no shared category until stage 8b, so it is no option yet.
+// 2026-11-06). A competitor's path is German: its models count in the category given to each (model_category).
 export async function readOptions(db: PrismaClient): Promise<FilterOptions> {
   const freshRuns = await readFreshRuns(db);
   const [sources, categoryRows, paths] = await Promise.all([
@@ -575,11 +620,13 @@ export async function readOptions(db: PrismaClient): Promise<FilterOptions> {
       FROM category c LEFT JOIN category p ON p.id = c.parent_id
       WHERE c.is_active ORDER BY p.position NULLS FIRST, c.position`,
     db.$queryRaw<PathCountRow[]>`
-      SELECT s.code AS source, m.category->'en' AS path, sc.category_id AS "categoryId", count(*)::integer AS models
+      SELECT s.code AS source, s.kind::text AS kind, m.category->'en' AS path,
+        coalesce(sc.category_id, mc.category_id) AS "categoryId", count(*)::integer AS models
       FROM product_model m JOIN source s ON s.id = m.source_id
-      LEFT JOIN source_category sc ON sc.source_id = m.source_id AND sc.path = m.category->'en'
-      WHERE m.is_active AND s.kind = 'supplier'
-      GROUP BY s.code, m.category->'en', sc.category_id ORDER BY s.code, m.category->'en'`,
+      LEFT JOIN source_category sc ON s.kind = 'supplier' AND sc.source_id = m.source_id AND sc.path = m.category->'en'
+      LEFT JOIN model_category mc ON s.kind = 'competitor' AND mc.model_id = m.id
+      WHERE m.is_active
+      GROUP BY 1, 2, 3, 4 ORDER BY 1, 3`,
   ]);
   return filterOptions(sources, categoryRows, paths);
 }

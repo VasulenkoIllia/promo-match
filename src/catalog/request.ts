@@ -3,6 +3,7 @@
 // call: a page is a few reads of the database.
 import { SearchInputError } from "../search/errors.js";
 import { searchFiltersSchema } from "../search/request.js";
+import { DEFAULT_SCOPE, SOURCE_SCOPES, type SourceScope } from "../search/scope.js";
 import type { SearchFilters } from "../search/store.js";
 import type { OfferKind } from "../suppliers/types.js";
 
@@ -14,9 +15,6 @@ const MAX_PAGE = 1_000;
 const MAX_PRICE = 1_000_000;
 export const CATALOG_ORDERS = ["code", "price-asc", "price-desc", "stock-desc", "newest"] as const;
 export type CatalogOrder = (typeof CATALOG_ORDERS)[number];
-// Whose models: the suppliers' by default, as before stage 8 (decision 2026-11-30)
-export const CATALOG_SCOPES = ["suppliers", "competitors", "all"] as const;
-export type CatalogScope = (typeof CATALOG_SCOPES)[number];
 const OFFERS: readonly OfferKind[] = ["promotion", "sale"];
 const PRICE = { type: "number", minimum: 0, maximum: MAX_PRICE } as const;
 
@@ -31,7 +29,8 @@ export const catalogBodySchema = {
     price: { type: "object", additionalProperties: false, minProperties: 1, properties: { min: PRICE, max: PRICE } },
     offers: { type: "array", minItems: 1, maxItems: OFFERS.length, uniqueItems: true, items: { type: "string", enum: OFFERS } },
     isInactiveShown: { type: "boolean" },
-    scope: { type: "string", enum: CATALOG_SCOPES },
+    // Whose models (src/search/scope.ts); the search's filters carry their own, which the catalogue refuses
+    scope: { type: "string", enum: SOURCE_SCOPES },
     order: { type: "string", enum: CATALOG_ORDERS },
     page: { type: "integer", minimum: 1, maximum: MAX_PAGE },
   },
@@ -43,13 +42,13 @@ export interface CatalogBody {
   price?: { min?: number; max?: number };
   offers?: OfferKind[];
   isInactiveShown?: boolean;
-  scope?: CatalogScope;
+  scope?: SourceScope;
   order?: CatalogOrder;
   page?: number;
 }
 
 export interface CatalogQuery {
-  scope: CatalogScope;
+  scope: SourceScope;
   filters: SearchFilters;
   // Each is in the model's code, its name (English, a competitor's German) or one of its SKUs, whatever the case
   words: string[];
@@ -63,12 +62,14 @@ export interface CatalogQuery {
 export function parseCatalogBody(body: CatalogBody): CatalogQuery {
   const words = [...new Set((body.text ?? "").toLowerCase().split(/\s+/).filter(Boolean))];
   if (words.length > MAX_WORDS) throw new SearchInputError(`at most ${MAX_WORDS} words, got ${words.length}`);
+  // One place for it: a scope in the filters too could say otherwise
+  if (body.filters?.scope !== undefined) throw new SearchInputError("the catalogue takes its scope beside the filters, not in them");
   const price = body.price ?? {};
   if (price.min !== undefined && price.max !== undefined && price.min > price.max) {
     throw new SearchInputError("price.min is above price.max");
   }
   return {
-    scope: body.scope ?? "suppliers", filters: body.filters ?? {}, words, price, offers: body.offers ?? [],
+    scope: body.scope ?? DEFAULT_SCOPE, filters: body.filters ?? {}, words, price, offers: body.offers ?? [],
     isInactiveShown: body.isInactiveShown ?? false, order: body.order ?? "code", page: body.page ?? 1,
   };
 }

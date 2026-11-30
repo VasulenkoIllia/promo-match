@@ -377,7 +377,7 @@ describe("QueryParser", () => {
   it("is unavailable after an attempt's timeout, without a retry, and after its own deadline, before or in the body", async () => {
     const { create, bodies } = fakeCreate(new APIConnectionTimeoutError());
     expect(await parser(create).parse("чашка", signal())).toMatchObject({
-      reason: "timed-out", message: "an attempt ran past 8000 ms",
+      reason: "timed-out", message: "an attempt ran past the client's timeout",
     });
     expect(bodies).toHaveLength(1);
     for (const reply of ["hang", "hang-in-body"] as const) {

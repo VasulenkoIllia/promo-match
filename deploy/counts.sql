@@ -29,7 +29,10 @@ select line from (
     ('user_invite', (select count(*) from user_invite)),
     ('result_grade', (select count(*) from result_grade)),
     ('search_journal', (select count(*) from search_journal)),
-    ('search_settings', (select count(*) from search_settings))
+    ('search_settings', (select count(*) from search_settings)),
+    ('competitor_match', (select count(*) from competitor_match)),
+    ('model_category', (select count(*) from model_category)),
+    ('text_translation', (select count(*) from text_translation))
   ) as t (name, n)
   union all
   select format(E'migrations\t%s\t%s', count(*), max(migration_name)) from _prisma_migrations

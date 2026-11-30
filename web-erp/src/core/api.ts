@@ -18,12 +18,24 @@ interface ModelOption {
   isConfigured: boolean;
 }
 
-export type SourceKind = "supplier" | "competitor";
+export const SOURCE_KINDS = ["supplier", "competitor"] as const;
+export type SourceKind = (typeof SOURCE_KINDS)[number];
+
+// Whose models the search and the catalogue read: the suppliers' by default (decisions 2026-11-30, src/search/scope.ts)
+export const SOURCE_SCOPES = ["suppliers", "competitors", "all"] as const;
+export type SourceScope = (typeof SOURCE_SCOPES)[number];
+export const SCOPE_KINDS: Record<SourceScope, readonly SourceKind[]> = {
+  suppliers: ["supplier"], competitors: ["competitor"], all: SOURCE_KINDS,
+};
+
+// competitor-a's price for the quantity its page opens with; competitor-b's smallest quantity, without printing and VAT
+export const PRICE_TERMS = ["page-quantity", "unprinted-net"] as const;
+export type PriceTerms = (typeof PRICE_TERMS)[number];
 
 interface SourceOption {
   code: string;
   name: string;
-  // The search reads suppliers only; the catalogue shows competitors behind its switch (stage 8)
+  // The search and the catalogue list the sources of their scope
   kind: SourceKind;
   // false: the supplier gives no stock, so the minimum stock filter leaves out all its models
   hasStock: boolean;
@@ -32,7 +44,9 @@ interface SourceOption {
 interface SharedCategoryOption {
   code: string;
   name: CategoryName;
+  // Active models of the suppliers and of the competitors; optionsOfKinds counts those of a scope in models
   models: number;
+  competitorModels: number;
 }
 
 export interface SharedGroupOption extends SharedCategoryOption {
@@ -53,9 +67,17 @@ export interface SearchOptions {
   sharedCategories: SharedGroupOption[];
 }
 
-// The options with the sources of these kinds only: the search's filters list suppliers, the catalogue's its scope's
+// The options of a scope: the sources of its kinds, and the shared categories counting their models
 export function optionsOfKinds(options: SearchOptions, kinds: readonly SourceKind[]): SearchOptions {
-  return { ...options, sources: options.sources.filter((source) => kinds.includes(source.kind)) };
+  const counted = <Category extends SharedCategoryOption>(category: Category): Category => ({
+    ...category,
+    models: (kinds.includes("supplier") ? category.models : 0) + (kinds.includes("competitor") ? category.competitorModels : 0),
+  });
+  return {
+    ...options,
+    sources: options.sources.filter((source) => kinds.includes(source.kind)),
+    sharedCategories: options.sharedCategories.map((group) => ({ ...counted(group), categories: group.categories.map(counted) })),
+  };
 }
 
 // An empty list is refused by the API (400): a filter not wanted is left out
@@ -73,6 +95,8 @@ export interface CategoryFilter {
 }
 
 export interface SearchFilters extends FactFilters {
+  // Left out: the suppliers'
+  scope?: SourceScope;
   sources?: string[];
   // A model passes when one of the paths is a prefix of its own
   categories?: CategoryFilter[];
@@ -179,13 +203,18 @@ export interface SearchResult {
   // null: nothing was measured for such a search, as for a model other than the default
   confidence: { percent: number; level: ConfidenceLevel } | null;
   modelId: number;
-  source: { code: string; name: string };
+  source: { code: string; name: string; kind: SourceKind };
   code: string;
+  // A competitor's in German until its import has the English
   name: string | null;
-  // The supplier's English category path
+  // The supplier's English category path, a competitor's German one
   category: string[];
-  // The model's page on its supplier's site, built by the site's rule: it may be gone. null: none can be named.
+  // The model's page on its supplier's site, built by the site's rule: it may be gone; a competitor's own page. null:
+  // none can be named.
   pageUrl: string | null;
+  // A competitor's product: when the collection service last saw its page (ISO), and what its prices hold; null else
+  collectedAt: string | null;
+  priceTerms: PriceTerms | null;
   // The photos that matched, best first, or the model's cover when only its text did
   photos: ResultPhoto[];
   variants: ResultVariant[];

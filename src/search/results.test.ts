@@ -1,11 +1,11 @@
 import { describe, expect, it } from "vitest";
 import { colorVariants } from "./color-photos.js";
-import { assembleResults, type ResultPhoto, withColorFirst } from "./results.js";
+import { assembleResults, type ResultPhoto, shownPhotos, withColorFirst } from "./results.js";
 import type { ModelRow, VariantRow } from "./store.js";
 
 const model = (id: number, coverPhotoUrl: string | null = null, coverThumbSha256: string | null = null): ModelRow => ({
-  id, sourceCode: "axpol", sourceName: "Axpol", code: `M${id}`, name: `Mug ${id}`, category: ["DRINKWARE", "mugs"],
-  coverPhotoUrl, coverThumbSha256,
+  id, sourceCode: "axpol", sourceName: "Axpol", sourceKind: "supplier", ownPageUrl: null, seenAt: null, code: `M${id}`,
+  name: `Mug ${id}`, category: ["DRINKWARE", "mugs"], coverPhotoUrl, coverThumbSha256,
 });
 const SHA = "ab".repeat(32);
 
@@ -60,6 +60,22 @@ describe("assembleResults", () => {
       [model(1)], [], [], new Map(), query,
     );
     expect(results.map((result) => [result.rank, result.modelId, result.photos])).toEqual([[1, 1, []]]);
+  });
+
+  it("gives a competitor's product its own page, terms and date, and its photos only as copies", () => {
+    const competitor: ModelRow = {
+      ...model(5, "https://shop.example/5.jpg", SHA), sourceCode: "competitor-b", sourceName: "B", sourceKind: "competitor",
+      ownPageUrl: "https://shop.example/p/5", seenAt: "2026-11-16T10:00:00Z",
+    };
+    const [found] = assembleResults([{ modelId: 5, score: 0.02, lists: {}, photos: [] }], [competitor], [], [], new Map(), query);
+    expect(found).toMatchObject({
+      source: { code: "competitor-b", kind: "competitor" }, pageUrl: "https://shop.example/p/5",
+      collectedAt: "2026-11-16T10:00:00Z", priceTerms: "unprinted-net",
+    });
+    expect(found?.photos.map((photo) => [photo.url, photo.urlLarge])).toEqual([[`/api/photos/stored/${SHA}.webp`, null]]);
+    expect(found?.confidence).toBeNull();
+    expect(shownPhotos("competitor", [{ id: 1, url: "https://shop.example/1.jpg", urlLarge: null, thumbUrl: null, similarity: 0.9, skus: [] }]))
+      .toEqual([]);
   });
 
   describe("the model's page on the supplier's site", () => {

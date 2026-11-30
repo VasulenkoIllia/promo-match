@@ -1,14 +1,13 @@
 // The suppliers' catalogue (src/catalog/routes.ts, docs/integrations.md, «Каталог»): the shapes copied from
 // src/catalog/store.ts and request.ts rather than imported. No paid call: a page is a few reads of the database.
-import { call, JSON_HEADERS, type OfferKind, type ResultVariant, type SearchFilters, type SourceKind } from "./api";
+import {
+  call, JSON_HEADERS, type OfferKind, type PriceTerms, type ResultVariant, type SearchFilters, type SourceKind, type SourceScope,
+} from "./api";
 
 const CATALOG_TIMEOUT_MS = 20_000;
 
 export const CATALOG_ORDERS = ["code", "price-asc", "price-desc", "stock-desc", "newest"] as const;
 export type CatalogOrder = (typeof CATALOG_ORDERS)[number];
-// Whose models: the suppliers' by default (decision 2026-11-30)
-export const CATALOG_SCOPES = ["suppliers", "competitors", "all"] as const;
-export type CatalogScope = (typeof CATALOG_SCOPES)[number];
 
 export interface CatalogSource {
   code: string;
@@ -22,7 +21,7 @@ export interface CatalogBody {
   price?: { min?: number; max?: number };
   offers?: OfferKind[];
   isInactiveShown?: boolean;
-  scope?: CatalogScope;
+  scope?: SourceScope;
   order: CatalogOrder;
   page: number;
 }
@@ -103,9 +102,6 @@ export interface MatchedModel {
   code: string;
   name: string | null;
 }
-
-// competitor-a's price for the quantity its page opens with; competitor-b's smallest quantity, without printing and VAT
-export type PriceTerms = "page-quantity" | "unprinted-net";
 
 export interface CompetitorOffer extends MatchedModel {
   pageUrl: string | null;

@@ -10,7 +10,7 @@ import { competitorAModel } from "./competitor-a.js";
 import { competitorBModel } from "./competitor-b.js";
 import { normalizeItems } from "./normalize.js";
 import { type ScrapedItem, ScraperClient, ScraperError, type ScraperSource, SOURCE_NAME } from "./scraper-api.js";
-import { COMPETITOR_CODES, type CompetitorCode } from "./supplier-codes.js";
+import { COMPETITOR_CODES, type CompetitorCode, envPrefix } from "./supplier-codes.js";
 
 const COMPETITORS: Record<CompetitorCode, (item: ScrapedItem, checks: Checks) => ModelInput | null> = {
   "competitor-a": competitorAModel,
@@ -24,8 +24,6 @@ const STALE_RUN_DAYS = 14;
 const DAY_MS = 86_400_000;
 // A run still going leaves the records of the one before, which is no warning
 const SOUND_RUN_STATUSES = new Set(["succeeded", "running"]);
-
-const envPrefix = (code: CompetitorCode): string => code.toUpperCase().replaceAll("-", "_");
 
 export interface CompetitorEnv {
   // The source's name in the collection service; undefined: this competitor is not read

@@ -2,11 +2,13 @@
 // plan against the database, then write in batches and mark inactive what a complete catalogue no longer has.
 // A dry run reads the supplier and the database and writes nothing.
 import { matchByCode, type MatchCounts, matchWarning } from "../competitors/match.js";
+import type { Translator } from "../competitors/translate.js";
+import { translateSnapshot } from "../competitors/translations.js";
 import { config, ConfigError } from "../config.js";
 import { refreshSearchRanks } from "../embeddings/store.js";
 import type { PrismaClient } from "../generated/prisma/client.js";
 import { scrub } from "../suppliers/secrets.js";
-import type { FetchContext, SupplierAdapter } from "../suppliers/types.js";
+import type { CatalogSnapshot, FetchContext, SupplierAdapter } from "../suppliers/types.js";
 import { ImportStopped } from "./errors.js";
 import { finishRun, findSource, releaseLease, renewLease, startRun, takeLease, upsertSource } from "./lock.js";
 import { changedRaw, emptyState, planImport, readState, readTotals } from "./plan.js";
@@ -19,6 +21,9 @@ export interface ImportOptions {
   isDryRun: boolean;
   allowMassDeactivation: boolean;
   context: FetchContext;
+  // The competitors' German texts in English (src/competitors/translate.ts); none: the cache only, offReason says why
+  translator?: Translator;
+  translatorOffReason?: string;
 }
 
 // The database the import (or the embeddings worker) is about to write, by name; with POSTGRES_DB set it must be that
@@ -33,9 +38,24 @@ export async function checkDatabase(db: PrismaClient, log: (line: string) => voi
   }
 }
 
-// counts: the run's, given what was read and planned before the guard can stop it, so a stopped run keeps its checks
+// A competitor's texts in English beside the German (src/competitors/translations.ts), before its rows are made: the
+// facts the rows read (volume, materials, sizes) come from the English texts, as a supplier's do
+async function translated(db: PrismaClient, adapter: SupplierAdapter, snapshot: CatalogSnapshot, options: ImportOptions,
+  counts: Record<string, unknown>, renewLease?: () => Promise<void>): Promise<CatalogSnapshot> {
+  if (adapter.source.kind !== "competitor") return snapshot;
+  const { log, signal } = options.context;
+  const result = await translateSnapshot(db, adapter.source.code, snapshot, {
+    translator: options.isDryRun ? undefined : options.translator, offReason: options.translatorOffReason ?? "no translator",
+    isDryRun: options.isDryRun, log, signal, beforeCall: renewLease,
+  });
+  counts.translations = result.counts;
+  return result.snapshot;
+}
+
+// counts: the run's, given what was read and planned before the guard can stop it, so a stopped run keeps its checks.
+// renewLease: the import's, while a competitor's texts are translated
 async function readAndPlan(db: PrismaClient, adapter: SupplierAdapter, sourceId: number | null, options: ImportOptions,
-  counts: Record<string, unknown> = {}) {
+  counts: Record<string, unknown> = {}, renewLease?: () => Promise<void>) {
   const { log } = options.context;
   const code = adapter.source.code;
   // The run keeps the percent its prices were made with: the supplier's card shows it beside the setting
@@ -43,8 +63,9 @@ async function readAndPlan(db: PrismaClient, adapter: SupplierAdapter, sourceId:
     log(`${code}: our discount ${adapter.discountPercent}% off the supplier's price`);
     counts.discountPercent = adapter.discountPercent;
   }
-  const snapshot = await adapter.fetchCatalog(options.context);
-  for (const line of snapshotLines(code, snapshot)) log(line);
+  const read = await adapter.fetchCatalog(options.context);
+  for (const line of snapshotLines(code, read)) log(line);
+  const snapshot = await translated(db, adapter, read, options, counts, renewLease);
   const rows = rowsOf(snapshot);
   const state = sourceId === null ? emptyState() : await readState(db, sourceId);
   const plan = planImport(state, rows);
@@ -89,7 +110,8 @@ async function importSource(db: PrismaClient, adapter: SupplierAdapter, options:
   try {
     const holder = await takeLease(db, sourceId, runId);
     if (holder) throw new ImportStopped(`${code}: ${holder}`);
-    const { snapshot, rows, state } = await readAndPlan(db, adapter, sourceId, options, counts);
+    const { snapshot, rows, state } = await readAndPlan(db, adapter, sourceId, options, counts,
+      () => renewLease(db, sourceId, runId));
     // Renewed now: reading a catalogue can take minutes
     await renewLease(db, sourceId, runId);
     const written: WrittenCounts = {};

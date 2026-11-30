@@ -1,11 +1,14 @@
 import { memo, type ReactNode } from "react";
+import { useTranslation } from "react-i18next";
 import { type GalleryPhoto, PhotoGallery } from "@/components/erp/photo-gallery";
 import { ProductCard } from "@/components/erp/product-grid";
 import { Badge } from "@/components/ui/badge";
+import { useFormat } from "@/lib/format";
 import { ACTION_ICONS } from "@/lib/icons";
 import type { ConditionMatch, ConfidenceLevel, Grade, Match, ModelLink, SearchResult } from "@/core/api";
 import { askedMatches, categoryLine, photoSrc, variantSummary } from "@/core/format";
 import { priceSpanText, text } from "@/core/text";
+import { CompetitorBadge, textLang } from "@/catalog/CatalogItemCard";
 import { ModelLinks } from "./ModelLinks";
 import { ResultGrade } from "./ResultGrade";
 import { VariantsSheet } from "./VariantsSheet";
@@ -72,9 +75,24 @@ function RankBadge({ rank }: { rank: number }) {
   );
 }
 
+// Of a competitor's prices: the terms they hold and when its page was seen, beside the suppliers' purchase prices and
+// never a verdict (decision 2026-11-30); null for a supplier's model
+function useCompetitorTerms(result: SearchResult): string | null {
+  const { t } = useTranslation();
+  const format = useFormat();
+  if (result.source.kind !== "competitor") return null;
+  const parts = [
+    result.priceTerms ? t(`catalog.matches.terms.${result.priceTerms}`) : null,
+    result.collectedAt ? t("catalog.matches.collectedAt", { date: format.date(result.collectedAt, "date") }) : null,
+  ].filter((part) => part !== null);
+  return parts.length ? parts.join(" · ") : null;
+}
+
 // Supplier and code on one line, the supplier's page behind an icon: in a narrow card the words took a second line. A
-// long supplier name is cut, the code never is
+// long supplier name is cut, the code never is. A competitor's page is its own.
 function Eyebrow({ result, name }: { result: SearchResult; name: string }) {
+  const { t } = useTranslation();
+  const isCompetitor = result.source.kind === "competitor";
   return (
     <div className="flex min-w-0 items-center">
       <span className="truncate">{result.source.name}</span>
@@ -86,8 +104,8 @@ function Eyebrow({ result, name }: { result: SearchResult; name: string }) {
           href={result.pageUrl}
           target="_blank"
           rel="noreferrer"
-          aria-label={text.results.supplierPageOf(name)}
-          title={text.results.supplierPage}
+          aria-label={isCompetitor ? t("catalog.model.competitorPageOf", { name }) : text.results.supplierPageOf(name)}
+          title={isCompetitor ? t("catalog.model.competitorPage") : text.results.supplierPage}
         >
           <SupplierPageIcon aria-hidden className="size-3.5" />
         </a>
@@ -113,6 +131,8 @@ export const ResultCard = memo(function ResultCard({ result, grade, links, onGra
   const summary = variantSummary(result.variants);
   const category = categoryLine(result.category);
   const hiddenColors = summary.colors.length - SHOWN_COLORS;
+  const isCompetitor = result.source.kind === "competitor";
+  const competitorTerms = useCompetitorTerms(result);
   const variantsLine = [
     text.results.variants(summary.count),
     summary.colors.length ? `: ${summary.colors.slice(0, SHOWN_COLORS).join(", ")}` : "",
@@ -133,14 +153,16 @@ export const ResultCard = memo(function ResultCard({ result, grade, links, onGra
           {result.matchedCode
             ? <p className="text-foreground">{text.results.matchedCode(result.matchedCode, matchedColor(result), result.matchedCodeModels)}</p>
             : null}
-          {category ? <p lang="en" className="truncate" title={category}>{category}</p> : null}
+          {category ? <p lang={textLang(result.source)} className="truncate" title={category}>{category}</p> : null}
           <p>{summary.stock === null ? text.results.noStock : text.results.stock(summary.stock, summary.hasUnknownStock)}</p>
+          {competitorTerms ? <p>{competitorTerms}</p> : null}
         </>
       }
       prices={summary.prices.length ? summary.prices.map(priceSpanText).join("; ") : text.results.noPrice}
       badges={
-        result.confidence || result.conditionMatch || summary.offers.length ? (
+        isCompetitor || result.confidence || result.conditionMatch || summary.offers.length ? (
           <>
+            {isCompetitor ? <CompetitorBadge /> : null}
             {result.confidence ? (
               <Badge variant={CONFIDENCE_BADGES[result.confidence.level]} className={WRAP}>
                 {text.results.confidence(result.confidence.percent, result.confidence.level)}

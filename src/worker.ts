@@ -6,10 +6,18 @@
 // SCRAPER_API_URL is set (src/competitors/adapter.ts); --only reads that one, paused or not.
 // WORKER=embed makes the vectors of photos and texts and the photos' reduced copies in PHOTO_STORE_DIR
 // (docs/integrations.md, «Ембедінги каталогу», «Сховище зменшених фото»):
-//   pnpm run embed:catalog [--dry-run] [--only axpol|midocean|inspirion|bluecollection|makito|macma|easygifts|anda] [--limit <n>] [--retry-failed]
+//   pnpm run embed:catalog [--dry-run] [--only axpol|...|anda|competitor-a|competitor-b] [--limit <n>] [--retry-failed]
 // --dry-run prints counts and the cost at list prices and calls no provider; --limit caps photos and texts per source.
+// Without --only: every supplier, then every competitor the database has (stage 8b).
 // WORKER=categories writes the shared category list and the sources' mappings from git to the database
 // (docs/integrations.md, «Спільні категорії»): pnpm run categories:sync [--dry-run] [--allow-mass-removal]
+// WORKER=competitor-categories puts the competitors' models in the shared categories, by the supplier's code their page
+// names or by their nearest suppliers' models (src/competitors/categories.ts):
+//   pnpm run categories:competitors [--dry-run] [--only competitor-a|competitor-b] [--allow-mass-removal]
+// --dry-run also measures the nearest vote on the models the code settles.
+// WORKER=competitor-photo-match measures, after the photo vectors, how often nearly the same photo names the supplier's
+// model a competitor's page names by code (src/competitors/photo-match.ts); writes nothing:
+//   pnpm run match:photos [--only competitor-a|competitor-b]
 // WORKER=users manages the users (src/auth/users.ts): pnpm run users add <login> [--role admin]
 import { parseArgs } from "node:util";
 import { runUsers } from "./auth/users.js";
@@ -18,7 +26,10 @@ import { createPrisma, databasePassword } from "./db.js";
 import type { PrismaClient } from "./generated/prisma/client.js";
 import { runCategorySync } from "./categories/sync.js";
 import { competitorAdapter, nightlyCompetitors } from "./competitors/adapter.js";
+import { runCompetitorCategories } from "./competitors/categories.js";
+import { runPhotoMatch } from "./competitors/photo-match.js";
 import { COMPETITOR_CODES, type CompetitorCode, isCompetitorCode } from "./competitors/supplier-codes.js";
+import { translatorFromEnv } from "./competitors/translate.js";
 import { Budget } from "./embeddings/batch.js";
 import { budgetFromEnv, PROVIDER_CODES, providerCodeFromEnv, providerFromEnv } from "./embeddings/provider.js";
 import { runEmbeddings } from "./embeddings/run.js";
@@ -99,14 +110,22 @@ function parseEmbedOptions(argv: string[]) {
     strict: true,
   });
   const { only, limit } = values;
-  if (only !== undefined && !isSupplierCode(only)) {
-    throw new ConfigError(`--only must be one of ${SUPPLIER_CODES.join(", ")}, got "${only}"`);
+  if (only !== undefined && !isSupplierCode(only) && !isCompetitorCode(only)) {
+    throw new ConfigError(`--only must be one of ${[...SUPPLIER_CODES, ...COMPETITOR_CODES].join(", ")}, got "${only}"`);
   }
   const limitCount = limit === undefined ? undefined : Number(limit);
   if (limitCount !== undefined && (!Number.isInteger(limitCount) || limitCount <= 0)) {
     throw new ConfigError(`--limit must be a positive integer, got "${limit}"`);
   }
-  return { ...values, limit: limitCount, codes: only === undefined ? [...SUPPLIER_CODES] : [only] };
+  return { ...values, limit: limitCount, only };
+}
+
+// The sources of an embeddings run: the one --only names, or every supplier and then the competitors the database has
+// (a server whose import reads no competitor has none, and the run asks for none of their settings)
+async function embedCodes(db: PrismaClient, only: string | undefined): Promise<string[]> {
+  if (only !== undefined) return [only];
+  const rows = await db.$queryRaw<{ code: string }[]>`SELECT code FROM source WHERE kind = 'competitor' ORDER BY code`;
+  return [...SUPPLIER_CODES, ...rows.map((row) => row.code).filter(isCompetitorCode)];
 }
 
 // A driver error may quote the connection string, so its password joins the secrets
@@ -132,7 +151,7 @@ async function runEmbedJob(argv: string[], context: FetchContext): Promise<numbe
   const db = openDatabase(context);
   try {
     const isOk = await runEmbeddings(db, {
-      codes: options.codes, isDryRun, limit: options.limit, isRetryFailed: options["retry-failed"], providers, budget,
+      codes: await embedCodes(db, options.only), isDryRun, limit: options.limit, isRetryFailed: options["retry-failed"], providers, budget,
       context, storeDir: config.photoStoreDir,
     });
     return isOk ? 0 : 1;
@@ -160,8 +179,12 @@ async function runImportJob(argv: string[], context: FetchContext): Promise<numb
       for (const adapter of adapters) await adapter.probe(context);
       return 0;
     }
+    // A competitor's German texts are translated at its import; a run of suppliers alone needs no Anthropic key
+    const translation = !options["dry-run"] && adapters.some((adapter) => adapter.source.kind === "competitor")
+      ? translatorFromEnv(context.secrets) : { translator: undefined, offReason: "" };
     const isOk = await runImport(db, {
       adapters, isDryRun: options["dry-run"], allowMassDeactivation: options["allow-mass-deactivation"], context,
+      translator: translation.translator, translatorOffReason: translation.offReason,
     });
     return isOk ? 0 : 1;
   } finally {
@@ -189,6 +212,32 @@ async function runCategoriesJob(argv: string[], context: FetchContext): Promise<
   }
 }
 
+async function runCompetitorCategoriesJob(argv: string[], context: FetchContext): Promise<number> {
+  const { values } = parseArgs({
+    args: argv,
+    options: {
+      "dry-run": { type: "boolean", default: false },
+      only: { type: "string" },
+      "allow-mass-removal": { type: "boolean", default: false },
+    },
+    strict: true,
+  });
+  const { only } = values;
+  if (only !== undefined && !isCompetitorCode(only)) {
+    throw new ConfigError(`--only must be one of ${COMPETITOR_CODES.join(", ")}, got "${only}"`);
+  }
+  const db = openDatabase(context);
+  try {
+    const isOk = await runCompetitorCategories(db, {
+      codes: only === undefined ? [...COMPETITOR_CODES] : [only], isDryRun: values["dry-run"],
+      allowMassRemoval: values["allow-mass-removal"], signal: context.signal, log: context.log,
+    });
+    return isOk ? 0 : 1;
+  } finally {
+    await db.$disconnect();
+  }
+}
+
 async function runUsersJob(argv: string[], context: FetchContext): Promise<number> {
   const db = openDatabase(context);
   try {
@@ -199,8 +248,25 @@ async function runUsersJob(argv: string[], context: FetchContext): Promise<numbe
   }
 }
 
+async function runPhotoMatchJob(argv: string[], context: FetchContext): Promise<number> {
+  const { values } = parseArgs({ args: argv, options: { only: { type: "string" } }, strict: true });
+  const { only } = values;
+  if (only !== undefined && !isCompetitorCode(only)) {
+    throw new ConfigError(`--only must be one of ${COMPETITOR_CODES.join(", ")}, got "${only}"`);
+  }
+  const db = openDatabase(context);
+  try {
+    const isOk = await runPhotoMatch(db, { codes: only === undefined ? [...COMPETITOR_CODES] : [only], signal: context.signal, log: context.log });
+    return isOk ? 0 : 1;
+  } finally {
+    await db.$disconnect();
+  }
+}
+
 const JOBS: Record<string, (argv: string[], context: FetchContext) => Promise<number>> = {
   import: runImportJob, embed: runEmbedJob, categories: runCategoriesJob, users: runUsersJob,
+  "competitor-categories": runCompetitorCategoriesJob,
+  "competitor-photo-match": runPhotoMatchJob,
 };
 
 export async function runWorker(name: string, argv: string[]): Promise<number> {

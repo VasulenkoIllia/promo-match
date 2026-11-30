@@ -1,9 +1,10 @@
 // The answer of a search (stage 4): the fused models, best first, each with its supplier, category, the photos that
 // matched (or its cover when only its text did) and its active variants with stock and the primary price. Prices are
 // purchase prices in the supplier's currency (confidential: never in logs, git or dumps).
+import { isCompetitorCode, PRICE_TERMS, type PriceTerms } from "../competitors/supplier-codes.js";
 import { thumbUrl } from "../photos/thumbs.js";
 import { supplierPageUrl } from "../suppliers/page-url.js";
-import type { OfferKind } from "../suppliers/types.js";
+import type { OfferKind, SourceKind } from "../suppliers/types.js";
 import { type ColorVariant, colorVariants } from "./color-photos.js";
 import { colorGroupsOf } from "./colors.js";
 import type { ConditionMatch } from "./conditions.js";
@@ -55,12 +56,16 @@ export interface SearchResult {
   // src/search/confidence.ts; null: nothing was measured for such a search
   confidence: Confidence | null;
   modelId: number;
-  source: { code: string; name: string };
+  source: { code: string; name: string; kind: SourceKind };
   code: string;
   name: string | null;
   category: string[];
-  // The model's page on its supplier's site (src/suppliers/page-url.ts); null: none can be named
+  // The model's page on its supplier's site (src/suppliers/page-url.ts), a competitor's own page; null: none can be named
   pageUrl: string | null;
+  // A competitor's product: when the collection service last saw its page, ISO, and what its prices hold
+  // (src/competitors/supplier-codes.ts); null for a supplier's
+  collectedAt: string | null;
+  priceTerms: PriceTerms | null;
   photos: ResultPhoto[];
   variants: ResultVariant[];
 }
@@ -112,8 +117,26 @@ export function withColorFirst(photos: ResultPhoto[], colored: ColorVariant[], c
   return [first, ...photos.filter((photo) => photo !== first && (photo.id === null || photo.id !== first.id))].slice(0, PHOTOS_PER_RESULT);
 }
 
+// A competitor's photo only as the reduced copy on this server, its address in place of the site's, so no screen loads
+// it from the competitor's site (decision 2026-11-30); one with no copy yet is left out
+export function shownPhotos(kind: SourceKind, photos: ResultPhoto[]): ResultPhoto[] {
+  if (kind === "supplier") return photos;
+  return photos.flatMap((photo) => (photo.thumbUrl === null ? [] : [{ ...photo, url: photo.thumbUrl, urlLarge: null }]));
+}
+
 export function categoryOf(value: unknown): string[] {
   return Array.isArray(value) ? value.filter((name): name is string => typeof name === "string") : [];
+}
+
+// A supplier's page by its variant; a competitor's own, as its collection service gives it
+function pageOf(model: ModelRow, paged: VariantRow | undefined): Pick<SearchResult, "pageUrl" | "collectedAt" | "priceTerms"> {
+  if (model.sourceKind === "competitor") {
+    return {
+      pageUrl: model.ownPageUrl, collectedAt: model.seenAt,
+      priceTerms: isCompetitorCode(model.sourceCode) ? PRICE_TERMS[model.sourceCode] : null,
+    };
+  }
+  return { pageUrl: paged ? supplierPageUrl(model.sourceCode, model.code, paged) : null, collectedAt: null, priceTerms: null };
 }
 
 // A model an import deactivated between the reads is left out (src/search/store.ts, readModels)
@@ -148,15 +171,17 @@ export function assembleResults(fused: FusedModel[], models: ModelRow[], variant
     results.push({
       ...found,
       score: entry.score,
-      confidence: confidenceOf(found, query),
+      // Measured on the suppliers' models only (src/search/confidence.ts): a competitor's found by the lists gets none, one
+      // its supplier's code named is as sure as the code
+      confidence: model.sourceKind === "competitor" && found.matchedCode === null ? null : confidenceOf(found, query),
       modelId: model.id,
-      source: { code: model.sourceCode, name: model.sourceName },
+      source: { code: model.sourceCode, name: model.sourceName, kind: model.sourceKind },
       code: model.code,
       name: model.name,
       category: categoryOf(model.category),
-      pageUrl: paged ? supplierPageUrl(model.sourceCode, model.code, paged) : null,
-      photos: withColorFirst(matched.length ? matched : cover, colorVariants(rows, colorCards.colors),
-        colorPhoto && resultPhoto(colorPhoto, null)),
+      ...pageOf(model, paged),
+      photos: shownPhotos(model.sourceKind, withColorFirst(matched.length ? matched : cover,
+        colorVariants(rows, colorCards.colors), colorPhoto && resultPhoto(colorPhoto, null))),
       variants: rows.map(variantOf),
     });
   }

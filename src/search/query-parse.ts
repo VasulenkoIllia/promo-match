@@ -138,7 +138,8 @@ function causeCode(error: unknown): string {
 function callFailure(error: unknown, deadline: AbortSignal, timeoutMs: number): ParseFailed {
   if (deadline.aborted) return new ParseFailed("timed-out", `no answer within ${timeoutMs} ms`);
   if (error instanceof APIConnectionTimeoutError) {
-    return new ParseFailed("timed-out", `an attempt ran past ${ATTEMPT_TIMEOUT_MS} ms`);
+    // The client's own timeout: ATTEMPT_TIMEOUT_MS for a reading, longer for a translation (createMessageFromEnv)
+    return new ParseFailed("timed-out", "an attempt ran past the client's timeout");
   }
   if (isApiError(error) && error.status !== undefined) {
     if (REJECTED_STATUSES.has(error.status)) {
@@ -357,13 +358,15 @@ export function queryParseModelFromEnv(): QueryParseModel {
 // The key comes from ANTHROPIC_API_KEY only, never from a login profile of the machine. The address and the log level
 // are set here rather than taken from ANTHROPIC_BASE_URL and ANTHROPIC_LOG: a proxy of the shell would get the key and
 // the text, and the SDK's debug log prints the request's body. ANTHROPIC_CUSTOM_HEADERS the SDK cannot be told to skip.
-export function createMessageFromEnv(): CreateMessage | undefined {
+// attemptTimeoutMs: an attempt of the client; a translation of the competitors' texts (src/competitors/translate.ts)
+// writes a longer answer than a reading
+export function createMessageFromEnv(attemptTimeoutMs = ATTEMPT_TIMEOUT_MS): CreateMessage | undefined {
   const apiKey = process.env.ANTHROPIC_API_KEY;
   if (apiKey && !API_KEY_SHAPE.test(apiKey)) {
     throw new ConfigError("ANTHROPIC_API_KEY has a character a header cannot carry (a space or a line break?)");
   }
   const client = apiKey
-    ? new Anthropic({ apiKey, baseURL: API_URL, logLevel: "off", maxRetries: 0, timeout: ATTEMPT_TIMEOUT_MS })
+    ? new Anthropic({ apiKey, baseURL: API_URL, logLevel: "off", maxRetries: 0, timeout: attemptTimeoutMs })
     : undefined;
   return client && ((body, signal) => client.messages.create(body, { signal }));
 }

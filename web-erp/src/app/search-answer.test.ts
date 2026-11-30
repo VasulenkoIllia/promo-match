@@ -5,8 +5,8 @@ import { isSearchResponse, isSearchResult, searchAnswerProblem } from "./search-
 const result = () => ({
   rank: 1, score: 0.81, lists: { "photo-photo": { rank: 1, similarity: 0.8 } }, matchedCode: null, matchedCodeModels: null,
   conditionMatch: { volumeMl: "fits", materials: null, sizeCm: null, printTechniques: null, sheets: null, gsm: null },
-  confidence: { percent: 74, level: "medium" }, modelId: 42, source: { code: "axpol", name: "Axpol" }, code: "V1234",
-  name: "Mug", category: ["Kitchen", "Mugs"], pageUrl: null,
+  confidence: { percent: 74, level: "medium" }, modelId: 42, source: { code: "axpol", name: "Axpol", kind: "supplier" }, code: "V1234",
+  name: "Mug", category: ["Kitchen", "Mugs"], pageUrl: null, collectedAt: null, priceTerms: null,
   photos: [{ id: 7, url: "https://cdn.example.test/a.jpg", urlLarge: null, thumbUrl: "/api/photos/stored/ab.webp", similarity: 0.8, skus: [] }],
   variants: [{
     sku: "V1234-01", color: "white", colorGroups: ["white"], size: null, inStock: 120,
@@ -76,6 +76,9 @@ describe("isSearchResult", () => {
   it.each([
     ["a model id not whole", { ...result(), modelId: 4.2 }],
     ["no source name", { ...result(), source: { code: "axpol" } }],
+    ["a source of no known kind", { ...result(), source: { code: "axpol", name: "Axpol", kind: "partner" } }],
+    ["price terms of no known kind", { ...result(), priceTerms: "retail" }],
+    ["a collection date that is none", { ...result(), collectedAt: "yesterday" }],
     ["a photo without its address", { ...result(), photos: [{ id: 1, urlLarge: null, thumbUrl: null }] }],
     ["a price of another shape", { ...result(), variants: [{ ...result().variants[0], price: { amount: 2.1 } }] }],
     ["an unknown confidence", { ...result(), confidence: { percent: 74, level: "sure" } }],

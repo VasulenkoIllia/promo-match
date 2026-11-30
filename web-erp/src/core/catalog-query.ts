@@ -1,8 +1,8 @@
 // The catalogue's state in the page's address (decision 2026-11-29): whose models (2026-11-30), the filters applied,
 // the order, the page, the view and the model whose card is open, so a link (a supplier's card, a colleague) opens the same list. The form holds
 // its fields as typed; what goes to the API is read from them here. Pure.
-import type { CategoryFilter, OfferKind } from "./api";
-import { CATALOG_ORDERS, CATALOG_SCOPES, type CatalogBody, type CatalogOrder, type CatalogScope } from "./catalog-api";
+import { type CategoryFilter, type OfferKind, SOURCE_SCOPES, type SourceScope } from "./api";
+import { CATALOG_ORDERS, type CatalogBody, type CatalogOrder } from "./catalog-api";
 import { apiFilters, type FilterState, parseMinStock } from "./format";
 import { pathKey } from "./supplier-categories";
 
@@ -32,7 +32,7 @@ export interface CatalogForm {
 }
 
 export interface CatalogState {
-  scope: CatalogScope;
+  scope: SourceScope;
   form: CatalogForm;
   order: CatalogOrder;
   page: number;
@@ -81,7 +81,7 @@ export function catalogStateOf(params: URLSearchParams): CatalogState {
   const order = params.get(KEYS.order);
   const scope = params.get(KEYS.scope);
   return {
-    scope: (CATALOG_SCOPES as readonly string[]).includes(scope ?? "") ? scope as CatalogScope : "suppliers",
+    scope: (SOURCE_SCOPES as readonly string[]).includes(scope ?? "") ? scope as SourceScope : "suppliers",
     form: {
       sources,
       supplierCategories: params.getAll(KEYS.category).flatMap((value) => categoryOf(value, only)),

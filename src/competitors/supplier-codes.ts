@@ -14,6 +14,11 @@ export function isCompetitorCode(value: string): value is CompetitorCode {
   return (COMPETITOR_CODES as readonly string[]).includes(value);
 }
 
+// The start of a competitor's env variables: COMPETITOR_A for competitor-a
+export function envPrefix(code: CompetitorCode): string {
+  return code.toUpperCase().replaceAll("-", "_");
+}
+
 // What a competitor's primary price is (the collection service's description of its sources), for the screen to say
 // beside it: competitor-a's one exact price for the quantity its page opens with (whether with printing and VAT the site
 // does not say), competitor-b's smallest quantity of its scale, without printing and without VAT

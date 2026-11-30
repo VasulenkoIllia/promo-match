@@ -20,8 +20,8 @@ const options: SearchOptions = {
   sources: [{ code: "axpol", name: "Axpol", kind: "supplier", hasStock: true }],
   categories: [{ source: "axpol", path: ["DRINKWARE", "mugs"], models: 3 }],
   sharedCategories: [{
-    code: "drinkware", name: { uk: "Посуд для напоїв", en: "Drinkware" }, models: 3,
-    categories: [{ code: "drinkware.mugs", name: { uk: "Кружки й чашки", en: "Mugs & cups" }, models: 3 }],
+    code: "drinkware", name: { uk: "Посуд для напоїв", en: "Drinkware" }, models: 3, competitorModels: 0,
+    categories: [{ code: "drinkware.mugs", name: { uk: "Кружки й чашки", en: "Mugs & cups" }, models: 3, competitorModels: 0 }],
   }],
   unmappedCategories: [{ source: "axpol", path: [], models: 2 }],
 };

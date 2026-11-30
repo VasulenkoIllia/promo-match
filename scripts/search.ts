@@ -2,11 +2,12 @@
 // POST /api/search (src/search/), against the database of DATABASE_URL. Reads only; the text is read by Claude
 // (QUERY_PARSE_MODEL, under QUERY_PARSE_BUDGET_USD) and the query embedded by the paid provider of the model, under
 // SEARCH_BUDGET_USD.
-//   pnpm run search [--text "<text>"] [--image <file.jpg|png>]... [--model <name>|all] [--source axpol|midocean]...
+//   pnpm run search [--text "<text>"] [--image <file.jpg|png>]... [--model <name>|all] [--scope suppliers|competitors|all]
+//     [--source axpol|midocean|competitor-a]...
 //     [--category "<source>:<level 1>[ > <level 2>...]"]... [--shared-category <code>]... [--min-stock <n>]
 //     [--limit <n>] [--lists image-photo,image-text,text-photo,text-text] [--no-parse-query] [--parse-model <name>]
 //     [--condition-pass] [--settings '<json>'] [--json]
-// --image up to 4 times: photos of one product, each with lists of its own (src/search/rank.ts, combineLists).
+// --scope: whose models, the suppliers' by default (src/search/scope.ts). --image up to 4 times: photos of one product, each with lists of its own (src/search/rank.ts, combineLists).
 // --shared-category takes a code of the shared list (pnpm run categories:sync, src/categories/taxonomy.json): a group
 // ("drinkware") or a category ("drinkware.mugs"). --model all runs the query through every model, one after the
 // other, with the text read once. --no-parse-query embeds the text as it is; --parse-model reads it with another
@@ -16,6 +17,7 @@
 // as it ran; --no-parse-query and --condition-pass go over it. Prices are printed: keep the output out of git.
 import { readFile } from "node:fs/promises";
 import { parseArgs } from "node:util";
+import { isCompetitorCode } from "../src/competitors/supplier-codes.js";
 import { config, ConfigError } from "../src/config.js";
 import { createPrisma, databasePassword } from "../src/db.js";
 import { InputRejected, ProviderError } from "../src/embeddings/api.js";
@@ -37,6 +39,7 @@ import {
 } from "../src/search/settings.js";
 import type { SearchResult } from "../src/search/results.js";
 import { createSearchService, dailyBudgetFromEnv, QueryEmbedder, type SearchResponse } from "../src/search/search.js";
+import { DEFAULT_SCOPE, isSourceScope, SOURCE_SCOPES } from "../src/search/scope.js";
 import { isSupplierCode } from "../src/suppliers/registry.js";
 import { scrub } from "../src/suppliers/secrets.js";
 import type { CategoryFilter } from "../src/search/store.js";
@@ -93,6 +96,7 @@ async function parseOptions(argv: string[]): Promise<Options> {
       text: { type: "string" },
       image: { type: "string", multiple: true },
       model: { type: "string" },
+      scope: { type: "string" },
       source: { type: "string", multiple: true },
       category: { type: "string", multiple: true },
       "shared-category": { type: "string", multiple: true },
@@ -116,8 +120,12 @@ async function parseOptions(argv: string[]): Promise<Options> {
     throw new ConfigError(`--model must be all or one of ${SEARCH_MODEL_NAMES.join(", ")}, got "${model}"`);
   }
   const models: SearchModelName[] = model === "all" ? SEARCH_MODEL_NAMES : [model];
+  const scope = values.scope ?? DEFAULT_SCOPE;
+  if (!isSourceScope(scope)) throw new ConfigError(`--scope must be one of ${SOURCE_SCOPES.join(", ")}, got "${scope}"`);
   for (const source of values.source ?? []) {
-    if (!isSupplierCode(source)) throw new ConfigError(`--source must be a supplier code, got "${source}"`);
+    if (!isSupplierCode(source) && !isCompetitorCode(source)) {
+      throw new ConfigError(`--source must be a supplier's or a competitor's code, got "${source}"`);
+    }
   }
   const lists = values.lists?.split(",").map((name) => name.trim());
   if (lists?.some((name) => !isListName(name))) throw new ConfigError(`--lists takes names from image-photo, image-text, text-photo, text-text`);
@@ -125,7 +133,7 @@ async function parseOptions(argv: string[]): Promise<Options> {
   if (images.length > MAX_QUERY_IMAGES) throw new ConfigError(`--image at most ${MAX_QUERY_IMAGES} times, got ${images.length}`);
   const [image, ...moreImages] = images;
   const filters = {
-    sources: values.source, categories: values.category?.map(parseCategory), sharedCategories: values["shared-category"],
+    scope, sources: values.source, categories: values.category?.map(parseCategory), sharedCategories: values["shared-category"],
     minStock: positiveInteger("min-stock", values["min-stock"]),
   };
   const settings = mergeSettings(CODE_DEFAULT_SETTINGS, parseSettings(values.settings),

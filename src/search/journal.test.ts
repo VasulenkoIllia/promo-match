@@ -11,8 +11,8 @@ const PRICE = "2.5000";
 const result = (rank: number, modelId: number, percent: number | null, photos: number): SearchResult => ({
   rank, score: 0.03, lists: { "image-photo": { rank, similarity: 0.9 } }, matchedCode: null, matchedCodeModels: null,
   conditionMatch: null, confidence: percent === null ? null : { percent, level: "high" }, modelId,
-  source: { code: "axpol", name: "Axpol" }, code: `V${modelId}`, name: `Mug ${modelId}`, category: ["DRINKWARE"],
-  pageUrl: `https://supplier.test/${modelId}`,
+  source: { code: "axpol", name: "Axpol", kind: "supplier" }, code: `V${modelId}`, name: `Mug ${modelId}`, category: ["DRINKWARE"],
+  pageUrl: `https://supplier.test/${modelId}`, collectedAt: null, priceTerms: null,
   photos: Array.from({ length: photos }, (_, index) => ({
     id: index + 1, url: `https://cdn.test/${modelId}-${index}.jpg`, urlLarge: null, thumbUrl: null, similarity: 0.9,
     skus: [`V${modelId}-05`],

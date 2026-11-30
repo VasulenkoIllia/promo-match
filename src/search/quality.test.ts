@@ -87,6 +87,13 @@ describe("pickModel", () => {
     ])).toBe(7);
   });
 
+  it("takes the supplier's model of a code a competitor's page names too", () => {
+    expect(pickModel("V1", [
+      { modelId: 7, label: "axpol V1", isModelCode: true },
+      { modelId: 90, label: "competitor-a V1", isModelCode: true, pairedModelId: 7 },
+    ])).toBe(7);
+  });
+
   it("explains a code that stands for no model or for two", () => {
     expect(pickModel("X", [])).toBe("X is not in the catalogues");
     expect(pickModel("X", [

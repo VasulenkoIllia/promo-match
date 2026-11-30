@@ -69,6 +69,8 @@ export interface EmbedJob {
   beforeBatch: () => Promise<void>;
   // The source's own fetch when its photos need a token (Makito); undefined for a public CDN
   fetchPhoto: UrlFetch | undefined;
+  // Downloads at once; undefined: DOWNLOAD_CONCURRENCY, a supplier CDN's (a competitor's shop takes fewer)
+  downloadConcurrency?: number;
   // PHOTO_STORE_DIR, where the reduced copies go (src/photos/thumbs.ts); undefined: vectors only
   storeDir: string | undefined;
 }
@@ -149,7 +151,7 @@ async function embedPictures(job: EmbedJob, pictures: Picture[], counts: PhotoCo
 }
 
 async function downloadPage(job: EmbedJob, page: PhotoToEmbed[]) {
-  const downloads = await mapSettled(page, DOWNLOAD_CONCURRENCY,
+  const downloads = await mapSettled(page, job.downloadConcurrency ?? DOWNLOAD_CONCURRENCY,
     (photo) => downloadImage(photo.url, job.signal, job.fetchPhoto, job.provider.maxImagePixels));
   const downloaded: Downloaded[] = [];
   const failed: { photoId: number; error: string }[] = [];

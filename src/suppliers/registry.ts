@@ -1,6 +1,8 @@
 // The suppliers the import knows, each built from its .env keys when it is asked for. A new supplier is a module of
 // its own (src/suppliers/<code>/) and a line here. Which of them a nightly run reads is their settings on the card
 // (src/suppliers/settings.ts, nightlyPlan).
+import { competitorPhotoFetch } from "../competitors/photos.js";
+import { isCompetitorCode } from "../competitors/supplier-codes.js";
 import { required } from "../config.js";
 import { andaAdapter } from "./anda/adapter.js";
 import { andaSource } from "./anda/api.js";
@@ -61,8 +63,10 @@ export function makitoCredentials(): Credentials {
 }
 
 // How the embeddings fetch a source's photos: Makito's answer 401 without its token, those of Macma and Easy Gifts are
-// entries of a ZIP archive, the others are public. Built for that source only, so a run of another one needs no Makito keys.
+// entries of a ZIP archive, a competitor's come from its own photo hosts only, the others are public. Built for that
+// source only, so a run of another one needs no Makito keys.
 export function photoFetchFor(code: string, secrets: string[]): UrlFetch | undefined {
   if (code === "macma" || code === "easygifts") return archivePhotoFetch(new ArchiveReader());
+  if (isCompetitorCode(code)) return competitorPhotoFetch(code);
   return code === "makito" ? makitoPhotoFetch(new MakitoSession(makitoCredentials(), secrets)) : undefined;
 }

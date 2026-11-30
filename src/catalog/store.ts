@@ -4,7 +4,10 @@
 // prices in the supplier's currency (confidential: never in logs, git or dumps).
 import { Prisma, type PrismaClient } from "../generated/prisma/client.js";
 import { thumbUrl } from "../photos/thumbs.js";
-import { categoryOf, pagedVariant, resultPhoto, type ResultPhoto, type ResultVariant, variantOf } from "../search/results.js";
+import {
+  categoryOf, pagedVariant, resultPhoto, type ResultPhoto, type ResultVariant, shownPhotos, variantOf,
+} from "../search/results.js";
+import { scopeFilters } from "../search/scope.js";
 import { resolveFilters } from "../search/search.js";
 import {
   type FreshRuns, freshStock, type PhotoRow, placeFilters, readFreshRuns, readInTransaction, readVariants, stockFilter,
@@ -13,11 +16,10 @@ import {
 import { supplierPageUrl } from "../suppliers/page-url.js";
 import type { OfferKind, SourceKind } from "../suppliers/types.js";
 import { type ModelMatches, readMatches } from "./matches.js";
-import { CATALOG_PAGE_SIZE, type CatalogOrder, type CatalogQuery, type CatalogScope, containsPattern } from "./request.js";
+import { CATALOG_PAGE_SIZE, type CatalogOrder, type CatalogQuery, containsPattern } from "./request.js";
 
 // As a search's query: locally the slowest page (by price) takes 270 ms on 18 thousand models (2026-11-29)
 const STATEMENT_TIMEOUT = "4s";
-const KINDS: Record<Exclude<CatalogScope, "all">, SourceKind> = { suppliers: "supplier", competitors: "competitor" };
 // The suppliers' texts are English; a competitor's site writes German only (stage 8). No supplier row has German
 // without English (2026-11-30), so the fallback changes none of theirs.
 const NAME = Prisma.sql`coalesce(m.name->>'en', m.name->>'de')`;
@@ -106,8 +108,7 @@ function variantFilters(query: CatalogQuery, freshRuns: FreshRuns): Prisma.Sql {
 
 // On product_model m joined with source s
 export function catalogWhere(query: CatalogQuery, filters: StoreFilters, freshRuns: FreshRuns): Prisma.Sql {
-  const parts = placeFilters(filters);
-  if (query.scope !== "all") parts.push(Prisma.sql`s.kind = ${KINDS[query.scope]}::source_kind`);
+  const parts = [...placeFilters(filters, query.scope), ...scopeFilters(query.scope)];
   const hasVariantFilter = query.filters.minStock !== undefined || query.price.min !== undefined
     || query.price.max !== undefined || query.offers.length > 0;
   if (!query.isInactiveShown) parts.push(Prisma.sql`m.is_active`);
@@ -165,6 +166,14 @@ interface ItemRow {
 
 const isOffer = (value: string): value is OfferKind => value === "promotion" || value === "sale";
 
+// A competitor's cover as our copy's address, as shownPhotos gives its photos (src/search/results.ts)
+function coverOf({ sourceKind, photoUrl, thumbSha256 }: ItemRow): CatalogItem["photo"] {
+  const thumb = thumbUrl(thumbSha256);
+  if (photoUrl === null) return null;
+  if (sourceKind === "supplier") return { url: photoUrl, thumbUrl: thumb };
+  return thumb === null ? null : { url: thumb, thumbUrl: thumb };
+}
+
 export function catalogItem(row: ItemRow): CatalogItem {
   return {
     modelId: row.modelId,
@@ -173,7 +182,7 @@ export function catalogItem(row: ItemRow): CatalogItem {
     name: row.name,
     category: categoryOf(row.category),
     isActive: row.isActive,
-    photo: row.photoUrl === null ? null : { url: row.photoUrl, thumbUrl: thumbUrl(row.thumbSha256) },
+    photo: coverOf(row),
     variants: row.variants,
     price: row.priceAmount !== null && row.priceCurrency !== null && row.priceMinQuantity !== null
       ? { amount: row.priceAmount, currency: row.priceCurrency, minQuantity: row.priceMinQuantity } : null,
@@ -283,7 +292,7 @@ async function readModel(db: PrismaClient, modelId: number): Promise<CatalogMode
     deactivatedAt: deactivatedAt?.toISOString() ?? null,
     pageUrl: sourceKind === "competitor" ? ownPageUrl : paged ? supplierPageUrl(sourceCode, model.code, paged) : null,
     collectedAt: sourceKind === "competitor" ? seenAt : null,
-    photos: photos.map((photo) => resultPhoto(photo, null)),
+    photos: shownPhotos(sourceKind, photos.map((photo) => resultPhoto(photo, null))),
     variants: variants.map(variantOf),
   };
 }

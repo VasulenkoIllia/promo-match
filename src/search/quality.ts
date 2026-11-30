@@ -128,9 +128,9 @@ export function readCases(rows: string[][]): ReadCases {
   return { cases, issues };
 }
 
-// The model a code stands for, or why it stands for none
+// The model a code stands for, or why it stands for none: a supplier's, so a competitor selling it is no second answer
 export function pickModel(code: string, matches: CodeMatch[]): number | string {
-  const found = preferredMatches(matches);
+  const found = preferredMatches(matches.filter((match) => match.pairedModelId === undefined));
   const labels = [...new Set(found.map((match) => match.label))];
   if (!labels.length) return `${code} is not in the catalogues`;
   if (labels.length > 1) return `${code} stands for ${labels.join(", ")}`;

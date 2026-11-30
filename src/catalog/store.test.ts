@@ -25,6 +25,14 @@ describe("catalogItem", () => {
       photo: null, price: null, offers: [], stock: null,
     });
   });
+
+  it("shows a competitor's cover only as our copy, never its site's address", () => {
+    const sha = "a".repeat(64);
+    const competitor = { ...row, sourceKind: "competitor" as const, photoUrl: "https://shop.example/1.jpg" };
+    expect(catalogItem({ ...competitor, thumbSha256: sha }).photo)
+      .toEqual({ url: `/api/photos/stored/${sha}.webp`, thumbUrl: `/api/photos/stored/${sha}.webp` });
+    expect(catalogItem({ ...competitor, thumbSha256: null }).photo).toBeNull();
+  });
 });
 
 describe("catalogWhere", () => {
@@ -46,12 +54,14 @@ describe("catalogWhere", () => {
   });
 
   it("shows the suppliers' models unless the competitors' or all are asked for", () => {
-    const kindOf = (scope?: "suppliers" | "competitors" | "all") => {
-      const where = catalogWhere(parseCatalogBody({ isInactiveShown: true, scope }), {}, {});
-      return where.sql.includes("s.kind = ") ? where.values : null;
-    };
-    expect(kindOf()).toEqual(["supplier"]);
-    expect(kindOf("competitors")).toEqual(["competitor"]);
+    const kindOf = (scope?: "suppliers" | "competitors" | "all") =>
+      /s\.kind = '(\w+)'/.exec(catalogWhere(parseCatalogBody({ isInactiveShown: true, scope }), {}, {}).sql)?.[1] ?? null;
+    expect(kindOf()).toBe("supplier");
+    expect(kindOf("competitors")).toBe("competitor");
     expect(kindOf("all")).toBeNull();
+  });
+
+  it("refuses a scope among the filters: the catalogue takes its own beside them", () => {
+    expect(() => parseCatalogBody({ filters: { scope: "competitors" } })).toThrow("beside the filters");
   });
 });

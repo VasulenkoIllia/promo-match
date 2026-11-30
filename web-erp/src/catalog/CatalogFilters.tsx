@@ -7,8 +7,7 @@ import {
 } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { Switch } from "@/components/ui/switch";
-import type { OfferKind, SearchOptions } from "@/core/api";
-import type { CatalogScope } from "@/core/catalog-api";
+import type { OfferKind, SearchOptions, SourceScope } from "@/core/api";
 import {
   type CatalogField, type CatalogForm, invalidFields, MAX_CATALOG_TEXT_CHARS, MAX_CATALOG_WORDS, parsePrice,
 } from "@/core/catalog-query";
@@ -20,7 +19,7 @@ import { MinStock, Sources } from "@/search/Filters";
 const OFFERS: OfferKind[] = ["promotion", "sale"];
 
 interface CatalogFiltersProps {
-  scope: CatalogScope;
+  scope: SourceScope;
   options: SearchOptions;
   categories: Map<string, SharedCategoryEntry>;
   value: CatalogForm;
@@ -120,15 +119,13 @@ export function CatalogFilters({ scope, options, categories, value, onChange, on
             : <FieldDescription id={`${id}-text-hint`}>{t("catalog.textHint", { max: MAX_CATALOG_WORDS })}</FieldDescription>}
         </Field>
         <Sources options={options} value={value} onChange={onChange} legend={t(`catalog.sourcesOf.${scope}`)} />
-        {/* The competitors join the shared categories with their vectors (stage 8b): none to pick from before */}
-        {scope === "competitors" ? null : (
-          <CategoryPicker
-            groups={options.sharedCategories}
-            chosen={value.sharedCategories}
-            categories={categories}
-            onChange={(sharedCategories) => onChange({ ...value, sharedCategories })}
-          />
-        )}
+        <CategoryPicker
+          key={scope}
+          groups={options.sharedCategories}
+          chosen={value.sharedCategories}
+          categories={categories}
+          onChange={(sharedCategories) => onChange({ ...value, sharedCategories })}
+        />
         {onlySource ? (
           <SupplierCategoryPicker
             source={onlySource}

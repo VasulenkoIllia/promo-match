@@ -30,14 +30,28 @@ describe("nearest queries", () => {
     expect(countCandidatesSql("photo", { ...query, isAllPhotos: true }, 5000).text).not.toContain("search_rank");
   });
 
-  it("take the shared categories as the ids of their categories, matched by the model's whole path", () => {
+  it("take the shared categories as the ids of their categories, by a supplier model's whole path or a competitor's own", () => {
     const sql = nearestTextsSql({
       model: "gemini-embedding-2/1536", vector: [1], limit: 100, freshRuns: {}, filters: { sharedCategoryIds: [4, 7] },
       scan: "index",
     });
     expect(sql.text).toContain("sc.source_id = m.source_id AND sc.path = m.category->'en'");
     expect(sql.text).toContain("sc.category_id = ANY($2::integer[])");
+    expect(sql.text).not.toContain("model_category");
     expect(sql.values).toEqual(["[1]", [4, 7], 100]);
+    const competitors = nearestTextsSql({
+      model: "gemini-embedding-2/1536", vector: [1], limit: 100, freshRuns: {}, scan: "index",
+      filters: { scope: "competitors", sharedCategoryIds: [4, 7] },
+    });
+    expect(competitors.text).toContain("m.id IN (SELECT mc.model_id FROM model_category mc WHERE true AND mc.category_id = ANY($2::integer[]))");
+    expect(competitors.text).not.toContain("source_category");
+    const all = nearestTextsSql({
+      model: "gemini-embedding-2/1536", vector: [1], limit: 100, freshRuns: {}, scan: "index",
+      filters: { scope: "all", sharedCategoryIds: [4, 7] },
+    });
+    expect(all.text).toContain("(m.source_id, m.category->'en') IN (SELECT sc.source_id, sc.path FROM source_category sc");
+    expect(all.text).toContain("OR m.id IN (SELECT mc.model_id FROM model_category mc");
+    expect(all.values).toEqual(["[1]", [4, 7], [4, 7], 100]);
   });
 
   it("let no model pass a shared category filter that resolved to no category", () => {
@@ -83,6 +97,13 @@ describe("nearest queries", () => {
     // The candidates themselves have no order, so nothing in them can go through the HNSW index
     expect(exact.text.match(/ORDER BY/g)).toHaveLength(1);
     expect(exact.values).toEqual(["[1]", 3, 3, [4], 288]);
+  });
+
+  it("read the scope's sources: the suppliers' when left out, the competitors', or all", () => {
+    const query: NearestQuery = { model: "gemini-embedding-2/1536", vector: [1], limit: 100, freshRuns: {}, filters: {}, scan: "index" };
+    expect(nearestTextsSql(query).text).toContain("s.kind = 'supplier'");
+    expect(nearestTextsSql({ ...query, filters: { scope: "competitors" } }).text).toContain("s.kind = 'competitor'");
+    expect(nearestPhotosSql({ ...query, filters: { scope: "all" } }).text).not.toContain("s.kind");
   });
 });
 
@@ -154,16 +175,19 @@ describe("sharedCategoryTree", () => {
 
   it("puts the categories under their groups, which count their models", () => {
     expect(sharedCategoryTree([
-      { code: "bags", groupCode: null, name: name("Bags"), models: 0 },
-      { code: "drinkware", groupCode: null, name: name("Drinkware"), models: 0 },
-      { code: "bags.backpacks", groupCode: "bags", name: name("Backpacks"), models: 250 },
-      { code: "drinkware.mugs", groupCode: "drinkware", name: name("Mugs"), models: 94 },
-      { code: "drinkware.bottles", groupCode: "drinkware", name: name("Bottles"), models: 0 },
-      { code: "kids.plush", groupCode: "kids", name: name("Plush"), models: 3 },
+      { code: "bags", groupCode: null, name: name("Bags"), models: 0, competitorModels: 0 },
+      { code: "drinkware", groupCode: null, name: name("Drinkware"), models: 0, competitorModels: 0 },
+      { code: "bags.backpacks", groupCode: "bags", name: name("Backpacks"), models: 250, competitorModels: 7 },
+      { code: "drinkware.mugs", groupCode: "drinkware", name: name("Mugs"), models: 94, competitorModels: 5 },
+      { code: "drinkware.bottles", groupCode: "drinkware", name: name("Bottles"), models: 0, competitorModels: 2 },
+      { code: "kids.plush", groupCode: "kids", name: name("Plush"), models: 3, competitorModels: 0 },
     ])).toEqual([
-      { code: "bags", name: name("Bags"), models: 250, categories: [{ code: "bags.backpacks", name: name("Backpacks"), models: 250 }] },
-      { code: "drinkware", name: name("Drinkware"), models: 94, categories: [
-        { code: "drinkware.mugs", name: name("Mugs"), models: 94 }, { code: "drinkware.bottles", name: name("Bottles"), models: 0 },
+      { code: "bags", name: name("Bags"), models: 250, competitorModels: 7, categories: [
+        { code: "bags.backpacks", name: name("Backpacks"), models: 250, competitorModels: 7 },
+      ] },
+      { code: "drinkware", name: name("Drinkware"), models: 94, competitorModels: 7, categories: [
+        { code: "drinkware.mugs", name: name("Mugs"), models: 94, competitorModels: 5 },
+        { code: "drinkware.bottles", name: name("Bottles"), models: 0, competitorModels: 2 },
       ] },
     ]);
   });
@@ -172,18 +196,22 @@ describe("sharedCategoryTree", () => {
 describe("filterOptions", () => {
   const name = (en: string) => ({ uk: en, en });
 
-  it("counts the paths' models into their categories, and lists the paths without one", () => {
+  it("counts the paths' models into their categories by kind, and lists the suppliers' paths without one", () => {
     const options = filterOptions([{ code: "axpol", name: "Axpol", kind: "supplier", hasStock: true }], [
       { id: 1, code: "drinkware", groupCode: null, name: name("Drinkware") },
       { id: 2, code: "drinkware.mugs", groupCode: "drinkware", name: name("Mugs") },
     ], [
-      { source: "axpol", path: ["DRINKWARE", "ceramic mugs"], categoryId: 2, models: 24 },
-      { source: "axpol", path: ["DRINKWARE", "other mugs"], categoryId: 2, models: 16 },
-      { source: "axpol", path: ["DRINKWARE", "drinking jars"], categoryId: null, models: 1 },
-      { source: "axpol", path: null, categoryId: null, models: 2 },
+      { source: "axpol", kind: "supplier", path: ["DRINKWARE", "ceramic mugs"], categoryId: 2, models: 24 },
+      { source: "axpol", kind: "supplier", path: ["DRINKWARE", "other mugs"], categoryId: 2, models: 16 },
+      { source: "axpol", kind: "supplier", path: ["DRINKWARE", "drinking jars"], categoryId: null, models: 1 },
+      { source: "axpol", kind: "supplier", path: null, categoryId: null, models: 2 },
+      { source: "competitor-a", kind: "competitor", path: null, categoryId: 2, models: 9 },
+      { source: "competitor-a", kind: "competitor", path: null, categoryId: null, models: 4 },
     ]);
     expect(options.sharedCategories).toEqual([
-      { code: "drinkware", name: name("Drinkware"), models: 40, categories: [{ code: "drinkware.mugs", name: name("Mugs"), models: 40 }] },
+      { code: "drinkware", name: name("Drinkware"), models: 40, competitorModels: 9, categories: [
+        { code: "drinkware.mugs", name: name("Mugs"), models: 40, competitorModels: 9 },
+      ] },
     ]);
     expect(options.categories.map((row) => row.path)).toEqual([
       ["DRINKWARE", "ceramic mugs"], ["DRINKWARE", "other mugs"], ["DRINKWARE", "drinking jars"],

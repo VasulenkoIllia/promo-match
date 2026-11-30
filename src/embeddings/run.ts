@@ -1,6 +1,8 @@
 // The embeddings run of each source in turn (docs/integrations.md, «Ембедінги каталогу»): texts, then photos with their
 // reduced copies, under a lease and a spending limit, logged in sync_run (kind embed). A dry run reads the database and
 // a few photos for their size, prints what a run would send and what it would cost at list prices, and writes nothing.
+import { COMPETITOR_PHOTO_CONCURRENCY, hasPhotoHosts, photoHostsVariable } from "../competitors/photos.js";
+import { isCompetitorCode } from "../competitors/supplier-codes.js";
 import type { PrismaClient } from "../generated/prisma/client.js";
 import { ImportStopped } from "../import/errors.js";
 import { findSource, finishRun, startRun } from "../import/lock.js";
@@ -12,7 +14,7 @@ import { scrub } from "../suppliers/secrets.js";
 import type { FetchContext } from "../suppliers/types.js";
 import { ProviderError } from "./api.js";
 import { type Budget, BudgetReached } from "./batch.js";
-import { downloadImage } from "./image.js";
+import { downloadImage, RefusedLink } from "./image.js";
 import { leaseName, releaseWorkerLease, renewWorkerLease, takeWorkerLease } from "./lease.js";
 import { embedPhotos, type EmbedJob, emptyPhotoCounts, type PhotoCounts } from "./photos.js";
 import type { EmbeddingProvider } from "./provider.js";
@@ -85,16 +87,27 @@ async function logLostThumbs(db: PrismaClient, code: string, sourceId: number, s
   log(`${code}: reduced copies in ${storeDir}: ${marked.length - lost} of ${marked.length} marked are there, ${lost} lost`);
 }
 
+// A competitor whose photo hosts are not set gets its text vectors; its photos wait for the variable, which names the
+// hosts a photo may come from (src/competitors/photos.ts). The variable's name, or undefined when the photos go.
+function photosOffFor(code: string): string | undefined {
+  return isCompetitorCode(code) && !hasPhotoHosts(code) ? photoHostsVariable(code) : undefined;
+}
+
+// Never called: a run with its photos off reads none
+const NO_PHOTO_FETCH: UrlFetch = () => Promise.reject(new RefusedLink("no photo is fetched without its hosts"));
+
 async function planSource(db: PrismaClient, code: string, sourceId: number, options: EmbedOptions): Promise<void> {
   const { log } = options.context;
   if (options.storeDir) await logLostThumbs(db, code, sourceId, options.storeDir, log);
-  const fetchPhoto = photoFetchFor(code, options.context.secrets);
+  const photosOff = photosOffFor(code);
+  if (photosOff) log(`${code}: photos left for later: ${photosOff} is not set`);
+  const fetchPhoto = photosOff ? NO_PHOTO_FETCH : photoFetchFor(code, options.context.secrets);
   let pixels: number | undefined;
   for (const provider of options.providers) {
     const totals = await photoTotals(db, sourceId, provider.name);
     const plan = await readTextPlan({ db, sourceId }, provider.name);
     const texts = [...plan.created, ...plan.changed].slice(0, options.limit);
-    const photos = Math.min(totals.pending + (options.isRetryFailed ? totals.failed : 0), options.limit ?? Infinity);
+    const photos = photosOff ? 0 : Math.min(totals.pending + (options.isRetryFailed ? totals.failed : 0), options.limit ?? Infinity);
     if (pixels === undefined && photos) {
       pixels = await meanPixels(db, sourceId, provider.name, options, fetchPhoto);
       if (pixels === undefined) {
@@ -121,6 +134,7 @@ async function runSource(db: PrismaClient, code: string, sourceId: number, optio
   // The screen «Постачальники» finds an embeddings run by its provider (src/suppliers/overview.ts), running ones too
   const runId = await startRun(db, sourceId, "embed", { provider: provider.name });
   const name = leaseName(code);
+  const photosOff = photosOffFor(code);
   const spentBefore = budget.spentUsd;
   const texts = emptyTextCounts();
   const photos = emptyPhotoCounts();
@@ -130,7 +144,8 @@ async function runSource(db: PrismaClient, code: string, sourceId: number, optio
     if (holder) throw new ImportStopped(`${code}: ${holder}`);
     const job: EmbedJob = {
       db, provider, budget, sourceId, limit: options.limit, isRetryFailed: options.isRetryFailed, signal, secrets,
-      fetchPhoto: photoFetchFor(code, secrets), storeDir: options.storeDir,
+      fetchPhoto: photosOff ? NO_PHOTO_FETCH : photoFetchFor(code, secrets), storeDir: options.storeDir,
+      downloadConcurrency: isCompetitorCode(code) ? COMPETITOR_PHOTO_CONCURRENCY : undefined,
       beforeBatch: async () => {
         signal.throwIfAborted();
         await renewWorkerLease(db, name, runId);
@@ -138,7 +153,8 @@ async function runSource(db: PrismaClient, code: string, sourceId: number, optio
     };
     try {
       log(textLine(code, await embedTexts(job, texts), texts));
-      await embedPhotos(job, photos);
+      if (photosOff) log(`${code}: photos left for later: ${photosOff} is not set`);
+      else await embedPhotos(job, photos);
       log(`${code}: search ranks changed for ${await refreshSearchRanks(db, sourceId)} photos`);
     } finally {
       counts.spentUsd = budget.spentUsd - spentBefore;
@@ -155,9 +171,10 @@ async function runSource(db: PrismaClient, code: string, sourceId: number, optio
     // A full run that leaves photos pending (the CDN deferred them), copies unmade or texts refused is not done: the
     // exit code says so
     const textsLeft = plan.created.length + plan.changed.length;
-    const thumbsLeft = options.storeDir ? totals.thumbsPending : 0;
-    if (options.limit === undefined && (totals.pending > 0 || thumbsLeft > 0 || textsLeft > 0)) {
-      throw new ImportStopped(`${code}: ${totals.pending} photos still pending, ${thumbsLeft} without a reduced copy`
+    const photosLeft = photosOff ? 0 : totals.pending;
+    const thumbsLeft = options.storeDir && !photosOff ? totals.thumbsPending : 0;
+    if (options.limit === undefined && (photosLeft > 0 || thumbsLeft > 0 || textsLeft > 0)) {
+      throw new ImportStopped(`${code}: ${photosLeft} photos still pending, ${thumbsLeft} without a reduced copy`
         + ` and ${textsLeft} texts without a vector; run again (photo.error says why a photo was deferred)`);
     }
     await finishRun(db, runId, counts);
