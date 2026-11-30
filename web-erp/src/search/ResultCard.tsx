@@ -1,7 +1,7 @@
 import { memo, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { type GalleryPhoto, PhotoGallery } from "@/components/erp/photo-gallery";
-import { ProductCard } from "@/components/erp/product-grid";
+import { ProductCard, ProductVariants } from "@/components/erp/product-grid";
 import { Badge } from "@/components/ui/badge";
 import { useFormat } from "@/lib/format";
 import { ACTION_ICONS } from "@/lib/icons";
@@ -9,9 +9,10 @@ import type { ConditionMatch, ConfidenceLevel, Grade, Match, ModelLink, SearchRe
 import { askedMatches, categoryLine, photoSrc, variantSummary } from "@/core/format";
 import { priceSpanText, text } from "@/core/text";
 import { CompetitorBadge, textLang } from "@/catalog/CatalogItemCard";
+import { ModelMatches } from "@/catalog/ModelMatches";
 import { ModelLinks } from "./ModelLinks";
 import { ResultGrade } from "./ResultGrade";
-import { VariantsSheet } from "./VariantsSheet";
+import { VARIANT_COLUMNS } from "./variant-columns";
 
 // Colours named in the card before the rest are counted
 const SHOWN_COLORS = 4;
@@ -24,16 +25,7 @@ const WRAP = "h-auto whitespace-normal";
 const MATCH_BADGES: Record<Match, BadgeVariant> = { fits: "success", unknown: "secondary", against: "destructive" };
 const CONFIDENCE_BADGES: Record<ConfidenceLevel, BadgeVariant> = { high: "success", medium: "warning", low: "secondary" };
 
-// Suppliers' photos sit on white: the gallery stays light in the dark theme too (the kit's data-theme="light"), on the
-// card's white rather than the muted grey, so a photo has no box around it; a wider frame keeps the card lower, the
-// thumbnails a size easier to tell apart. The selectors lean on the kit's markup (the thumbnails have no data-slot):
-// look at the cards after a kit update
-const PHOTO_CLASS = [
-  "**:data-[slot=photo-gallery-frame]:aspect-4/3 **:data-[slot=photo-gallery-frame]:bg-card",
-  "[&_[role=group]>button]:size-14 [&_[role=group]>button]:bg-card",
-].join(" ");
-
-const SupplierPageIcon = ACTION_ICONS.link;
+const SupplierPageIcon = ACTION_ICONS.external;
 
 // The colour of the variant a SKU named, to compare with what the buyer asked for; a model's code names no colour
 function matchedColor({ matchedCode, variants }: SearchResult): string | null {
@@ -142,10 +134,16 @@ export const ResultCard = memo(function ResultCard({ result, grade, links, onGra
     <ProductCard
       title={result.name ?? text.results.noName}
       photo={
-        // Above the eyebrow's link: its 44 px touch zone reaches up into the thumbnails, which keep their own clicks
-        <div data-theme="light" className="relative z-1">
-          <PhotoGallery photos={galleryPhotos(result)} name={name} badge={<RankBadge rank={result.rank} />} className={PHOTO_CLASS} />
-        </div>
+        // Suppliers' photos sit on white: a white tile in the dark theme too, a wider frame keeps the card lower, the
+        // thumbnails a size easier to tell apart (owner's choice 2026-11-29)
+        <PhotoGallery
+          photos={galleryPhotos(result)}
+          name={name}
+          badge={<RankBadge rank={result.rank} />}
+          surface="white"
+          aspect="4/3"
+          thumbSize="lg"
+        />
       }
       eyebrow={<Eyebrow result={result} name={name} />}
       description={
@@ -179,7 +177,25 @@ export const ResultCard = memo(function ResultCard({ result, grade, links, onGra
           </>
         ) : null
       }
-      variants={result.variants.length ? <VariantsSheet result={result} name={name} summary={variantsLine} /> : null}
+      variants={
+        result.variants.length ? (
+          // In the side panel: an open table inside the card took two columns and stretched the row (2026-11-29)
+          <ProductVariants
+            display="sheet"
+            summary={variantsLine}
+            title={name}
+            description={`${result.source.name} · ${result.code} · ${text.results.variants(result.variants.length)}`}
+            columns={VARIANT_COLUMNS}
+            rows={result.variants}
+            getRowId={(variant) => variant.sku}
+            label={text.results.variantsOf(name)}
+          >
+            {/* The competitors that sell this model, by the code on their pages (stage 8). No router links here: the kit
+                closes the panel only on popstate and hashchange, and the search stays mounted under other pages */}
+            <ModelMatches modelId={result.modelId} />
+          </ProductVariants>
+        ) : null
+      }
       actions={
         <>
           <ResultGrade modelName={name} grade={grade} onChange={(next) => onGrade(result, next)} />

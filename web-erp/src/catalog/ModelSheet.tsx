@@ -67,7 +67,14 @@ function ModelCard({ model, hrefOf }: { model: CatalogModel; hrefOf?: (modelId: 
         <SheetDescription>{`${model.source.name} · ${model.code}`}</SheetDescription>
       </SheetHeader>
       <div role="region" aria-label={name} tabIndex={0} className={SCROLL}>
-        <PhotoGallery photos={model.photos.map(galleryPhoto)} name={name} className="max-w-sm" />
+        <PhotoGallery
+          photos={model.photos.map(galleryPhoto)}
+          name={name}
+          surface="white"
+          aspect="4/3"
+          thumbSize="lg"
+          className="max-w-sm"
+        />
         <div className="flex flex-wrap items-center gap-3 text-sm">
           {model.isActive ? null : <StatusBadge status={{ id: "inactive", label: t("catalog.inactiveBadge"), tone: "neutral" }} />}
           {isCompetitor ? <CompetitorBadge /> : null}

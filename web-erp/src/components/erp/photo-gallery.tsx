@@ -15,6 +15,10 @@ import { cn } from "@/lib/utils"
  * - `loading="lazy"`, `referrerPolicy="no-referrer"`: чужий сервер фото не бачить, з якої сторінки запит.
  * - Велике фото відкривається лише за адресою http(s): адреси приходять від постачальників.
  * - Мініатюра — кнопка з `aria-pressed` і зоною натиску ≥ --touch-min.
+ * - Вигляд — параметрами, а не селекторами по розмітці (ADR-0106): `surface="white"` — біла плитка й у темній темі
+ *   (фото постачальників на білому без сірої рамки), `aspect="4/3"` — нижча рамка, `thumbSize="lg"` — мініатюри 56 px.
+ *   Світла лише поверхня рамки й мініатюр: обводка, позначка вибраної й кільце фокуса — теми сторінки, тож на темній
+ *   картці їх видно.
  */
 export interface GalleryPhoto {
   /** Адреси одного фото в порядку спроб; порожні й повтори пропускаються. */
@@ -30,8 +34,20 @@ export interface PhotoGalleryProps {
   readonly name: string
   /** Позначка в лівому верхньому куті: місце в результатах, «Новинка». */
   readonly badge?: React.ReactNode
+  /**
+   * Тло рамки й мініатюр: `muted` — сіре тло теми (типово); `white` — біла плитка в обох темах (поверхні під
+   * `data-theme="light"`): фото на білому тлі не стоїть у сірій рамці. Позначка в куті теж у світлій області.
+   */
+  readonly surface?: "muted" | "white"
+  /** Пропорції рамки головного фото: квадрат (типово) чи 4:3 — картка нижча. */
+  readonly aspect?: "square" | "4/3"
+  /** Мініатюри: 44 px (типово) чи 56 px — фото легше розрізнити. */
+  readonly thumbSize?: "default" | "lg"
   readonly className?: string
 }
+
+const ASPECT_CLASS = { square: "aspect-square", "4/3": "aspect-4/3" } as const
+const THUMB_CLASS = { default: "size-11", lg: "size-14" } as const
 
 export interface FallbackImageProps extends Omit<
   React.ComponentProps<"img">,
@@ -104,9 +120,16 @@ export function PhotoGallery({
   photos: allPhotos,
   name,
   badge,
+  surface = "muted",
+  aspect = "square",
+  thumbSize = "default",
   className,
 }: PhotoGalleryProps) {
   const t = useErpUiT(ukPhotos)
+  // Світла область теми (ADR-0062) лише на поверхнях: білий `bg-card` у темній темі теж.
+  const tileTheme = surface === "white" ? "light" : undefined
+  const tileClass =
+    surface === "white" ? "bg-card text-card-foreground" : "bg-muted"
   const photos = allPhotos.filter(hasSource)
   const [chosen, setChosen] = React.useState(0)
   const index = Math.min(chosen, Math.max(0, photos.length - 1))
@@ -126,8 +149,13 @@ export function PhotoGallery({
   return (
     <div className={cn("space-y-2", className)} data-slot="photo-gallery">
       <div
-        className="relative flex aspect-square items-center justify-center overflow-hidden rounded-md bg-muted"
+        className={cn(
+          "relative flex items-center justify-center overflow-hidden rounded-md",
+          ASPECT_CLASS[aspect],
+          tileClass,
+        )}
         data-slot="photo-gallery-frame"
+        data-theme={tileTheme}
       >
         {href ? (
           <a
@@ -157,18 +185,21 @@ export function PhotoGallery({
           role="group"
           aria-label={t("photos.gallery.thumbs", { name })}
           className="flex flex-wrap gap-1.5"
+          data-slot="photo-gallery-thumbs"
         >
           {photos.map((each, position) => (
             <button
               key={each.key ?? `${String(position)}:${each.sources.join(" ")}`}
               type="button"
+              data-slot="photo-gallery-thumb"
               aria-label={t("photos.gallery.show", {
                 index: position + 1,
                 count: photos.length,
               })}
               aria-pressed={position === index}
               className={cn(
-                "flex size-11 items-center justify-center overflow-hidden rounded-md border bg-muted p-0.5 outline-none focus-visible:ring-2 focus-visible:ring-ring",
+                "flex overflow-hidden rounded-md border outline-none focus-visible:ring-2 focus-visible:ring-ring",
+                THUMB_CLASS[thumbSize],
                 position === index
                   ? "border-primary ring-1 ring-primary"
                   : "border-border",
@@ -177,16 +208,24 @@ export function PhotoGallery({
                 setChosen(position)
               }}
             >
-              <FallbackImage
-                sources={each.sources}
-                className="size-full object-contain"
-                fallback={
-                  <ImageOffIcon
-                    aria-hidden
-                    className="size-4 text-muted-foreground"
-                  />
-                }
-              />
+              <span
+                className={cn(
+                  "flex size-full items-center justify-center p-0.5",
+                  tileClass,
+                )}
+                data-theme={tileTheme}
+              >
+                <FallbackImage
+                  sources={each.sources}
+                  className="size-full object-contain"
+                  fallback={
+                    <ImageOffIcon
+                      aria-hidden
+                      className="size-4 text-muted-foreground"
+                    />
+                  }
+                />
+              </span>
             </button>
           ))}
         </div>

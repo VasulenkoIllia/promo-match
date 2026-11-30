@@ -15,7 +15,9 @@ import { enRichText } from "@/lib/i18n-en-rich-text"
 import { enTimeline } from "@/lib/i18n-en-timeline"
 import { enTrash } from "@/lib/i18n-en-trash"
 import { enBoard } from "@/lib/i18n-en-board"
+import { enCalendar } from "@/lib/i18n-en-calendar"
 import { enPhotos } from "@/lib/i18n-en-photos"
+import { enRecurrence } from "@/lib/i18n-en-recurrence"
 import { enSetup } from "@/lib/i18n-en-setup"
 import { enWizard } from "@/lib/i18n-en-wizard"
 import type { ErpUiTranslation } from "@/lib/i18n-uk"
@@ -1467,4 +1469,6 @@ export const en = {
   ...enTrash,
   ...enBoard,
   ...enPhotos,
+  ...enRecurrence,
+  ...enCalendar,
 } satisfies ErpUiTranslation

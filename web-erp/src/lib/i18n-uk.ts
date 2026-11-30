@@ -21,10 +21,12 @@ import { ukShortcuts } from "@/lib/i18n-uk-shortcuts"
 import { ukSignIn } from "@/lib/i18n-uk-sign-in"
 import { ukPush } from "@/lib/i18n-uk-push"
 import { ukRealtime } from "@/lib/i18n-uk-realtime"
+import { ukRecurrence } from "@/lib/i18n-uk-recurrence"
 import { ukRichText } from "@/lib/i18n-uk-rich-text"
 import { ukTimeline } from "@/lib/i18n-uk-timeline"
 import { ukTrash } from "@/lib/i18n-uk-trash"
 import { ukBoard } from "@/lib/i18n-uk-board"
+import { ukCalendar } from "@/lib/i18n-uk-calendar"
 import { ukPhotos } from "@/lib/i18n-uk-photos"
 import { ukSetup } from "@/lib/i18n-uk-setup"
 import { ukWebhooks } from "@/lib/i18n-uk-webhooks"
@@ -66,6 +68,8 @@ export const uk = {
   ...ukTrash,
   ...ukBoard,
   ...ukPhotos,
+  ...ukRecurrence,
+  ...ukCalendar,
 }
 
 export type ErpUiMessages = typeof uk
@@ -79,6 +83,7 @@ export const ukParts: Readonly<Record<string, object>> = {
   ukAccess,
   ukAudit,
   ukBoard,
+  ukCalendar,
   ukCompany,
   ukDevPanel,
   ukDocumentGenerator,
@@ -96,6 +101,7 @@ export const ukParts: Readonly<Record<string, object>> = {
   ukPush,
   ukRealtime,
   ukRecords,
+  ukRecurrence,
   ukRichText,
   ukRoles,
   ukSecurity,

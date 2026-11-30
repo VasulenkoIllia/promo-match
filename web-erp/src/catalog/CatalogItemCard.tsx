@@ -63,7 +63,8 @@ export const CatalogItemCard = memo(function CatalogItemCard({ item, href }: Cat
     <ProductCard
       title={item.name ?? text.results.noName}
       headingLevel={2}
-      photo={<PhotoGallery photos={item.photo ? [galleryPhoto(item.photo)] : []} name={name} />}
+      // A white 4:3 tile, as on the search's cards (owner's choice 2026-11-30)
+      photo={<PhotoGallery photos={item.photo ? [galleryPhoto(item.photo)] : []} name={name} surface="white" aspect="4/3" />}
       eyebrow={`${item.source.name} · ${item.code}`}
       description={
         <>

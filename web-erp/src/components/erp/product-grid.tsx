@@ -3,7 +3,17 @@ import * as React from "react"
 import { announce } from "@/lib/announce"
 import { useErpUiT } from "@/lib/i18n"
 import { ukPhotos } from "@/lib/i18n-uk-photos"
+import { LAYOUT_ICONS } from "@/lib/icons"
 import { cn } from "@/lib/utils"
+import { Button } from "@/components/ui/button"
+import {
+  Sheet,
+  SheetContent,
+  SheetDescription,
+  SheetHeader,
+  SheetTitle,
+  SheetTrigger,
+} from "@/components/ui/sheet"
 import { Skeleton } from "@/components/ui/skeleton"
 import {
   Table,
@@ -23,8 +33,9 @@ import {
  *   (`useCallback`), а змінений запис — новий об'єкт лише цього запису.
  * - `ProductCard` — слоти: фото (`erp/photo-gallery`), рядок над назвою, назва, опис, ціни, позначки,
  *   варіанти (`ProductVariants`), дії.
- * - `ProductVariants` — згорнута таблиця варіантів: малюється, лише коли її відкрили (у товару їх буває
- *   сотня), колонки, порожні в усіх рядках, не показуються. Відкрита картка займає дві колонки сітки.
+ * - `ProductVariants` — таблиця варіантів: малюється, лише коли її відкрили (у товару їх буває сотня), колонки,
+ *   порожні в усіх рядках, не показуються. `display="inline"` (типово) — розгортка в картці, відкрита картка займає
+ *   дві колонки сітки; `display="sheet"` — кнопка в картці й таблиця в бічній панелі, картки ряду однакові (ADR-0106).
  */
 export interface ProductGridProps<T> {
   readonly items: readonly T[]
@@ -53,7 +64,8 @@ const GridItem = React.memo(function GridItem({
   renderItem,
 }: GridItemProps) {
   return (
-    // Відкриті варіанти: дві колонки, а фото — тієї ж висоти, що в одній.
+    // Відкриті варіанти в картці (`display="inline"`): дві колонки, а фото — тієї ж висоти, що в одній.
+    // Варіанти в панелі (`display="sheet"`) — без <details>: картка лишається в одній колонці.
     <li className="min-w-0 @min-[29rem]:has-[details[open]]:col-span-2 @min-[29rem]:has-[details[open]]:**:data-[slot=photo-gallery-frame]:aspect-[2]">
       {renderItem(item, index)}
     </li>
@@ -133,7 +145,7 @@ export interface ProductCardProps {
   readonly description?: React.ReactNode
   readonly prices?: React.ReactNode
   readonly badges?: React.ReactNode
-  /** Згорнута таблиця варіантів: `ProductVariants`. */
+  /** Таблиця варіантів: `ProductVariants`, розгорткою в картці чи в бічній панелі. */
   readonly variants?: React.ReactNode
   /** Дії картки: оцінка, прив'язки. */
   readonly actions?: React.ReactNode
@@ -165,7 +177,15 @@ export function ProductCard({
         className,
       )}
     >
-      {photo}
+      {photo ? (
+        // Фото над рядком під ним: зона дотику 44 px посилання в `eyebrow` не перехоплює мініатюри (ADR-0106).
+        <div
+          className="relative z-1 flex flex-col"
+          data-slot="product-card-photo"
+        >
+          {photo}
+        </div>
+      ) : null}
       {eyebrow ? (
         <div className="text-xs text-muted-foreground">{eyebrow}</div>
       ) : null}
@@ -199,13 +219,32 @@ export interface VariantColumn<T> {
 }
 
 export interface ProductVariantsProps<T> {
-  /** Підпис згорнутої таблиці: «12 варіантів: білий, чорний…». */
+  /** Підпис згорнутої таблиці чи кнопки панелі: «12 варіантів: білий, чорний…». */
   readonly summary: React.ReactNode
   readonly columns: readonly VariantColumn<T>[]
   readonly rows: readonly T[]
   readonly getRowId: (row: T) => string
-  /** Назва таблиці для скрінрідера. */
+  /** Назва таблиці для скрінрідера; у панелі — і назва області з прокруткою. */
   readonly label: string
+  /**
+   * Де відкривається таблиця: `inline` (типово) — розгортка в картці, картка займає дві колонки сітки; `sheet` —
+   * кнопка на всю ширину картки відкриває бічну панель (`ui/sheet`), картки ряду лишаються однакові.
+   */
+  readonly display?: "inline" | "sheet"
+  /** Заголовок панелі, лише з `display="sheet"`: назва товару. Без нього — `label`. */
+  readonly title?: React.ReactNode
+  /** Рядок під заголовком панелі, лише з `display="sheet"`: «постачальник · код · 12 варіантів». */
+  readonly description?: React.ReactNode
+  /** Вміст під таблицею, поки її відкрито: інше про товар (збіги, посилання). */
+  readonly children?: React.ReactNode
+}
+
+type VariantTableProps<T> = Pick<
+  ProductVariantsProps<T>,
+  "columns" | "rows" | "getRowId" | "label"
+> & {
+  /** Назва області горизонтальної прокрутки широкої таблиці; без неї — «Таблиця». */
+  readonly scrollLabel?: string
 }
 
 const isEmptyValue = (value: React.ReactNode) =>
@@ -216,13 +255,14 @@ function VariantTable<T>({
   rows,
   getRowId,
   label,
-}: Omit<ProductVariantsProps<T>, "summary">) {
+  scrollLabel,
+}: VariantTableProps<T>) {
   const shown = columns.filter(
     (column) =>
       column.keep || rows.some((row) => !isEmptyValue(column.value(row))),
   )
   return (
-    <Table label={label} aria-label={label}>
+    <Table label={scrollLabel} aria-label={label}>
       <TableHeader>
         <TableRow>
           {shown.map((column) => (
@@ -253,10 +293,17 @@ function VariantTable<T>({
   )
 }
 
-export function ProductVariants<T>({
+type VariantsSheetProps<T> = Omit<ProductVariantsProps<T>, "display">
+type VariantsInlineProps<T> = Omit<
+  VariantsSheetProps<T>,
+  "title" | "description"
+>
+
+function VariantsInline<T>({
   summary,
+  children,
   ...table
-}: ProductVariantsProps<T>) {
+}: VariantsInlineProps<T>) {
   const [isOpen, setIsOpen] = React.useState(false)
   return (
     <details
@@ -271,9 +318,83 @@ export function ProductVariants<T>({
       </summary>
       {isOpen ? (
         <div className="border-t">
-          <VariantTable {...table} />
+          <VariantTable {...table} scrollLabel={table.label} />
+          {children ? <div className="p-2">{children}</div> : null}
         </div>
       ) : null}
     </details>
+  )
+}
+
+const TableIcon = LAYOUT_ICONS.table
+
+function VariantsSheet<T>({
+  summary,
+  title,
+  description,
+  children,
+  ...table
+}: VariantsSheetProps<T>) {
+  const [isOpen, setIsOpen] = React.useState(false)
+  // Зміна адреси («Назад», перехід за #) закриває панель: інакше вона лишилась би над іншою сторінкою.
+  React.useEffect(() => {
+    if (!isOpen) return
+    const close = () => {
+      setIsOpen(false)
+    }
+    window.addEventListener("popstate", close)
+    window.addEventListener("hashchange", close)
+    return () => {
+      window.removeEventListener("popstate", close)
+      window.removeEventListener("hashchange", close)
+    }
+  }, [isOpen])
+  return (
+    <Sheet open={isOpen} onOpenChange={setIsOpen}>
+      <SheetTrigger
+        data-slot="product-variants"
+        render={
+          <Button
+            variant="outline"
+            className="h-auto min-h-touch w-full justify-start py-1.5 text-left font-normal whitespace-normal"
+          />
+        }
+      >
+        <TableIcon aria-hidden />
+        {summary}
+      </SheetTrigger>
+      <SheetContent className="data-[side=right]:w-full data-[side=right]:sm:max-w-2xl">
+        <SheetHeader className="pr-12">
+          <SheetTitle>{title || table.label}</SheetTitle>
+          {description ? (
+            <SheetDescription>{description}</SheetDescription>
+          ) : null}
+        </SheetHeader>
+        {/* Своя прокрутка: область у порядку фокуса, клавіші гортають довгу таблицю; pt — місце для кільця фокуса.
+            Малюється лише відкритою. Область широкої таблиці всередині — «Таблиця», а не ще раз `label`. */}
+        <div
+          role="region"
+          aria-label={table.label}
+          tabIndex={0}
+          className="min-h-0 flex-1 space-y-5 overflow-y-auto px-4 pt-0.5 pb-4 outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset"
+        >
+          <VariantTable {...table} />
+          {children}
+        </div>
+      </SheetContent>
+    </Sheet>
+  )
+}
+
+export function ProductVariants<T>({
+  display = "inline",
+  title,
+  description,
+  ...props
+}: ProductVariantsProps<T>) {
+  return display === "sheet" ? (
+    <VariantsSheet {...props} title={title} description={description} />
+  ) : (
+    <VariantsInline {...props} />
   )
 }

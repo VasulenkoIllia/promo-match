@@ -1,6 +1,5 @@
-// The columns of a model's variants, one list for both tables: the search's (VariantsSheet.tsx) and the catalogue card's
-// on the kit's ProductVariants (src/catalog/ModelSheet.tsx). The kit's column type, so the columns move into the kit as
-// they are
+// The columns of a model's variants, one list for both tables on the kit's ProductVariants: the search card's side panel
+// (ResultCard.tsx) and the catalogue card's (src/catalog/ModelSheet.tsx)
 import type { VariantColumn } from "@/components/erp/product-grid";
 import type { ResultVariant } from "@/core/api";
 import { formatNumber, priceText, text } from "@/core/text";

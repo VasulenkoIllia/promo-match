@@ -33,10 +33,20 @@ export const enBoard = {
       moved: "“{{label}}” is now in the “{{column}}” column",
       moveFailed: "Couldn't move “{{label}}”: {{message}}",
       conflict:
-        "Someone else has just changed “{{label}}”, so it wasn't moved. The board is up to date, try again.",
+        "Someone else has just changed “{{label}}”, so it went back to its place. The board is up to date, try again.",
       lockedBy: "{{name}} is editing",
       lockedReason: "{{name}} is editing this card",
       noRight: "You can't move cards",
+    },
+    bulk: {
+      moved_one: "Moved {{count}} card to “{{column}}”",
+      moved_other: "Moved {{count}} cards to “{{column}}”",
+      partial:
+        "Moved {{done}} of {{total}} to “{{column}}”. The rest stayed in place. “{{label}}”: {{message}}",
+      none: "No cards were moved. “{{label}}”: {{message}}",
+      changed: "someone else has just changed this card",
+      allMode:
+        "You can move only cards selected on the board, not all that match the filter",
     },
   },
 } satisfies ErpUiTranslation<typeof ukBoard>
