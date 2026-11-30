@@ -3,33 +3,14 @@
 // and the cards keep one size
 import { type ReactNode, useState } from "react";
 import { useLocation } from "react-router";
-import type { VariantColumn } from "@/components/erp/product-grid";
 import { Button } from "@/components/ui/button";
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle, SheetTrigger } from "@/components/ui/sheet";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { LAYOUT_ICONS } from "@/lib/icons";
 import { cn } from "@/lib/utils";
 import type { ResultVariant, SearchResult } from "@/core/api";
-import { formatNumber, priceText, text } from "@/core/text";
-
-const table = text.results.table;
-// Sizes, arrivals and the supplier's offers are often empty for a whole model (mugs, pens): a column empty in every row
-// is left out, as the kit's table of variants does. The kit's column type, so the columns move into the kit as they are
-const VARIANT_COLUMNS: VariantColumn<ResultVariant>[] = [
-  { id: "sku", header: table.sku, value: (variant) => variant.sku, keep: true },
-  { id: "color", header: table.color, value: (variant) => variant.color ?? "", keep: true },
-  { id: "size", header: table.size, value: (variant) => variant.size ?? "" },
-  {
-    id: "stock", header: table.stock, numeric: true, keep: true,
-    value: (variant) => (variant.inStock === null ? text.results.unknown : formatNumber(variant.inStock)),
-  },
-  {
-    id: "arrival", header: table.arrival,
-    value: (variant) => (variant.nextArrival ? text.results.arrival(variant.nextArrival.date, variant.nextArrival.quantity) : ""),
-  },
-  { id: "price", header: table.price, numeric: true, keep: true, value: (variant) => (variant.price ? priceText(variant.price) : "") },
-  { id: "offer", header: table.offer, value: (variant) => (variant.offer ? text.results.offerName(variant.offer) : "") },
-];
+import { text } from "@/core/text";
+import { VARIANT_COLUMNS } from "./variant-columns";
 
 // As the kit tells an empty cell
 const isEmptyValue = (value: ReactNode) => value === null || value === undefined || value === "" || value === false;

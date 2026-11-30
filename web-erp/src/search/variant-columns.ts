@@ -1,12 +1,14 @@
-// The variants' table of a catalogue card (ModelSheet.tsx) on the kit's ProductVariants. The same columns as the search's
-// table of variants (src/search/VariantsSheet.tsx): one list of them is a follow-up once that table is in git.
+// The columns of a model's variants, one list for both tables: the search's (VariantsSheet.tsx) and the catalogue card's
+// on the kit's ProductVariants (src/catalog/ModelSheet.tsx). The kit's column type, so the columns move into the kit as
+// they are
 import type { VariantColumn } from "@/components/erp/product-grid";
 import type { ResultVariant } from "@/core/api";
 import { formatNumber, priceText, text } from "@/core/text";
 
 const table = text.results.table;
 
-// A column empty in every row (sizes of a mug, arrivals) is left out by the kit
+// Sizes, arrivals and the supplier's offers are often empty for a whole model (mugs, pens): a column empty in every row
+// is left out, as the kit's table of variants does
 export const VARIANT_COLUMNS: VariantColumn<ResultVariant>[] = [
   { id: "sku", header: table.sku, value: (variant) => variant.sku, keep: true },
   { id: "color", header: table.color, value: (variant) => variant.color ?? "", keep: true },
