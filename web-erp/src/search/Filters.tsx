@@ -25,17 +25,19 @@ type Change = (next: FilterState) => void;
 // The suppliers' checkboxes and the minimum stock, here and in the catalogue's filters (src/catalog/CatalogFilters.tsx)
 type SourcesValue = Pick<FilterState, "sources" | "supplierCategories">;
 
-export function Sources<Value extends SourcesValue>({ options, value, onChange }: {
+export function Sources<Value extends SourcesValue>({ options, value, onChange, legend = text.filters.sources }: {
   options: SearchOptions;
   value: Value;
   onChange: (next: Value) => void;
+  // The catalogue lists the competitors here too (stage 8), named after the side it shows
+  legend?: string;
 }) {
   const id = useId();
   const toggle = (code: string, isChecked: boolean) => onChange(withSources(value,
     isChecked ? [...value.sources, code] : value.sources.filter((each) => each !== code)));
   return (
     <FieldSet>
-      <FieldLegend variant="label">{text.filters.sources}</FieldLegend>
+      <FieldLegend variant="label">{legend}</FieldLegend>
       <FieldDescription>{text.filters.sourcesHint}</FieldDescription>
       <FieldGroup className="gap-2">
         {options.sources.map((source) => (

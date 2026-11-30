@@ -7,7 +7,8 @@ import { PageHeader } from "@/components/erp/page-header";
 import { Button } from "@/components/ui/button";
 import { Field, FieldLabel } from "@/components/ui/field";
 import { ACTION_ICONS, LAYOUT_ICONS } from "@/lib/icons";
-import { CATALOG_ORDERS, type CatalogBody, type CatalogOrder } from "@/core/catalog-api";
+import { optionsOfKinds, type SourceKind } from "@/core/api";
+import { CATALOG_ORDERS, CATALOG_SCOPES, type CatalogBody, type CatalogOrder, type CatalogScope } from "@/core/catalog-api";
 import {
   catalogBodyOf, type CatalogForm, catalogParamsOf, type CatalogState, catalogStateOf, type CatalogView,
   EMPTY_CATALOG_FORM, EMPTY_CATALOG_STATE, hasFilters, withModel,
@@ -22,6 +23,11 @@ import { CatalogFilters } from "@/catalog/CatalogFilters";
 import { CatalogResults } from "@/catalog/CatalogResults";
 import { isFromList } from "@/catalog/model-link";
 import { ModelSheet } from "@/catalog/ModelSheet";
+
+// The sources each scope lists in the filters
+const SCOPE_KINDS: Record<CatalogScope, readonly SourceKind[]> = {
+  suppliers: ["supplier"], competitors: ["competitor"], all: ["supplier", "competitor"],
+};
 
 const VIEWS: { view: CatalogView; icon: (typeof LAYOUT_ICONS)[keyof typeof LAYOUT_ICONS] }[] = [
   { view: "grid", icon: LAYOUT_ICONS.cards },
@@ -39,9 +45,10 @@ function useCatalogPage(body: CatalogBody) {
   return { ...loaded, isRefreshing: loaded.state.kind === "ok" && loaded.state.value.key !== key };
 }
 
-// The form as typed; the address holds what was applied, and a move in the history puts that back in the form
-function useDraft(applied: CatalogForm) {
-  const appliedKey = catalogParamsOf({ ...EMPTY_CATALOG_STATE, form: applied }).toString();
+// The form as typed; the address holds what was applied, and a move in the history puts that back in the form. A form
+// belongs to its scope: another scope starts from what it applied, not from boxes of the other's sources
+function useDraft(applied: CatalogForm, scope: CatalogScope) {
+  const appliedKey = catalogParamsOf({ ...EMPTY_CATALOG_STATE, scope, form: applied }).toString();
   const [draft, setDraft] = useState(applied);
   const [draftFor, setDraftFor] = useState(appliedKey);
   if (draftFor !== appliedKey) {
@@ -51,11 +58,35 @@ function useDraft(applied: CatalogForm) {
   return [draft, setDraft] as const;
 }
 
+// Whose models (decision 2026-11-30): another scope starts from its first page, without the sources of the other one
+function ScopeSwitch({ state, go }: { state: CatalogState; go: (next: CatalogState) => void }) {
+  const { t } = useTranslation();
+  const choose = (scope: CatalogScope) => {
+    if (scope === state.scope) return;
+    go({ ...state, scope, page: 1, modelId: null, form: { ...state.form, sources: [], supplierCategories: [], sharedCategories: [] } });
+  };
+  return (
+    <div role="group" aria-label={t("catalog.scope")} className="flex flex-wrap gap-1">
+      {CATALOG_SCOPES.map((scope) => (
+        <Button
+          key={scope}
+          variant={state.scope === scope ? "secondary" : "ghost"}
+          aria-pressed={state.scope === scope}
+          onClick={() => choose(scope)}
+        >
+          {t(`catalog.scopes.${scope}`)}
+        </Button>
+      ))}
+    </div>
+  );
+}
+
 function Toolbar({ state, go }: { state: CatalogState; go: (next: CatalogState) => void }) {
   const { t } = useTranslation();
   const id = useId();
   return (
     <div className="flex flex-wrap items-end justify-between gap-3">
+      <ScopeSwitch state={state} go={go} />
       <Field className="w-auto min-w-56">
         <FieldLabel htmlFor={id}>{t("catalog.order")}</FieldLabel>
         <FormSelect<CatalogOrder>
@@ -114,12 +145,13 @@ function usePastEnd(catalog: ReturnType<typeof useCatalogPage>, state: CatalogSt
   return isPastEnd;
 }
 
-// The suppliers' catalogue (decision 2026-11-29): what is in the database, filtered, as cards or a table, a page of 48
-// at a time, the model's card in a side panel. The filters, the order, the page and the card open live in the address.
+// The catalogue (decision 2026-11-29): what is in the database, filtered, as cards or a table, a page of 48 at a time,
+// the model's card in a side panel; the suppliers' by default, the competitors' behind the switch (2026-11-30). The
+// scope, the filters, the order, the page and the card open live in the address.
 export function CatalogPage() {
   const { t } = useTranslation();
   const { state, go, hrefOf, closeModel } = useCatalogAddress();
-  const [draft, setDraft] = useDraft(state.form);
+  const [draft, setDraft] = useDraft(state.form, state.scope);
   const [isFiltersOpen, setIsFiltersOpen] = useState(false);
   const filtersId = useId();
   const list = useRef<HTMLElement>(null);
@@ -127,7 +159,8 @@ export function CatalogPage() {
   const catalog = useCatalogPage(useMemo(() => catalogBodyOf(state), [state]));
   const isPastEnd = usePastEnd(catalog, state, go);
   const heading = usePageHeading(catalog.state.kind !== "loading");
-  const loaded = options.state.kind === "ok" ? options.state.value : null;
+  const allOptions = options.state.kind === "ok" ? options.state.value : null;
+  const loaded = useMemo(() => (allOptions ? optionsOfKinds(allOptions, SCOPE_KINDS[state.scope]) : null), [allOptions, state.scope]);
   const categories = useMemo(() => sharedCategoryIndex(loaded?.sharedCategories ?? []), [loaded]);
 
   // After «Показати», a reset or another page the focus and the view go to the list, whose new state is said there; on
@@ -167,6 +200,7 @@ export function CatalogPage() {
             ) : null}
             {loaded ? (
               <CatalogFilters
+                scope={state.scope}
                 options={loaded}
                 categories={categories}
                 value={draft}
@@ -207,7 +241,7 @@ export function CatalogPage() {
           />
         </section>
       </div>
-      <ModelSheet modelId={state.modelId} onClose={closeModel} />
+      <ModelSheet modelId={state.modelId} onClose={closeModel} hrefOf={hrefOf} />
     </div>
   );
 }

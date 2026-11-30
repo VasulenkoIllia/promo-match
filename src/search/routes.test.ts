@@ -17,7 +17,7 @@ png.writeUInt32BE(48, 20);
 
 const options: SearchOptions = {
   models: [{ name: "gemini-embedding-2/1536", provider: "gemini", isDefault: true, isConfigured: true }],
-  sources: [{ code: "axpol", name: "Axpol", hasStock: true }],
+  sources: [{ code: "axpol", name: "Axpol", kind: "supplier", hasStock: true }],
   categories: [{ source: "axpol", path: ["DRINKWARE", "mugs"], models: 3 }],
   sharedCategories: [{
     code: "drinkware", name: { uk: "Посуд для напоїв", en: "Drinkware" }, models: 3,

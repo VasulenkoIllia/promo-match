@@ -6,9 +6,9 @@ import { type CatalogQuery, containsPattern, parseCatalogBody } from "./request.
 import type { CatalogService } from "./store.js";
 
 describe("parseCatalogBody", () => {
-  it("takes the first page by code of active models when nothing is asked", () => {
+  it("takes the first page by code of the suppliers' active models when nothing is asked", () => {
     expect(parseCatalogBody({})).toEqual({
-      filters: {}, words: [], price: {}, offers: [], isInactiveShown: false, order: "code", page: 1,
+      scope: "suppliers", filters: {}, words: [], price: {}, offers: [], isInactiveShown: false, order: "code", page: 1,
     });
   });
 
@@ -50,6 +50,7 @@ describe("POST /api/catalog", () => {
       return Promise.resolve({ total: 0, page: query.page, pageSize: 48, items: [] });
     },
     model: (modelId) => Promise.resolve(modelId === 4 ? ({ modelId } as never) : null),
+    matches: (modelId) => Promise.resolve({ competitors: [], suppliers: modelId === 4 ? [{ modelId: 9 } as never] : [] }),
   };
   let app: ReturnType<typeof buildApp> | undefined;
 
@@ -88,5 +89,15 @@ describe("POST /api/catalog", () => {
     expect((await get("4"))?.json()).toEqual({ modelId: 4 });
     expect((await get("5"))?.statusCode).toBe(404);
     expect((await get("x"))?.statusCode).toBe(400);
+  });
+
+  it("gives a model's matches, empty lists for none, and only to a signed-in user", async () => {
+    app = buildApp({ auth, catalog: service });
+    const get = (id: string, cookie = "session=t1") =>
+      app?.inject({ method: "GET", url: `/api/catalog/models/${id}/matches`, headers: { cookie } });
+    expect((await get("4"))?.json()).toEqual({ competitors: [], suppliers: [{ modelId: 9 }] });
+    expect((await get("5"))?.json()).toEqual({ competitors: [], suppliers: [] });
+    expect((await get("0"))?.statusCode).toBe(400);
+    expect((await get("4", ""))?.statusCode).toBe(401);
   });
 });

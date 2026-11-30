@@ -1,11 +1,11 @@
-import { type KeyboardEvent, type SubmitEvent, useId } from "react";
+import { type KeyboardEvent, type SubmitEvent, useId, useMemo } from "react";
 import { useTranslation } from "react-i18next";
 import { PhotoInput } from "@/components/erp/photo-input";
 import { Button } from "@/components/ui/button";
 import { Field, FieldDescription, FieldError, FieldLabel } from "@/components/ui/field";
 import { Textarea } from "@/components/ui/textarea";
 import type { PhotoChoiceState } from "@/hooks/use-photo-choice";
-import type { SearchOptions } from "@/core/api";
+import { optionsOfKinds, type SearchOptions } from "@/core/api";
 import { type FilterState, parseMinStock, type SharedCategoryEntry } from "@/core/format";
 import { type ErrorText, errorTextFor, searchErrorText, text } from "@/core/text";
 import type { SearchSettingsChoice } from "@/core/useSearchSettings";
@@ -42,6 +42,8 @@ export function QueryPanel(props: QueryPanelProps) {
   const { t } = useTranslation();
   const { photos, maxPhotos, query, onQuery, options, filters, onFilters, settings, isPending, formError, onSearch } = props;
   const queryId = useId();
+  // The search reads suppliers only until the competitors have vectors (stage 8b): their sources are no filter here
+  const supplierOptions = useMemo(() => (options.kind === "ok" ? optionsOfKinds(options.value, ["supplier"]) : null), [options]);
 
   const onSubmit = (event: SubmitEvent<HTMLFormElement>) => {
     event.preventDefault();
@@ -79,9 +81,9 @@ export function QueryPanel(props: QueryPanelProps) {
           <Button variant="outline" size="sm" className="relative touch-target" onClick={props.onRetryOptions}>{t("common.retry")}</Button>
         </ErrorNote>
       ) : null}
-      {options.kind === "ok" ? (
+      {supplierOptions ? (
         <Filters
-          options={options.value}
+          options={supplierOptions}
           value={filters}
           onChange={onFilters}
           categories={props.categories}

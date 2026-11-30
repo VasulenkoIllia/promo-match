@@ -73,7 +73,8 @@ function pathOf(value: unknown): string[] | null {
 
 async function readSyncState(db: PrismaClient): Promise<SyncState> {
   const [sources, categories, mappings, catalogPaths] = await Promise.all([
-    db.$queryRaw<{ code: string }[]>`SELECT code FROM source`,
+    // The competitors' paths are German and wait for stage 8b: they are no source of this sync yet
+    db.$queryRaw<{ code: string }[]>`SELECT code FROM source WHERE kind = 'supplier'`,
     db.$queryRaw<CategoryRow[]>`
       SELECT c.code, p.code AS parent, c.name, c.position, c.is_active AS "isActive"
       FROM category c LEFT JOIN category p ON p.id = c.parent_id`,
@@ -82,7 +83,7 @@ async function readSyncState(db: PrismaClient): Promise<SyncState> {
       FROM source_category sc JOIN source s ON s.id = sc.source_id JOIN category c ON c.id = sc.category_id`,
     db.$queryRaw<{ source: string; path: unknown; activeModels: number }[]>`
       SELECT s.code AS source, m.category->'en' AS path, count(*) FILTER (WHERE m.is_active)::integer AS "activeModels"
-      FROM product_model m JOIN source s ON s.id = m.source_id GROUP BY s.code, m.category->'en'`,
+      FROM product_model m JOIN source s ON s.id = m.source_id WHERE s.kind = 'supplier' GROUP BY s.code, m.category->'en'`,
   ]);
   return {
     sources: sources.map((row) => row.code),

@@ -4,7 +4,7 @@ import { Link } from "react-router";
 import type { DataTableColumn } from "@/lib/data-table-core";
 import type { CatalogItem } from "@/core/catalog-api";
 import { formatNumber, text } from "@/core/text";
-import { ItemBadges, itemPriceText } from "./CatalogItemCard";
+import { ItemBadges, itemPriceText, textLang } from "./CatalogItemCard";
 import { FROM_LIST } from "./model-link";
 
 // The catalogue as a table: the same fields as its cards, the model's name opening its card. In a narrow table the
@@ -25,7 +25,7 @@ export function useCatalogColumns(hrefOf: (modelId: number) => string): DataTabl
     { id: "supplier", header: t("catalog.columns.supplier"), overflow: "wrap", cell: (item) => item.source.name },
     {
       id: "category", header: t("catalog.columns.category"), minWidth: 12, overflow: "wrap",
-      cell: (item) => <span lang="en">{item.category.join(" > ")}</span>,
+      cell: (item) => <span lang={textLang(item.source)}>{item.category.join(" > ")}</span>,
     },
     { id: "variants", header: t("catalog.columns.variants"), align: "end", overflow: "wrap", cell: (item) => formatNumber(item.variants) },
     {

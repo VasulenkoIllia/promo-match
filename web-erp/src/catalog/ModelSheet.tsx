@@ -15,7 +15,8 @@ import { fetchCatalogModel } from "@/app/api";
 import { ErrorNote } from "@/app/ErrorNote";
 import { useLoad } from "@/app/use-load";
 import { VARIANT_COLUMNS } from "@/search/variant-columns";
-import { galleryPhoto } from "./CatalogItemCard";
+import { CompetitorBadge, galleryPhoto, textLang } from "./CatalogItemCard";
+import { ModelMatches } from "./ModelMatches";
 
 // The panel's own scroll: a focusable region, so the keys scroll a long card too
 const SCROLL = "min-h-0 flex-1 space-y-5 overflow-y-auto px-4 pt-0.5 pb-4 outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset";
@@ -29,14 +30,17 @@ function weightText(grams: string | null, unit: (grams: string) => string): stri
 function Facts({ model }: { model: CatalogModel }) {
   const { t } = useTranslation();
   const format = useFormat();
+  // A competitor's texts are the German of its site
+  const inLang = (value: string | null) => (value ? <span lang={textLang(model.source)}>{value}</span> : null);
   const rows: [string, ReactNode][] = [
-    [t("catalog.model.category"), model.category.length ? <span lang="en">{model.category.join(" > ")}</span> : null],
-    [t("catalog.model.material"), model.material],
-    [t("catalog.model.brand"), model.brand],
-    [t("catalog.model.dimensions"), model.dimensions],
+    [t("catalog.model.category"), inLang(model.category.join(" > "))],
+    [t("catalog.model.material"), inLang(model.material)],
+    [t("catalog.model.brand"), inLang(model.brand)],
+    [t("catalog.model.dimensions"), inLang(model.dimensions)],
     [t("catalog.model.weight"), weightText(model.weightGrams, (grams) => t("catalog.model.weightValue", { grams }))],
     [t("catalog.model.country"), model.countryOfOrigin],
     [t("catalog.model.print"), model.printTechniques.length ? capitalized(printNames(model.printTechniques)) : null],
+    [t("catalog.model.collectedAt"), model.collectedAt ? format.date(model.collectedAt, "date") : null],
     [t("catalog.model.firstSeen"), format.date(model.firstSeenAt, "date")],
     [t("catalog.model.deactivated"), model.deactivatedAt ? format.date(model.deactivatedAt, "date") : null],
   ];
@@ -52,9 +56,10 @@ function Facts({ model }: { model: CatalogModel }) {
   );
 }
 
-function ModelCard({ model }: { model: CatalogModel }) {
+function ModelCard({ model, hrefOf }: { model: CatalogModel; hrefOf?: (modelId: number) => string }) {
   const { t } = useTranslation();
   const name = model.name ?? model.code;
+  const isCompetitor = model.source.kind === "competitor";
   return (
     <>
       <SheetHeader className="pr-12">
@@ -65,18 +70,20 @@ function ModelCard({ model }: { model: CatalogModel }) {
         <PhotoGallery photos={model.photos.map(galleryPhoto)} name={name} className="max-w-sm" />
         <div className="flex flex-wrap items-center gap-3 text-sm">
           {model.isActive ? null : <StatusBadge status={{ id: "inactive", label: t("catalog.inactiveBadge"), tone: "neutral" }} />}
+          {isCompetitor ? <CompetitorBadge /> : null}
           {model.pageUrl ? (
             <a
-              className="text-primary underline-offset-4 hover:underline"
+              className="relative touch-target text-primary underline-offset-4 hover:underline"
               href={model.pageUrl}
               target="_blank"
               rel="noreferrer"
-              aria-label={text.results.supplierPageOf(name)}
+              aria-label={isCompetitor ? t("catalog.model.competitorPageOf", { name }) : text.results.supplierPageOf(name)}
             >
-              {text.results.supplierPage}
+              {isCompetitor ? t("catalog.model.competitorPage") : text.results.supplierPage}
             </a>
           ) : null}
         </div>
+        <ModelMatches modelId={model.modelId} hrefOf={hrefOf} />
         <section className="space-y-2">
           <h3 className="font-medium">{t("catalog.model.facts")}</h3>
           <Facts model={model} />
@@ -84,7 +91,7 @@ function ModelCard({ model }: { model: CatalogModel }) {
         {model.description ? (
           <section className="space-y-2">
             <h3 className="font-medium">{t("catalog.model.description")}</h3>
-            <p className="text-sm break-words whitespace-pre-line">{model.description}</p>
+            <p className="text-sm break-words whitespace-pre-line" lang={textLang(model.source)}>{model.description}</p>
           </section>
         ) : null}
         <section className="space-y-2">
@@ -102,11 +109,11 @@ function ModelCard({ model }: { model: CatalogModel }) {
   );
 }
 
-function ModelBody({ modelId }: { modelId: number }) {
+function ModelBody({ modelId, hrefOf }: { modelId: number; hrefOf?: (modelId: number) => string }) {
   const { t } = useTranslation();
   const load = useCallback((signal: AbortSignal) => fetchCatalogModel(modelId, signal), [modelId]);
   const { state, reload } = useLoad(load);
-  if (state.kind === "ok") return <ModelCard model={state.value} />;
+  if (state.kind === "ok") return <ModelCard model={state.value} hrefOf={hrefOf} />;
   return (
     <>
       <SheetHeader className="pr-12">
@@ -125,14 +132,19 @@ function ModelBody({ modelId }: { modelId: number }) {
 }
 
 // The card of the model the address names (decision 2026-11-29): a link opens it, Back and the close button close it
-export function ModelSheet({ modelId, onClose }: { modelId: number | null; onClose: () => void }) {
+export function ModelSheet({ modelId, onClose, hrefOf }: {
+  modelId: number | null;
+  onClose: () => void;
+  // The address of the catalogue with another model's card open, for the matched models' links
+  hrefOf?: (modelId: number) => string;
+}) {
   // The card stays drawn while the panel slides away
   const [shownId, setShownId] = useState(modelId);
   if (modelId !== null && modelId !== shownId) setShownId(modelId);
   return (
     <Sheet open={modelId !== null} onOpenChange={(isOpen) => { if (!isOpen) onClose(); }}>
       <SheetContent className="data-[side=right]:w-full data-[side=right]:sm:max-w-2xl">
-        {shownId === null ? null : <ModelBody key={shownId} modelId={shownId} />}
+        {shownId === null ? null : <ModelBody key={shownId} modelId={shownId} hrefOf={hrefOf} />}
       </SheetContent>
     </Sheet>
   );

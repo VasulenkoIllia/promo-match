@@ -1,9 +1,11 @@
 // The catalogue API of stage 7 (docs/integrations.md, «Каталог»; decision 2026-11-29).
-//   POST /api/catalog                    { filters?, text?, price?, offers?, isInactiveShown?, order?, page? }: a page of
+//   POST /api/catalog                    { filters?, text?, price?, offers?, isInactiveShown?, scope?, order?, page? }: a page of
 //                                        48 models with the count of all that pass; 400 for a source or shared
 //                                        category not known, more than 5 words, a price range upside down;
 //                                        429 past 60 pages a minute for one user, 504 for a read past 4 s
 //   GET  /api/catalog/models/:modelId    one model's card; 404 for none
+//   GET  /api/catalog/models/:modelId/matches  { competitors, suppliers }: the products matched by code with a
+//                                        supplier's model or a competitor's product (stage 8), empty lists for none
 // Behind the login, registered in the signed-in scope of src/app.ts: both roles. No paid call and no vectors.
 import type { FastifyInstance } from "fastify";
 import { RateLimiter } from "../auth/rate-limit.js";
@@ -56,4 +58,8 @@ export function registerCatalogRoutes(app: FastifyInstance, service: CatalogServ
     const model = await service.model(request.params.modelId);
     return model ?? reply.code(404).send({ error: "no such model" });
   });
+
+  app.get<{ Params: ModelParams }>("/api/catalog/models/:modelId/matches", {
+    schema: { params: modelParamsSchema },
+  }, async (request) => service.matches(request.params.modelId));
 }

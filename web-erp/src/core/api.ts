@@ -18,9 +18,13 @@ interface ModelOption {
   isConfigured: boolean;
 }
 
+export type SourceKind = "supplier" | "competitor";
+
 interface SourceOption {
   code: string;
   name: string;
+  // The search reads suppliers only; the catalogue shows competitors behind its switch (stage 8)
+  kind: SourceKind;
   // false: the supplier gives no stock, so the minimum stock filter leaves out all its models
   hasStock: boolean;
 }
@@ -47,6 +51,11 @@ export interface SearchOptions {
   sources: SourceOption[];
   categories: CategoryOption[];
   sharedCategories: SharedGroupOption[];
+}
+
+// The options with the sources of these kinds only: the search's filters list suppliers, the catalogue's its scope's
+export function optionsOfKinds(options: SearchOptions, kinds: readonly SourceKind[]): SearchOptions {
+  return { ...options, sources: options.sources.filter((source) => kinds.includes(source.kind)) };
 }
 
 // An empty list is refused by the API (400): a filter not wanted is left out

@@ -132,7 +132,7 @@ async function readCatalog(db: PrismaClient): Promise<Catalog> {
     FROM product_model m JOIN source s ON s.id = m.source_id
     LEFT JOIN source_category sc ON sc.source_id = m.source_id AND sc.path = m.category->'en'
     LEFT JOIN category c ON c.id = sc.category_id
-    WHERE m.is_active AND EXISTS (SELECT 1 FROM variant v WHERE v.model_id = m.id AND v.is_active)`;
+    WHERE m.is_active AND s.kind = 'supplier' AND EXISTS (SELECT 1 FROM variant v WHERE v.model_id = m.id AND v.is_active)`;
   return new Map(rows.map(({ id, ...model }) => [id, model]));
 }
 

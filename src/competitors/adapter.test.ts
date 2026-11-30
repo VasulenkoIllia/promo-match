@@ -1,0 +1,62 @@
+import { describe, expect, it, vi } from "vitest";
+import type { NormalizedCatalog } from "../suppliers/types.js";
+import { competitorEnv, feedSnapshot, sourceWarnings } from "./adapter.js";
+import { matchWarning } from "./match.js";
+
+// config.ts reads DATABASE_URL on import; the adapter needs only required() (as src/suppliers/registry.test.ts)
+vi.mock("../config.js", () => ({ ConfigError: class extends Error {}, required: () => "" }));
+
+const NOW = new Date("2026-11-30T12:00:00Z");
+const run = (status: string, finishedAt: string | null) => ({ status, isComplete: true, finishedAt });
+
+describe("competitorEnv", () => {
+  it("reads a competitor's source and name from the env, the code when it gives no name", () => {
+    expect(competitorEnv("competitor-a", { COMPETITOR_A_SOURCE: "source-a", COMPETITOR_A_NAME: "Shop A" }))
+      .toEqual({ serviceSource: "source-a", name: "Shop A" });
+    expect(competitorEnv("competitor-b", { COMPETITOR_B_SOURCE: "" })).toEqual({ serviceSource: undefined, name: "competitor-b" });
+  });
+});
+
+describe("sourceWarnings", () => {
+  it("says nothing of an enabled source whose last run succeeded within two weeks, or is running", () => {
+    expect(sourceWarnings({ name: "a", isEnabled: true, lastRun: run("succeeded", "2026-11-25T00:00:00.000Z") }, NOW)).toEqual([]);
+    expect(sourceWarnings({ name: "a", isEnabled: true, lastRun: run("running", null) }, NOW)).toEqual([]);
+  });
+
+  it("warns of a source disabled, failed, never run or not run for over two weeks", () => {
+    expect(sourceWarnings({ name: "a", isEnabled: false, lastRun: run("failed", "2026-11-01T00:00:00.000Z") }, NOW)).toEqual([
+      "the service's owner disabled the source, its records are not renewed",
+      "the service's last run of the source failed",
+      "the service's last run ended over 14 days ago",
+    ]);
+    expect(sourceWarnings({ name: "a", isEnabled: true, lastRun: null }, NOW)).toEqual(["the collection service never ran the source"]);
+  });
+});
+
+describe("feedSnapshot", () => {
+  const catalog = (models: number, live: number): NormalizedCatalog => ({
+    models: Array.from({ length: models }, () => ({}) as NormalizedCatalog["models"][number]),
+    techniques: [], raw: Array.from({ length: live }, (_, index) => ({ feed: "items", externalId: String(index), payload: {} })),
+    fetched: { items: live }, checks: {}, examples: {}, warnings: [],
+  });
+
+  it("takes a feed read to its end as complete while the parser reads most of its live records", () => {
+    expect(feedSnapshot(catalog(8, 10), ["w"])).toMatchObject({ isComplete: true, warnings: ["w"] });
+  });
+
+  it("marks nothing inactive when the feed has nothing live or too few records read as products", () => {
+    expect(feedSnapshot(catalog(0, 0), [])).toMatchObject({
+      isComplete: false, warnings: ["the collection service has no live record of the source"],
+    });
+    expect(feedSnapshot(catalog(7, 10), [])).toMatchObject({ isComplete: false, warnings: ["7 products read of 10 live records"] });
+  });
+});
+
+describe("matchWarning", () => {
+  it("warns when a run keeps under half of a hundred pairs or more", () => {
+    expect(matchWarning({ named: 300, matched: 40, added: 0, removed: 160 })).toBe(
+      "pairs by code fell from 200 to 40: the suppliers' codes or the competitor's pages changed");
+    expect(matchWarning({ named: 300, matched: 120, added: 20, removed: 100 })).toBeNull();
+    expect(matchWarning({ named: 10, matched: 0, added: 0, removed: 90 })).toBeNull();
+  });
+});

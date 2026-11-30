@@ -1,7 +1,8 @@
 // The catalogue import of each supplier in turn (docs/integrations.md, «Імпорт каталогів»): read the full catalogue,
 // plan against the database, then write in batches and mark inactive what a complete catalogue no longer has.
 // A dry run reads the supplier and the database and writes nothing.
-import { config } from "../config.js";
+import { matchByCode, type MatchCounts, matchWarning } from "../competitors/match.js";
+import { config, ConfigError } from "../config.js";
 import { refreshSearchRanks } from "../embeddings/store.js";
 import type { PrismaClient } from "../generated/prisma/client.js";
 import { scrub } from "../suppliers/secrets.js";
@@ -60,6 +61,20 @@ async function readAndPlan(db: PrismaClient, adapter: SupplierAdapter, sourceId:
   return { snapshot, rows, state };
 }
 
+// A competitor's products paired with our suppliers' models by the code on their pages (src/competitors/match.ts). The
+// catalogue is written by then, which a failure here says, so nobody takes the import itself for failed.
+async function matchCompetitor(db: PrismaClient, sourceId: number, log: (line: string) => void, code: string):
+  Promise<MatchCounts & { warning?: string }> {
+  const matches = await matchByCode(db, sourceId).catch((error: unknown) => {
+    throw new Error(`${code}: catalogue written, matching by code failed: ${error instanceof Error ? error.message : String(error)}`);
+  });
+  log(`${code}: ${matches.matched} products matched by code of ${matches.named} that name our suppliers`
+    + ` (${matches.added} pairs added, ${matches.removed} removed)`);
+  const warning = matchWarning(matches);
+  if (warning) log(`${code}: warning: ${warning}`);
+  return warning ? { ...matches, warning } : matches;
+}
+
 async function importSource(db: PrismaClient, adapter: SupplierAdapter, options: ImportOptions): Promise<void> {
   const { log, signal, secrets } = options.context;
   const code = adapter.source.code;
@@ -86,6 +101,7 @@ async function importSource(db: PrismaClient, adapter: SupplierAdapter, options:
     const totals = await readTotals(db, sourceId);
     for (const line of [...writtenLines(code, written, deactivated), ...totalLines(code, totals)]) log(line);
     Object.assign(counts, { deactivated, totals });
+    if (adapter.source.kind === "competitor") counts.matches = await matchCompetitor(db, sourceId, log, code);
     // Written, but a catalogue not read to its end is a failed run: what it no longer has stays active until a
     // complete read, and the exit code says so to whoever runs it
     if (!snapshot.isComplete) {
@@ -108,8 +124,10 @@ async function importSource(db: PrismaClient, adapter: SupplierAdapter, options:
 
 export function describeError(error: unknown, signal: AbortSignal): string {
   if (!(error instanceof Error)) return String(error);
-  // A stop and a guard say all in their message; an unexpected error needs its stack
-  return error instanceof ImportStopped || signal.aborted ? error.message : error.stack ?? error.message;
+  // A stop, a guard and a setting missing (a competitor's, read when its run starts) say all in their message; an
+  // unexpected error needs its stack
+  return error instanceof ImportStopped || error instanceof ConfigError || signal.aborted ? error.message
+    : error.stack ?? error.message;
 }
 
 // Every supplier is tried even when one fails; false when any failed or the run was stopped. A stop (SIGTERM) ends

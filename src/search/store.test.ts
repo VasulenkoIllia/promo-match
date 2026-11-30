@@ -173,7 +173,7 @@ describe("filterOptions", () => {
   const name = (en: string) => ({ uk: en, en });
 
   it("counts the paths' models into their categories, and lists the paths without one", () => {
-    const options = filterOptions([{ code: "axpol", name: "Axpol", hasStock: true }], [
+    const options = filterOptions([{ code: "axpol", name: "Axpol", kind: "supplier", hasStock: true }], [
       { id: 1, code: "drinkware", groupCode: null, name: name("Drinkware") },
       { id: 2, code: "drinkware.mugs", groupCode: "drinkware", name: name("Mugs") },
     ], [

@@ -200,12 +200,15 @@ model ProductModel {
   updatedAt       DateTime  @default(now()) @map("updated_at") @db.Timestamptz
   deactivatedAt   DateTime? @map("deactivated_at") @db.Timestamptz
 
-  source          Source           @relation(fields: [sourceId], references: [id])
-  variants        Variant[]
-  photos          Photo[]
-  textEmbeddings  TextEmbedding[]
-  ownProductLinks OwnProductLink[]
-  grades          ResultGrade[]
+  source            Source            @relation(fields: [sourceId], references: [id])
+  variants          Variant[]
+  photos            Photo[]
+  textEmbeddings    TextEmbedding[]
+  ownProductLinks   OwnProductLink[]
+  grades            ResultGrade[]
+  // As a competitor's product: the suppliers' models it sells; as a supplier's model: the competitors' products
+  supplierMatches   CompetitorMatch[] @relation("competitor_match_competitor")
+  competitorMatches CompetitorMatch[] @relation("competitor_match_model")
 
   // The search's index of active models by source and English path (migration search_index_product_model_category)
   // is on an expression, which Prisma does not model
@@ -425,6 +428,30 @@ model RawRecord {
 
   @@unique([sourceId, feed, externalId])
   @@map("raw_record")
+}
+
+// How a competitor's product was matched with a supplier's model (stage 8, docs/integrations.md, «Конкуренти»)
+enum MatchMethod {
+  // By the supplier's code the competitor writes on its page (src/competitors/supplier-codes.ts)
+  code
+
+  @@map("match_method")
+}
+
+// A competitor's product and a supplier's model it sells, both rows of product_model. The import of the competitor
+// rewrites its pairs of a method after each run (src/competitors/match.ts).
+model CompetitorMatch {
+  competitorModelId Int         @map("competitor_model_id")
+  modelId           Int         @map("model_id")
+  method            MatchMethod
+  createdAt         DateTime    @default(now()) @map("created_at") @db.Timestamptz
+
+  competitorModel ProductModel @relation("competitor_match_competitor", fields: [competitorModelId], references: [id])
+  model           ProductModel @relation("competitor_match_model", fields: [modelId], references: [id])
+
+  @@id([competitorModelId, modelId])
+  @@index([modelId])
+  @@map("competitor_match")
 }
 
 // Our own product (stage 6, docs/integrations.md, «Свої товари»): what the models of suppliers, later of competitors,

@@ -1,8 +1,9 @@
 // One-off jobs of the same image, picked by WORKER (src/main.ts). WORKER=import runs the catalogue import:
-//   pnpm run import:catalog [--dry-run] [--only axpol|midocean|inspirion|bluecollection|makito|macma|easygifts|anda] [--probe] [--allow-mass-deactivation]
+//   pnpm run import:catalog [--dry-run] [--only axpol|midocean|inspirion|bluecollection|makito|macma|easygifts|anda|competitor-a|competitor-b] [--probe] [--allow-mass-deactivation]
 // --dry-run reads the suppliers and the database and writes nothing; --probe only sends the small reads that find
 // the APIs' limits. Supplier APIs are read only. Without --only the run reads the suppliers whose settings on the card
-// say so for this day (src/suppliers/settings.ts, nightlyPlan); --only reads that one, paused or not.
+// say so for this day (src/suppliers/settings.ts, nightlyPlan), then the competitors from the collection service while
+// SCRAPER_API_URL is set (src/competitors/adapter.ts); --only reads that one, paused or not.
 // WORKER=embed makes the vectors of photos and texts and the photos' reduced copies in PHOTO_STORE_DIR
 // (docs/integrations.md, «Ембедінги каталогу», «Сховище зменшених фото»):
 //   pnpm run embed:catalog [--dry-run] [--only axpol|midocean|inspirion|bluecollection|makito|macma|easygifts|anda] [--limit <n>] [--retry-failed]
@@ -16,6 +17,8 @@ import { config, ConfigError } from "./config.js";
 import { createPrisma, databasePassword } from "./db.js";
 import type { PrismaClient } from "./generated/prisma/client.js";
 import { runCategorySync } from "./categories/sync.js";
+import { competitorAdapter, nightlyCompetitors } from "./competitors/adapter.js";
+import { COMPETITOR_CODES, type CompetitorCode, isCompetitorCode } from "./competitors/supplier-codes.js";
 import { Budget } from "./embeddings/batch.js";
 import { budgetFromEnv, PROVIDER_CODES, providerCodeFromEnv, providerFromEnv } from "./embeddings/provider.js";
 import { runEmbeddings } from "./embeddings/run.js";
@@ -24,7 +27,7 @@ import { runImport } from "./import/run.js";
 import { adapterFor, isSupplierCode, SUPPLIER_CODES, type SupplierCode } from "./suppliers/registry.js";
 import { scrub } from "./suppliers/secrets.js";
 import { nightlyPlan, readSchedules, SCHEDULE_TIME_ZONE, type SourceSchedule, weekdayIn } from "./suppliers/settings.js";
-import type { FetchContext } from "./suppliers/types.js";
+import type { FetchContext, SupplierAdapter } from "./suppliers/types.js";
 
 // After a stop signal the job finishes its statement and exits; this long at most
 const FORCED_EXIT_MS = 30_000;
@@ -41,10 +44,15 @@ function parseOptions(argv: string[]) {
     strict: true,
   });
   const { only } = values;
-  if (only !== undefined && !isSupplierCode(only)) {
-    throw new ConfigError(`--only must be one of ${SUPPLIER_CODES.join(", ")}, got "${only}"`);
+  if (only !== undefined && !isSupplierCode(only) && !isCompetitorCode(only)) {
+    throw new ConfigError(`--only must be one of ${[...SUPPLIER_CODES, ...COMPETITOR_CODES].join(", ")}, got "${only}"`);
   }
   return { ...values, only };
+}
+
+// --only reads that source, a supplier paused or not, a competitor through the collection service
+function onlyAdapter(code: SupplierCode | CompetitorCode, schedules?: ReadonlyMap<string, SourceSchedule>): SupplierAdapter {
+  return isCompetitorCode(code) ? competitorAdapter(code) : adapterFor(code, schedules?.get(code));
 }
 
 // The suppliers of a run without --only, with a line on those it leaves out. A probe checks every supplier we read,
@@ -137,14 +145,17 @@ async function runEmbedJob(argv: string[], context: FetchContext): Promise<numbe
 async function runImportJob(argv: string[], context: FetchContext): Promise<number> {
   const options = parseOptions(argv);
   if (options.probe && options.only) {
-    await adapterFor(options.only).probe(context);
+    await onlyAdapter(options.only).probe(context);
     return 0;
   }
   const db = openDatabase(context);
   try {
     const schedules = await readSchedules(db);
-    const codes = options.only ? [options.only] : scheduledCodes(schedules, context.log, options.probe);
-    const adapters = codes.map((code) => adapterFor(code, schedules.get(code)));
+    // Competitors after the suppliers: their matching by code pairs them with the suppliers' models just written
+    const adapters = options.only ? [onlyAdapter(options.only, schedules)] : [
+      ...scheduledCodes(schedules, context.log, options.probe).map((code) => adapterFor(code, schedules.get(code))),
+      ...nightlyCompetitors(context.log),
+    ];
     if (options.probe) {
       for (const adapter of adapters) await adapter.probe(context);
       return 0;

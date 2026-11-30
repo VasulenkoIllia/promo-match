@@ -9,7 +9,7 @@ import { jsonParam } from "../import/write.js";
 import { isKindOf, isMaterialCode, MATERIAL_CODES, type MaterialCode } from "../suppliers/materials.js";
 import { isPrintFact, type PrintTechnique } from "../suppliers/printing.js";
 import { isRecord } from "../suppliers/normalize.js";
-import type { OfferKind } from "../suppliers/types.js";
+import type { OfferKind, SourceKind } from "../suppliers/types.js";
 import { type CodeMatch, REF_CODE_SOURCES } from "./codes.js";
 import type { ModelFacts } from "./conditions.js";
 import { SearchTimedOut } from "./errors.js";
@@ -192,10 +192,11 @@ export function stockFilter(minStock: number | undefined, freshRuns: FreshRuns):
         AND st.in_stock >= ${minStock})`;
 }
 
-// A model passes when it is active, in its place (placeFilters), and has an active variant (with fresh stock when
-// asked). On product_model m joined with source s.
+// A model passes when it is a supplier's, active, in its place (placeFilters), and has an active variant (with fresh
+// stock when asked). On product_model m joined with source s. Competitors stay out of every search, its code matches
+// included, until stage 8b gives them vectors (decisions 2026-11-30).
 function modelFilter(filters: StoreFilters, freshRuns: FreshRuns): Prisma.Sql {
-  const parts = [Prisma.sql`m.is_active`];
+  const parts = [Prisma.sql`s.kind = 'supplier'`, Prisma.sql`m.is_active`];
   if (filters.modelIds) parts.push(Prisma.sql`m.id = ANY(${filters.modelIds}::integer[])`);
   parts.push(...placeFilters(filters));
   parts.push(Prisma.sql`EXISTS (SELECT 1 FROM variant v WHERE v.model_id = m.id AND v.is_active
@@ -203,14 +204,14 @@ function modelFilter(filters: StoreFilters, freshRuns: FreshRuns): Prisma.Sql {
   return Prisma.join(parts, " AND ");
 }
 
-// Model codes and SKUs of every source, whatever the case a person wrote them in: neither has two spellings of one
+// Model codes and SKUs of every supplier, whatever the case a person wrote them in: neither has two spellings of one
 // code (2026-10-30). A SKU of an inactive variant still names its model. The reference of REF_CODE_SOURCES counts as a
-// model code (2026-11-05).
+// model code (2026-11-05). A competitor's page number or article is no code of the search (stage 8b).
 export async function readCodeMatches(db: PrismaClient, keys: string[]): Promise<Map<string, CodeMatch[]>> {
   const rows = await db.$queryRaw<(CodeMatch & { key: string })[]>`
     SELECT lower(m.code) AS key, m.id AS "modelId", s.code || ' ' || m.code AS label, true AS "isModelCode"
     FROM product_model m JOIN source s ON s.id = m.source_id
-    WHERE lower(m.code) = ANY(${keys}::text[])
+    WHERE lower(m.code) = ANY(${keys}::text[]) AND s.kind = 'supplier'
     UNION
     SELECT lower(m.external_id), m.id, s.code || ' ' || m.code, true
     FROM product_model m JOIN source s ON s.id = m.source_id
@@ -218,7 +219,7 @@ export async function readCodeMatches(db: PrismaClient, keys: string[]): Promise
     UNION
     SELECT lower(v.sku), m.id, s.code || ' ' || m.code, false
     FROM variant v JOIN product_model m ON m.id = v.model_id JOIN source s ON s.id = m.source_id
-    WHERE lower(v.sku) = ANY(${keys}::text[])`;
+    WHERE lower(v.sku) = ANY(${keys}::text[]) AND s.kind = 'supplier'`;
   return Map.groupBy(rows, (row) => row.key);
 }
 
@@ -447,11 +448,12 @@ export async function readSharedCategoryIds(db: PrismaClient, codes: string[]): 
 }
 
 // Active variants of the models found, with fresh stock (none: inStock null) and the primary price: bounded by the
-// models (tens of variants each)
+// models (tens of variants each). The colour in English, a competitor's in German (the catalogue's card, stage 8).
 export async function readVariants(db: PrismaClient, modelIds: number[], freshRuns: FreshRuns): Promise<VariantRow[]> {
   if (!modelIds.length) return [];
   return db.$queryRaw<VariantRow[]>`
-    SELECT v.model_id AS "modelId", v.sku, v.external_id AS "externalId", v.color->>'en' AS color, v.size,
+    SELECT v.model_id AS "modelId", v.sku, v.external_id AS "externalId", coalesce(v.color->>'en', v.color->>'de') AS color,
+      v.size,
       st.in_stock AS "inStock",
       st.next_arrival_date::text AS "nextArrivalDate", st.next_arrival_quantity AS "nextArrivalQuantity",
       pr.amount::text AS price, pr.currency, pr.min_quantity AS "priceMinQuantity", v.offer::text AS offer
@@ -475,6 +477,8 @@ export async function readPhotos(db: PrismaClient, photoIds: number[]): Promise<
 export interface SourceOption {
   code: string;
   name: string;
+  // The search reads suppliers only; the catalogue shows competitors behind its switch (stage 8)
+  kind: SourceKind;
   // false: no active variant has fresh stock, so minStock leaves out every model of the source (Macma and Easy Gifts,
   // whose feeds have none, 2026-11-05)
   hasStock: boolean;
@@ -556,13 +560,14 @@ export function filterOptions(sources: SourceOption[], categoryRows: CategoryLis
   };
 }
 
-// For the filters: sources, the English category paths of active models and the shared categories, with counts of
-// active models (hundreds of rows). A source has stock by the same fresh rows as the minStock filter (45 ms, 2026-11-06).
+// For the filters: sources, the English category paths of the suppliers' active models and the shared categories, with
+// counts of active models (hundreds of rows). A source has stock by the same fresh rows as the minStock filter (45 ms,
+// 2026-11-06). A competitor's path is German and mapped to no shared category until stage 8b, so it is no option yet.
 export async function readOptions(db: PrismaClient): Promise<FilterOptions> {
   const freshRuns = await readFreshRuns(db);
   const [sources, categoryRows, paths] = await Promise.all([
     db.$queryRaw<SourceOption[]>`
-      SELECT s.code, s.name, EXISTS (SELECT 1 FROM variant v JOIN stock st ON st.variant_id = v.id
+      SELECT s.code, s.name, s.kind::text AS kind, EXISTS (SELECT 1 FROM variant v JOIN stock st ON st.variant_id = v.id
         WHERE v.source_id = s.id AND v.is_active AND ${freshStock(freshRuns)}) AS "hasStock"
       FROM source s ORDER BY s.code`,
     db.$queryRaw<CategoryListRow[]>`
@@ -573,7 +578,8 @@ export async function readOptions(db: PrismaClient): Promise<FilterOptions> {
       SELECT s.code AS source, m.category->'en' AS path, sc.category_id AS "categoryId", count(*)::integer AS models
       FROM product_model m JOIN source s ON s.id = m.source_id
       LEFT JOIN source_category sc ON sc.source_id = m.source_id AND sc.path = m.category->'en'
-      WHERE m.is_active GROUP BY s.code, m.category->'en', sc.category_id ORDER BY s.code, m.category->'en'`,
+      WHERE m.is_active AND s.kind = 'supplier'
+      GROUP BY s.code, m.category->'en', sc.category_id ORDER BY s.code, m.category->'en'`,
   ]);
   return filterOptions(sources, categoryRows, paths);
 }

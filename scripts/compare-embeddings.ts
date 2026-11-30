@@ -60,8 +60,8 @@ async function readSample(db: PrismaClient, models: number, log: (line: string) 
   const rows = await db.$queryRaw<SampleRow[]>`
     WITH picked AS (
       SELECT m.id, m.source_id, m.code, row_number() OVER (PARTITION BY m.source_id ORDER BY md5(m.code)) AS n
-      FROM product_model m
-      WHERE m.is_active AND EXISTS (SELECT 1 FROM photo p WHERE p.model_id = m.id AND ${IN_SCOPE})
+      FROM product_model m JOIN source s ON s.id = m.source_id
+      WHERE m.is_active AND s.kind = 'supplier' AND EXISTS (SELECT 1 FROM photo p WHERE p.model_id = m.id AND ${IN_SCOPE})
     ), photos AS (
       SELECT p.model_id, p.id, p.url, row_number() OVER (PARTITION BY p.model_id
         ORDER BY (SELECT min(pv.position) FROM photo_variant pv WHERE pv.photo_id = p.id), p.id) AS k

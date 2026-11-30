@@ -10,6 +10,7 @@ import { LAYOUT_ICONS } from "@/lib/icons";
 import { cn } from "@/lib/utils";
 import type { ResultVariant, SearchResult } from "@/core/api";
 import { text } from "@/core/text";
+import { ModelMatches } from "@/catalog/ModelMatches";
 import { VARIANT_COLUMNS } from "./variant-columns";
 
 // As the kit tells an empty cell
@@ -50,8 +51,10 @@ export function VariantsSheet({ result, name, summary }: VariantsSheetProps) {
           <SheetDescription>{`${result.source.name} · ${result.code} · ${text.results.variants(result.variants.length)}`}</SheetDescription>
         </SheetHeader>
         {/* The panel's own scroll: a focusable region, so the keys scroll a long table too; pt keeps the table's focus ring */}
-        <div role="region" aria-label={label} tabIndex={0} className="min-h-0 flex-1 overflow-y-auto px-4 pt-0.5 pb-4 outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset">
+        <div role="region" aria-label={name} tabIndex={0} className="min-h-0 flex-1 space-y-5 overflow-y-auto px-4 pt-0.5 pb-4 outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset">
           <VariantTable variants={result.variants} label={label} />
+          {/* The competitors that sell this model, by the code on their pages (stage 8) */}
+          <ModelMatches modelId={result.modelId} />
         </div>
       </SheetContent>
     </Sheet>

@@ -7,14 +7,14 @@ vi.mock("../config.js", () => ({ ConfigError: class extends Error {}, required: 
 
 describe("catalogItem", () => {
   const row = {
-    modelId: 4, sourceCode: "axpol", sourceName: "Axpol", code: "V0001", name: "Pen", category: ["WRITING", "pens"],
+    modelId: 4, sourceCode: "axpol", sourceName: "Axpol", sourceKind: "supplier" as const, code: "V0001", name: "Pen", category: ["WRITING", "pens"],
     isActive: true, photoUrl: "https://cdn.example/1.jpg", thumbSha256: null, variants: 3, stock: 120, offers: ["sale", "promotion"],
     priceAmount: "0.5500", priceCurrency: "EUR", priceMinQuantity: 1,
   };
 
   it("gives the lowest price with its lot, the stock and the offers in order", () => {
     expect(catalogItem(row)).toEqual({
-      modelId: 4, source: { code: "axpol", name: "Axpol" }, code: "V0001", name: "Pen", category: ["WRITING", "pens"],
+      modelId: 4, source: { code: "axpol", name: "Axpol", kind: "supplier" }, code: "V0001", name: "Pen", category: ["WRITING", "pens"],
       isActive: true, photo: { url: "https://cdn.example/1.jpg", thumbUrl: null }, variants: 3,
       price: { amount: "0.5500", currency: "EUR", minQuantity: 1 }, stock: 120, offers: ["promotion", "sale"],
     });
@@ -37,11 +37,21 @@ describe("catalogWhere", () => {
   });
 
   it("shows inactive models too when asked, unless a variant filter needs an active variant", () => {
-    const shown = parseCatalogBody({ isInactiveShown: true });
+    const shown = parseCatalogBody({ isInactiveShown: true, scope: "all" });
     expect(catalogWhere(shown, {}, {}).sql).toBe("true");
     const withStock = parseCatalogBody({ isInactiveShown: true, filters: { minStock: 1 } });
     const where = catalogWhere(withStock, { minStock: 1 }, {}).sql;
     expect(where).not.toContain("m.is_active");
     expect(where).toContain("v.is_active");
+  });
+
+  it("shows the suppliers' models unless the competitors' or all are asked for", () => {
+    const kindOf = (scope?: "suppliers" | "competitors" | "all") => {
+      const where = catalogWhere(parseCatalogBody({ isInactiveShown: true, scope }), {}, {});
+      return where.sql.includes("s.kind = ") ? where.values : null;
+    };
+    expect(kindOf()).toEqual(["supplier"]);
+    expect(kindOf("competitors")).toEqual(["competitor"]);
+    expect(kindOf("all")).toBeNull();
   });
 });

@@ -23,6 +23,16 @@ describe("catalogStateOf and catalogParamsOf", () => {
     expect(catalogStateOf(catalogParamsOf(full))).toEqual(full);
   });
 
+  it("keeps whose models through the address and the API's body, the suppliers' left out as the default", () => {
+    for (const scope of ["competitors", "all"] as const) {
+      expect(catalogParamsOf(state({ scope })).toString()).toBe(`scope=${scope}`);
+      expect(catalogStateOf(new URLSearchParams(`scope=${scope}`)).scope).toBe(scope);
+      expect(catalogBodyOf(state({ scope }))).toMatchObject({ scope });
+    }
+    expect(catalogBodyOf(state())).not.toHaveProperty("scope");
+    expect(catalogStateOf(new URLSearchParams("scope=rivals")).scope).toBe("suppliers");
+  });
+
   // An address is typed by hand too: what cannot be read is the default, never a broken page
   it("reads a value it cannot read as the default", () => {
     const read = catalogStateOf(new URLSearchParams("order=cheap&page=0&view=list&model=x&offer=new&cat=notjson&source=a&source=b"));

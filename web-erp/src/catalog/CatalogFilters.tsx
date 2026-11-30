@@ -8,6 +8,7 @@ import {
 import { Input } from "@/components/ui/input";
 import { Switch } from "@/components/ui/switch";
 import type { OfferKind, SearchOptions } from "@/core/api";
+import type { CatalogScope } from "@/core/catalog-api";
 import {
   type CatalogField, type CatalogForm, invalidFields, MAX_CATALOG_TEXT_CHARS, MAX_CATALOG_WORDS, parsePrice,
 } from "@/core/catalog-query";
@@ -19,6 +20,7 @@ import { MinStock, Sources } from "@/search/Filters";
 const OFFERS: OfferKind[] = ["promotion", "sale"];
 
 interface CatalogFiltersProps {
+  scope: CatalogScope;
   options: SearchOptions;
   categories: Map<string, SharedCategoryEntry>;
   value: CatalogForm;
@@ -89,7 +91,7 @@ function OfferFields({ value, onChange }: Pick<CatalogFiltersProps, "value" | "o
 
 // The catalogue's filters (decision 2026-11-29): the search's own fields for the suppliers, the categories and the
 // stock, and the catalogue's text, price, offers and models taken off sale. They apply on «Показати», not as typed.
-export function CatalogFilters({ options, categories, value, onChange, onApply, onReset }: CatalogFiltersProps) {
+export function CatalogFilters({ scope, options, categories, value, onChange, onApply, onReset }: CatalogFiltersProps) {
   const { t } = useTranslation();
   const id = useId();
   const invalid = invalidFields(value);
@@ -117,13 +119,16 @@ export function CatalogFilters({ options, categories, value, onChange, onApply, 
             ? <FieldError id={`${id}-text-hint`}>{t("catalog.textInvalid", { max: MAX_CATALOG_WORDS })}</FieldError>
             : <FieldDescription id={`${id}-text-hint`}>{t("catalog.textHint", { max: MAX_CATALOG_WORDS })}</FieldDescription>}
         </Field>
-        <Sources options={options} value={value} onChange={onChange} />
-        <CategoryPicker
-          groups={options.sharedCategories}
-          chosen={value.sharedCategories}
-          categories={categories}
-          onChange={(sharedCategories) => onChange({ ...value, sharedCategories })}
-        />
+        <Sources options={options} value={value} onChange={onChange} legend={t(`catalog.sourcesOf.${scope}`)} />
+        {/* The competitors join the shared categories with their vectors (stage 8b): none to pick from before */}
+        {scope === "competitors" ? null : (
+          <CategoryPicker
+            groups={options.sharedCategories}
+            chosen={value.sharedCategories}
+            categories={categories}
+            onChange={(sharedCategories) => onChange({ ...value, sharedCategories })}
+          />
+        )}
         {onlySource ? (
           <SupplierCategoryPicker
             source={onlySource}

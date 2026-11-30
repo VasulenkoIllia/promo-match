@@ -14,6 +14,7 @@ import {
 } from "@/core/search-settings-api";
 import {
   type CatalogBody, fetchCatalogModel as fetchCatalogModelCall, fetchCatalogPage as fetchCatalogPageCall,
+  fetchModelMatches as fetchModelMatchesCall,
 } from "@/core/catalog-api";
 import {
   fetchSupplierCard as fetchSupplierCardCall, fetchSuppliers as fetchSuppliersCall,
@@ -150,6 +151,8 @@ export const saveSupplierSettings = (code: string, input: SettingsInput) =>
 export const fetchCatalogPage = (body: CatalogBody, signal: AbortSignal) => guarded(() => fetchCatalogPageCall(body, signal));
 export const fetchCatalogModel = (modelId: number, signal: AbortSignal) =>
   guarded(() => fetchCatalogModelCall(modelId, signal));
+export const fetchModelMatches = (modelId: number, signal: AbortSignal) =>
+  guarded(() => fetchModelMatchesCall(modelId, signal));
 export const fetchSearchSettings = (signal: AbortSignal) => guarded(() => fetchSearchSettingsCall(signal));
 export const saveSearchSettings = (settings: SearchSettings) => guarded(() => saveSearchSettingsCall(settings));
 export const fetchOwnProducts = (signal: AbortSignal) => guarded(() => fetchOwnProductsCall(signal));

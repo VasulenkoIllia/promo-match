@@ -14,6 +14,9 @@ const MAX_PAGE = 1_000;
 const MAX_PRICE = 1_000_000;
 export const CATALOG_ORDERS = ["code", "price-asc", "price-desc", "stock-desc", "newest"] as const;
 export type CatalogOrder = (typeof CATALOG_ORDERS)[number];
+// Whose models: the suppliers' by default, as before stage 8 (decision 2026-11-30)
+export const CATALOG_SCOPES = ["suppliers", "competitors", "all"] as const;
+export type CatalogScope = (typeof CATALOG_SCOPES)[number];
 const OFFERS: readonly OfferKind[] = ["promotion", "sale"];
 const PRICE = { type: "number", minimum: 0, maximum: MAX_PRICE } as const;
 
@@ -28,6 +31,7 @@ export const catalogBodySchema = {
     price: { type: "object", additionalProperties: false, minProperties: 1, properties: { min: PRICE, max: PRICE } },
     offers: { type: "array", minItems: 1, maxItems: OFFERS.length, uniqueItems: true, items: { type: "string", enum: OFFERS } },
     isInactiveShown: { type: "boolean" },
+    scope: { type: "string", enum: CATALOG_SCOPES },
     order: { type: "string", enum: CATALOG_ORDERS },
     page: { type: "integer", minimum: 1, maximum: MAX_PAGE },
   },
@@ -39,13 +43,15 @@ export interface CatalogBody {
   price?: { min?: number; max?: number };
   offers?: OfferKind[];
   isInactiveShown?: boolean;
+  scope?: CatalogScope;
   order?: CatalogOrder;
   page?: number;
 }
 
 export interface CatalogQuery {
+  scope: CatalogScope;
   filters: SearchFilters;
-  // Each is in the model's code, its English name or one of its SKUs, whatever the case
+  // Each is in the model's code, its name (English, a competitor's German) or one of its SKUs, whatever the case
   words: string[];
   price: { min?: number; max?: number };
   offers: OfferKind[];
@@ -62,8 +68,8 @@ export function parseCatalogBody(body: CatalogBody): CatalogQuery {
     throw new SearchInputError("price.min is above price.max");
   }
   return {
-    filters: body.filters ?? {}, words, price, offers: body.offers ?? [], isInactiveShown: body.isInactiveShown ?? false,
-    order: body.order ?? "code", page: body.page ?? 1,
+    scope: body.scope ?? "suppliers", filters: body.filters ?? {}, words, price, offers: body.offers ?? [],
+    isInactiveShown: body.isInactiveShown ?? false, order: body.order ?? "code", page: body.page ?? 1,
   };
 }
 

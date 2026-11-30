@@ -6,7 +6,7 @@ import { ProductCard } from "@/components/erp/product-grid";
 import { StatusBadge } from "@/components/erp/status-badge";
 import { Badge } from "@/components/ui/badge";
 import { buttonVariants } from "@/components/ui/button";
-import type { CatalogItem, CatalogPhoto } from "@/core/catalog-api";
+import type { CatalogItem, CatalogPhoto, CatalogSource } from "@/core/catalog-api";
 import { photoSrc } from "@/core/format";
 import { capitalized } from "@/core/suppliers-text";
 import { priceText, text } from "@/core/text";
@@ -21,16 +21,28 @@ export function itemPriceText(item: CatalogItem, lowest: (price: string) => stri
   return item.price ? lowest(priceText(item.price)) : capitalized(text.results.noPrice);
 }
 
+// The language of a model's texts: the suppliers' are English, a competitor's site writes German (stage 8)
+export function textLang(source: CatalogSource): string {
+  return source.kind === "competitor" ? "de" : "en";
+}
+
+export function CompetitorBadge() {
+  const { t } = useTranslation();
+  return <StatusBadge status={{ id: "competitor", label: t("catalog.competitorBadge"), tone: "info" }} />;
+}
+
 export function itemStockText(item: CatalogItem): string {
   return item.stock === null ? text.results.noStock : text.results.stock(item.stock, false);
 }
 
-// The supplier's offers and a model taken off sale, each mark with its word
+// A competitor's product, the supplier's offers and a model taken off sale, each mark with its word
 export function ItemBadges({ item }: { item: CatalogItem }): ReactNode {
   const { t } = useTranslation();
-  if (!item.offers.length && item.isActive) return null;
+  const isCompetitor = item.source.kind === "competitor";
+  if (!item.offers.length && item.isActive && !isCompetitor) return null;
   return (
     <>
+      {isCompetitor ? <CompetitorBadge /> : null}
       {item.isActive ? null : <StatusBadge status={{ id: "inactive", label: t("catalog.inactiveBadge"), tone: "neutral" }} />}
       {item.offers.map((offer) => <Badge key={offer} variant="warning">{text.results.offerName(offer)}</Badge>)}
     </>
@@ -55,7 +67,7 @@ export const CatalogItemCard = memo(function CatalogItemCard({ item, href }: Cat
       eyebrow={`${item.source.name} · ${item.code}`}
       description={
         <>
-          {item.category.length ? <p lang="en">{item.category.join(" > ")}</p> : null}
+          {item.category.length ? <p lang={textLang(item.source)}>{item.category.join(" > ")}</p> : null}
           <p>{itemStockText(item)}</p>
           <p>{capitalized(text.results.variants(item.variants))}</p>
         </>

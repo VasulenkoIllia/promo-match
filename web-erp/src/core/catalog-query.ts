@@ -1,8 +1,8 @@
-// The catalogue's state in the page's address (decision 2026-11-29): the filters applied, the order, the page, the
-// view and the model whose card is open, so a link (a supplier's card, a colleague) opens the same list. The form holds
+// The catalogue's state in the page's address (decision 2026-11-29): whose models (2026-11-30), the filters applied,
+// the order, the page, the view and the model whose card is open, so a link (a supplier's card, a colleague) opens the same list. The form holds
 // its fields as typed; what goes to the API is read from them here. Pure.
 import type { CategoryFilter, OfferKind } from "./api";
-import { CATALOG_ORDERS, type CatalogBody, type CatalogOrder } from "./catalog-api";
+import { CATALOG_ORDERS, CATALOG_SCOPES, type CatalogBody, type CatalogOrder, type CatalogScope } from "./catalog-api";
 import { apiFilters, type FilterState, parseMinStock } from "./format";
 import { pathKey } from "./supplier-categories";
 
@@ -32,6 +32,7 @@ export interface CatalogForm {
 }
 
 export interface CatalogState {
+  scope: CatalogScope;
   form: CatalogForm;
   order: CatalogOrder;
   page: number;
@@ -45,11 +46,13 @@ export const EMPTY_CATALOG_FORM: CatalogForm = {
   isInactiveShown: false,
 };
 
-// A plain catalogue: the first page of all active models by code, as cards
-export const EMPTY_CATALOG_STATE: CatalogState = { form: EMPTY_CATALOG_FORM, order: "code", page: 1, view: "grid", modelId: null };
+// A plain catalogue: the first page of the suppliers' active models by code, as cards
+export const EMPTY_CATALOG_STATE: CatalogState = {
+  scope: "suppliers", form: EMPTY_CATALOG_FORM, order: "code", page: 1, view: "grid", modelId: null,
+};
 
 const KEYS = {
-  source: "source", category: "cat", shared: "shared", stock: "stock", text: "q", priceMin: "pmin", priceMax: "pmax",
+  scope: "scope", source: "source", category: "cat", shared: "shared", stock: "stock", text: "q", priceMin: "pmin", priceMax: "pmax",
   offer: "offer", inactive: "inactive", order: "order", page: "page", view: "view", model: "model",
 } as const;
 
@@ -76,7 +79,9 @@ export function catalogStateOf(params: URLSearchParams): CatalogState {
   const sources = [...new Set(params.getAll(KEYS.source).filter(Boolean))];
   const only = sources.length === 1 ? sources[0] : undefined;
   const order = params.get(KEYS.order);
+  const scope = params.get(KEYS.scope);
   return {
+    scope: (CATALOG_SCOPES as readonly string[]).includes(scope ?? "") ? scope as CatalogScope : "suppliers",
     form: {
       sources,
       supplierCategories: params.getAll(KEYS.category).flatMap((value) => categoryOf(value, only)),
@@ -104,8 +109,9 @@ export function withModel(listSearch: string, modelId: number): string {
 }
 
 // The address of a state: the defaults are left out, so a plain catalogue is /catalog
-export function catalogParamsOf({ form, order, page, view, modelId }: CatalogState): URLSearchParams {
+export function catalogParamsOf({ scope, form, order, page, view, modelId }: CatalogState): URLSearchParams {
   const params = new URLSearchParams();
+  if (scope !== "suppliers") params.set(KEYS.scope, scope);
   for (const source of form.sources) params.append(KEYS.source, source);
   for (const category of form.supplierCategories) params.append(KEYS.category, pathKey(category.path));
   for (const code of form.sharedCategories) params.append(KEYS.shared, code);
@@ -155,7 +161,7 @@ export function invalidFields(form: CatalogForm): CatalogField[] {
 const bound = (value: number | undefined | "invalid") => (typeof value === "number" ? value : undefined);
 
 // The body of POST /api/catalog; a field it cannot read (an address typed by hand) is left out
-export function catalogBodyOf({ form, order, page }: CatalogState): CatalogBody {
+export function catalogBodyOf({ scope, form, order, page }: CatalogState): CatalogBody {
   const filterState: FilterState = { ...form, model: "", facts: {} };
   const minStock = parseMinStock(form.minStock);
   const filters = apiFilters(filterState, minStock === "invalid" ? undefined : minStock);
@@ -170,6 +176,7 @@ export function catalogBodyOf({ form, order, page }: CatalogState): CatalogBody 
     ...(Object.keys(price).length ? { price } : {}),
     ...(form.offers.length ? { offers: form.offers } : {}),
     ...(form.isInactiveShown ? { isInactiveShown: true } : {}),
+    ...(scope === "suppliers" ? {} : { scope }),
     order, page,
   };
 }
