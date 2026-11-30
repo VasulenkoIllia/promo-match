@@ -116,6 +116,7 @@ export async function translateSnapshot(db: PrismaClient, code: string, snapshot
   counts.left = missing.length - found.size;
   log(`${code}: texts in English ${cached.size + found.size} of ${texts.length} (kept before ${cached.size},`
     + ` translated now ${found.size} in ${counts.calls} calls for ${usd(counts.spentUsd)}, left German ${counts.left})`);
+  if (counts.stopped !== undefined) log(`${code}: translating stopped: ${counts.stopped}`);
   for (const example of counts.examples) log(`${code}:   ${example}`);
   return { snapshot: withTranslations(snapshot, new Map([...cached, ...found])), counts };
 }

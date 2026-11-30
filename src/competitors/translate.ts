@@ -147,6 +147,9 @@ export interface TranslateCounts {
   // At list prices by the tokens the API counted
   spentUsd: number;
   examples: string[];
+  // Why the run's translating stopped (the budget, an API failure). Kept apart from the examples: their 5 places may
+  // already be taken by the batches' losses
+  stopped?: string;
 }
 
 export function emptyTranslateCounts(): TranslateCounts {
@@ -203,8 +206,7 @@ export class Translator {
     if (stop !== undefined) {
       if (signal.aborted) throw signal.reason;
       // The budget's, the answer's and the API's failures are Errors; anything else says nothing worth a line
-      const message = stop instanceof Error ? stop.message : "a failure of no known kind";
-      addExample(counts.examples, scrub(`translating stopped: ${message}`, this.secrets));
+      counts.stopped = scrub(stop instanceof Error ? stop.message : "a failure of no known kind", this.secrets);
     }
     return translations;
   }

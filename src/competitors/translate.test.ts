@@ -4,7 +4,8 @@ import { Budget } from "../embeddings/batch.js";
 import type { CreateMessage } from "../search/query-parse.js";
 import type { CatalogSnapshot, ModelInput, VariantInput } from "../suppliers/types.js";
 import {
-  batchesOfTexts, emptyTranslateCounts, readTranslations, requestOf, type SourceText, Translator, translatorFromEnv,
+  batchesOfTexts, batchPriceUsd, emptyTranslateCounts, readTranslations, requestOf, type SourceText, Translator,
+  translatorFromEnv,
 } from "./translate.js";
 import { textsOf, withTranslations } from "./translations.js";
 
@@ -123,7 +124,20 @@ describe("Translator", () => {
     expect(calls).toEqual([]);
     expect(found.size).toBe(0);
     expect(counts.failed).toBe(60);
-    expect(counts.examples.at(-1)).toContain("TRANSLATE_BUDGET_USD");
+    expect(counts.stopped).toContain("TRANSLATE_BUDGET_USD");
+  });
+
+  it("says why it stopped when the batches' losses filled the examples", async () => {
+    const same = Array.from({ length: 400 }, (_, index) => text(`s${index}`, "Tasse"));
+    const { create } = fakeCreate((items) => answer({ items: items.slice(1).map((item) => ({ id: item.id, en: "Mug" })) }));
+    const [first] = batchesOfTexts(same);
+    const counts = emptyTranslateCounts();
+    // Room for 6 of the 8 batches: each answer leaves a text out, so the examples are full before the stop
+    await new Translator(create, new Budget(batchPriceUsd(first ?? []) * 6.5, "TRANSLATE_BUDGET_USD"))
+      .translate(same, counts, new AbortController().signal);
+    expect(counts.examples).toHaveLength(5);
+    expect(counts.examples.join(" ")).not.toContain("TRANSLATE_BUDGET_USD");
+    expect(counts.stopped).toContain("TRANSLATE_BUDGET_USD");
   });
 
   it("stops on a request the API rejects, without the key in the report", async () => {
@@ -135,8 +149,8 @@ describe("Translator", () => {
     // Both batches had started when the first was rejected; no other starts
     expect(counts.calls).toBe(2);
     expect(counts.failed).toBe(60);
-    expect(counts.examples.join(" ")).toContain("translating stopped: HTTP 400");
-    expect(counts.examples.join(" ")).not.toContain("sk-secret");
+    expect(counts.stopped).toContain("HTTP 400");
+    expect(counts.stopped).not.toContain("sk-secret");
   });
 });
 
