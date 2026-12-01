@@ -2,9 +2,10 @@
 // plan against the database, then write in batches and mark inactive what a complete catalogue no longer has.
 // A dry run reads the supplier and the database and writes nothing.
 import { matchByCode, type MatchCounts, matchWarning } from "../competitors/match.js";
-import type { Translator } from "../competitors/translate.js";
-import { translateSnapshot } from "../competitors/translations.js";
+import { type Translator, translationSpends } from "../competitors/translate.js";
+import { emptyTranslationCounts, translateSnapshot, type TranslationCounts } from "../competitors/translations.js";
 import { config, ConfigError } from "../config.js";
+import type { RunCosts } from "../costs/ledger.js";
 import { refreshSearchRanks } from "../embeddings/store.js";
 import type { PrismaClient } from "../generated/prisma/client.js";
 import { scrub } from "../suppliers/secrets.js";
@@ -24,6 +25,16 @@ export interface ImportOptions {
   // The competitors' German texts in English (src/competitors/translate.ts); none: the cache only, offReason says why
   translator?: Translator;
   translatorOffReason?: string;
+  // The owner's markup the ledger writes the paid translations with (src/costs/markup.ts)
+  aiCostMarkup: number;
+}
+
+// A run's counts, the translations among them once a competitor's texts were translated
+type RunCounts = Record<string, unknown> & { translations?: TranslationCounts };
+
+// The paid translations of a run for the ledger of AI costs, written as the run closes (src/import/lock.ts)
+function runCosts(counts: RunCounts, markup: number): RunCosts {
+  return { spends: counts.translations ? translationSpends(counts.translations) : [], markup };
 }
 
 // The database the import (or the embeddings worker) is about to write, by name; with POSTGRES_DB set it must be that
@@ -41,21 +52,23 @@ export async function checkDatabase(db: PrismaClient, log: (line: string) => voi
 // A competitor's texts in English beside the German (src/competitors/translations.ts), before its rows are made: the
 // facts the rows read (volume, materials, sizes) come from the English texts, as a supplier's do
 async function translated(db: PrismaClient, adapter: SupplierAdapter, snapshot: CatalogSnapshot, options: ImportOptions,
-  counts: Record<string, unknown>, renewLease?: () => Promise<void>): Promise<CatalogSnapshot> {
+  counts: RunCounts, renewLease?: () => Promise<void>): Promise<CatalogSnapshot> {
   if (adapter.source.kind !== "competitor") return snapshot;
   const { log, signal } = options.context;
+  // On the run before the first paid call: a run stopped halfway (SIGTERM) still writes what it paid to the ledger
+  const translations = emptyTranslationCounts();
+  counts.translations = translations;
   const result = await translateSnapshot(db, adapter.source.code, snapshot, {
     translator: options.isDryRun ? undefined : options.translator, offReason: options.translatorOffReason ?? "no translator",
     isDryRun: options.isDryRun, log, signal, beforeCall: renewLease,
-  });
-  counts.translations = result.counts;
+  }, translations);
   return result.snapshot;
 }
 
 // counts: the run's, given what was read and planned before the guard can stop it, so a stopped run keeps its checks.
 // renewLease: the import's, while a competitor's texts are translated
 async function readAndPlan(db: PrismaClient, adapter: SupplierAdapter, sourceId: number | null, options: ImportOptions,
-  counts: Record<string, unknown> = {}, renewLease?: () => Promise<void>) {
+  counts: RunCounts = {}, renewLease?: () => Promise<void>) {
   const { log } = options.context;
   const code = adapter.source.code;
   // The run keeps the percent its prices were made with: the supplier's card shows it beside the setting
@@ -106,7 +119,7 @@ async function importSource(db: PrismaClient, adapter: SupplierAdapter, options:
   }
   const sourceId = await upsertSource(db, adapter.source);
   const runId = await startRun(db, sourceId);
-  const counts: Record<string, unknown> = {};
+  const counts: RunCounts = {};
   try {
     const holder = await takeLease(db, sourceId, runId);
     if (holder) throw new ImportStopped(`${code}: ${holder}`);
@@ -130,12 +143,12 @@ async function importSource(db: PrismaClient, adapter: SupplierAdapter, options:
       throw new ImportStopped(`${code}: the catalogue was not read to its end, nothing marked inactive`
         + ` (${snapshot.warnings.join("; ") || "see the read lines"})`);
     }
-    await finishRun(db, runId, counts);
+    await finishRun(db, runId, counts, undefined, { ...runCosts(counts, options.aiCostMarkup), log });
     log(`${code}: done, sync_run ${runId}`);
   } catch (error) {
     const message = scrub(error instanceof Error ? error.message : String(error), secrets);
     // The import's own error is the one to report; a log row that could not be closed is said beside it
-    await finishRun(db, runId, counts, message).catch((closeError: unknown) =>
+    await finishRun(db, runId, counts, message, { ...runCosts(counts, options.aiCostMarkup), log }).catch((closeError: unknown) =>
       log(`${code}: sync_run ${runId} not closed: ${scrub(String(closeError), secrets)}`));
     throw error;
   } finally {

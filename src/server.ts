@@ -7,6 +7,9 @@ import { createAuthService } from "./auth/store.js";
 import { config } from "./config.js";
 import { createPrisma } from "./db.js";
 import { createCatalogService } from "./catalog/store.js";
+import { createCostLedger } from "./costs/ledger.js";
+import { aiCostMarkup } from "./costs/markup.js";
+import { createCostsService } from "./costs/store.js";
 import { createGradesService } from "./grades/store.js";
 import { createOwnProductsService } from "./own-products/store.js";
 import { createArchivePhotos } from "./photos/archive.js";
@@ -20,6 +23,7 @@ import { createSearchService, dailyBudgetFromEnv, QueryEmbedder, type SearchServ
 import { createSearchSettingsService } from "./search/settings-store.js";
 import { ArchiveReader } from "./suppliers/macma/archive.js";
 import { createSuppliersService } from "./suppliers/overview.js";
+import { SCHEDULE_TIME_ZONE } from "./suppliers/settings.js";
 import { createSupplierSettingsService } from "./suppliers/settings.js";
 import { MakitoSession } from "./suppliers/makito/api.js";
 
@@ -61,6 +65,8 @@ export async function startServer(): Promise<void> {
   const supplierPhotos = makitoPhotos();
   const searchJournal = createSearchJournal(journalWriter(prisma));
   const supplierSettings = createSupplierSettingsService(prisma);
+  // Read once: a broken AI_COST_MARKUP stops the start, before any search is paid for
+  const markup = aiCostMarkup();
   const app = buildApp({
     logLevel: config.logLevel,
     webRoot,
@@ -70,6 +76,8 @@ export async function startServer(): Promise<void> {
     search: searchService(prisma, parser, checker),
     searchRatePerMinute: config.searchRatePerMinute,
     searchJournal,
+    costLedger: createCostLedger(prisma, markup),
+    costs: createCostsService(prisma, SCHEDULE_TIME_ZONE),
     searchSettings: createSearchSettingsService(prisma),
     ownProducts: createOwnProductsService(prisma),
     grades: createGradesService(prisma),

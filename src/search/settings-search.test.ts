@@ -22,7 +22,7 @@ const SECOND_IMAGE_VECTOR = "[1,1]";
 function fakeProvider(): EmbeddingProvider & { calls: string[] } {
   const calls: string[] = [];
   return {
-    calls, name: "gemini-embedding-2/1536", dimensions: 2, maxImagesPerRequest: 1, maxTextsPerRequest: 1, maxImageBytesPerRequest: 1,
+    calls, code: "gemini", name: "gemini-embedding-2/1536", dimensions: 2, maxImagesPerRequest: 1, maxTextsPerRequest: 1, maxImageBytesPerRequest: 1,
     maxImagePixels: 1, priceUsd: () => 0,
     embedImages: (images) => {
       calls.push("image");
@@ -351,7 +351,9 @@ describe("«Перевіряти ознаки через Claude»", () => {
     expect(response.featureChecks).toEqual([{
       status: "ok", model: "claude-haiku-5-5", checked: 3, fits: 1, against: 1, usage: { inputTokens: 900, outputTokens: 40 },
     }]);
-    expect(response.costUsd).toBeCloseTo((900 * 0.1 + 40 * 0.5) / 1_000_000, 12);
+    const check = response.spends.find((spend) => spend.action === "search_feature_check");
+    expect(check).toMatchObject({ provider: "claude", model: "claude-haiku-5-5", inputTokens: 900, outputTokens: 40 });
+    expect(check?.listUsd).toBeCloseTo((900 * 0.1 + 40 * 0.5) / 1_000_000, 12);
   });
 
   it("keeps the order and says why when the answer is out of shape", async () => {

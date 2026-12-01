@@ -1,5 +1,6 @@
 // The source row, its sync_run log and the lease that keeps two imports of one source apart. The lease is a time in
 // source.sync_lease_until, taken with one UPDATE: a crashed import blocks the next one until its lease runs out.
+import { type RunCosts, runCostWrites } from "../costs/ledger.js";
 import type { Prisma, PrismaClient } from "../generated/prisma/client.js";
 import type { SourceInfo } from "../suppliers/types.js";
 import { ImportStopped } from "./errors.js";
@@ -31,8 +32,12 @@ export async function startRun(db: PrismaClient, sourceId: number, kind: "catalo
   return run.id;
 }
 
-export async function finishRun(db: PrismaClient, runId: number, counts: object, error?: string): Promise<void> {
-  await db.syncRun.update({
+// costs: the run's paid AI actions (src/costs/ledger.ts), written with its counts in one transaction, so a run's row
+// never says it paid what the ledger lacks. A ledger row the database refuses must not leave the run "running": the
+// run then closes alone and the log says its costs were lost.
+export async function finishRun(db: PrismaClient, runId: number, counts: object, error?: string,
+  costs?: RunCosts & { log: (line: string) => void }): Promise<void> {
+  const close = () => db.syncRun.update({
     where: { id: runId },
     data: {
       status: error === undefined ? "succeeded" : "failed",
@@ -41,6 +46,17 @@ export async function finishRun(db: PrismaClient, runId: number, counts: object,
       error: error?.slice(0, MAX_ERROR_CHARS) ?? null,
     },
   });
+  const writes = costs ? runCostWrites(db, runId, costs.spends, costs.markup) : [];
+  if (!costs || !writes.length) {
+    await close();
+    return;
+  }
+  try {
+    await db.$transaction([close(), ...writes]);
+  } catch (costsError) {
+    costs.log(`sync_run ${runId}: its AI costs were not written, the run closes without them: ${String(costsError)}`);
+    await close();
+  }
 }
 
 // Taken when free or run out; otherwise says who holds it until when. An earlier import of the source still "running"

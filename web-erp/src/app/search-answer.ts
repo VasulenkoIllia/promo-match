@@ -92,7 +92,6 @@ const RESPONSE_CHECKS: readonly Check[] = [
   ["isComplete", (answer) => typeof answer.isComplete === "boolean"],
   ["hasCloseMatch", (answer) => answer.hasCloseMatch === null || typeof answer.hasCloseMatch === "boolean"],
   ["tookMs", (answer) => isNumber(answer.tookMs)],
-  ["costUsd", (answer) => isNumber(answer.costUsd)],
   ["queryParse", (answer) => isQueryParse(answer.queryParse)],
   ["results", (answer) => Array.isArray(answer.results)],
   ["settings", (answer) => answer.settings === undefined || isObject(answer.settings)],

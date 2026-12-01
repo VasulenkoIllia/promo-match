@@ -23,6 +23,7 @@ export const PATHS = {
   suppliers: "/suppliers",
   users: "/users",
   searchSettings: "/search-settings",
+  costs: "/costs",
 } as const;
 
 type PageId = keyof typeof PATHS;
@@ -55,6 +56,7 @@ function navOf(role: Role, t: Translate, ownCount: number | undefined): NavGroup
     items: [
       { id: "users", label: t("nav.users"), href: PATHS.users, icon: MODULE_ICONS.A2 },
       { id: "searchSettings", label: t("nav.searchSettings"), href: PATHS.searchSettings, icon: ACTION_ICONS.settings },
+      { id: "costs", label: t("nav.costs"), href: PATHS.costs, icon: MODULE_ICONS.E5 },
     ],
   }];
 }

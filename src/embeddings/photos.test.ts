@@ -68,7 +68,7 @@ function photos(count: number): PhotoToEmbed[] {
 // A provider with the real pixel bound of one of ours, a vector for every image
 function fakeProvider(maxImagePixels: number): EmbeddingProvider {
   return {
-    name: "fake/2", dimensions: 2, maxImagesPerRequest: 6, maxTextsPerRequest: 1, maxImageBytesPerRequest: 1024 * 1024,
+    code: "gemini", name: "fake/2", dimensions: 2, maxImagesPerRequest: 6, maxTextsPerRequest: 1, maxImageBytesPerRequest: 1024 * 1024,
     maxImagePixels,
     priceUsd: () => 0,
     embedImages: (images) => Promise.resolve({ vectors: images.map(() => [1, 0]), usage: {} }),

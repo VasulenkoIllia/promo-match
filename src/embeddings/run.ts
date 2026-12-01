@@ -3,6 +3,7 @@
 // a few photos for their size, prints what a run would send and what it would cost at list prices, and writes nothing.
 import { COMPETITOR_PHOTO_CONCURRENCY, hasPhotoHosts, photoHostsVariable } from "../competitors/photos.js";
 import { isCompetitorCode } from "../competitors/supplier-codes.js";
+import type { RunCosts } from "../costs/ledger.js";
 import type { PrismaClient } from "../generated/prisma/client.js";
 import { ImportStopped } from "../import/errors.js";
 import { findSource, finishRun, startRun } from "../import/lock.js";
@@ -34,6 +35,22 @@ export interface EmbedOptions {
   context: FetchContext;
   // PHOTO_STORE_DIR (src/photos/thumbs.ts); undefined: vectors only, no reduced copies
   storeDir: string | undefined;
+  // The owner's markup the ledger writes a run's cost with (src/costs/markup.ts)
+  aiCostMarkup: number;
+}
+
+// A source's run as one action of the ledger of AI costs, by what its budget counted; nothing before the budget counted
+export function embedRunCosts(code: string, provider: EmbeddingProvider, counts: Record<string, unknown>,
+  texts: TextCounts, photos: PhotoCounts, markup: number): RunCosts {
+  const { spentUsd } = counts;
+  if (typeof spentUsd !== "number") return { spends: [], markup };
+  return {
+    spends: [{
+      action: isCompetitorCode(code) ? "competitor_vectors" : "catalog_vectors", provider: provider.code, model: provider.name,
+      photos: photos.sent, textChars: texts.chars, listUsd: spentUsd,
+    }],
+    markup,
+  };
 }
 
 // Photos a dry run downloads per source to learn their size (Voyage prices by pixels)
@@ -177,11 +194,12 @@ async function runSource(db: PrismaClient, code: string, sourceId: number, optio
       throw new ImportStopped(`${code}: ${photosLeft} photos still pending, ${thumbsLeft} without a reduced copy`
         + ` and ${textsLeft} texts without a vector; run again (photo.error says why a photo was deferred)`);
     }
-    await finishRun(db, runId, counts);
+    await finishRun(db, runId, counts, undefined, { ...embedRunCosts(code, provider, counts, texts, photos, options.aiCostMarkup), log });
     log(`${code}: done, sync_run ${runId}`);
   } catch (error) {
     const message = scrub(error instanceof Error ? error.message : String(error), secrets);
-    await finishRun(db, runId, counts, message).catch((closeError: unknown) =>
+    const costs = { ...embedRunCosts(code, provider, counts, texts, photos, options.aiCostMarkup), log };
+    await finishRun(db, runId, counts, message, costs).catch((closeError: unknown) =>
       log(`${code}: sync_run ${runId} not closed: ${scrub(String(closeError), secrets)}`));
     throw error;
   } finally {

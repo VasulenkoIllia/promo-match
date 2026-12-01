@@ -19,6 +19,8 @@
 // model a competitor's page names by code (src/competitors/photo-match.ts); writes nothing:
 //   pnpm run match:photos [--only competitor-a|competitor-b]
 // WORKER=users manages the users (src/auth/users.ts): pnpm run users add <login> [--role admin]
+// WORKER=costs-report prints the owner's report of AI costs at list prices and with the markup, reads only
+// (src/costs/report.ts): pnpm run costs:report [--from YYYY-MM-DD] [--to YYYY-MM-DD]
 import { parseArgs } from "node:util";
 import { runUsers } from "./auth/users.js";
 import { config, ConfigError } from "./config.js";
@@ -30,6 +32,8 @@ import { runCompetitorCategories } from "./competitors/categories.js";
 import { runPhotoMatch } from "./competitors/photo-match.js";
 import { COMPETITOR_CODES, type CompetitorCode, isCompetitorCode } from "./competitors/supplier-codes.js";
 import { translatorFromEnv } from "./competitors/translate.js";
+import { aiCostMarkup } from "./costs/markup.js";
+import { runCostsReport } from "./costs/report.js";
 import { Budget } from "./embeddings/batch.js";
 import { budgetFromEnv, PROVIDER_CODES, providerCodeFromEnv, providerFromEnv } from "./embeddings/provider.js";
 import { runEmbeddings } from "./embeddings/run.js";
@@ -148,11 +152,12 @@ async function runEmbedJob(argv: string[], context: FetchContext): Promise<numbe
     return provider;
   });
   const budget = isDryRun ? undefined : new Budget(budgetFromEnv());
+  const markup = aiCostMarkup();
   const db = openDatabase(context);
   try {
     const isOk = await runEmbeddings(db, {
       codes: await embedCodes(db, options.only), isDryRun, limit: options.limit, isRetryFailed: options["retry-failed"], providers, budget,
-      context, storeDir: config.photoStoreDir,
+      context, storeDir: config.photoStoreDir, aiCostMarkup: markup,
     });
     return isOk ? 0 : 1;
   } finally {
@@ -167,6 +172,7 @@ async function runImportJob(argv: string[], context: FetchContext): Promise<numb
     await onlyAdapter(options.only).probe(context);
     return 0;
   }
+  const markup = aiCostMarkup();
   const db = openDatabase(context);
   try {
     const schedules = await readSchedules(db);
@@ -184,7 +190,7 @@ async function runImportJob(argv: string[], context: FetchContext): Promise<numb
       ? translatorFromEnv(context.secrets) : { translator: undefined, offReason: "" };
     const isOk = await runImport(db, {
       adapters, isDryRun: options["dry-run"], allowMassDeactivation: options["allow-mass-deactivation"], context,
-      translator: translation.translator, translatorOffReason: translation.offReason,
+      translator: translation.translator, translatorOffReason: translation.offReason, aiCostMarkup: markup,
     });
     return isOk ? 0 : 1;
   } finally {
@@ -248,6 +254,16 @@ async function runUsersJob(argv: string[], context: FetchContext): Promise<numbe
   }
 }
 
+async function runCostsReportJob(argv: string[], context: FetchContext): Promise<number> {
+  const db = openDatabase(context);
+  try {
+    await runCostsReport(db, argv, context.log);
+    return 0;
+  } finally {
+    await db.$disconnect();
+  }
+}
+
 async function runPhotoMatchJob(argv: string[], context: FetchContext): Promise<number> {
   const { values } = parseArgs({ args: argv, options: { only: { type: "string" } }, strict: true });
   const { only } = values;
@@ -267,6 +283,7 @@ const JOBS: Record<string, (argv: string[], context: FetchContext) => Promise<nu
   import: runImportJob, embed: runEmbedJob, categories: runCategoriesJob, users: runUsersJob,
   "competitor-categories": runCompetitorCategoriesJob,
   "competitor-photo-match": runPhotoMatchJob,
+  "costs-report": runCostsReportJob,
 };
 
 export async function runWorker(name: string, argv: string[]): Promise<number> {

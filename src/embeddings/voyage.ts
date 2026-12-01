@@ -48,6 +48,7 @@ export function voyageProvider(apiKey: string, baseUrl: string): EmbeddingProvid
     return vectorsOf(await postJson(url, { authorization: `Bearer ${apiKey}` }, body, signal), contents.length);
   };
   return {
+    code: "voyage",
     name: `${MODEL}/${DIMENSIONS}`,
     dimensions: DIMENSIONS,
     maxImagesPerRequest: MAX_IMAGES_PER_REQUEST,

@@ -20,6 +20,7 @@ import {
   fetchSupplierCard as fetchSupplierCardCall, fetchSuppliers as fetchSuppliersCall,
   saveSupplierSettings as saveSupplierSettingsCall, type SettingsInput,
 } from "@/core/suppliers-api";
+import { fetchAiCosts as fetchAiCostsCall } from "@/core/costs-api";
 import {
   type CreatedLink, createInvite as createInviteCall, createReset as createResetCall, fetchUsers as fetchUsersCall,
   type LinkKind, setUserActive as setUserActiveCall,
@@ -145,6 +146,7 @@ export const createInvite = (role: Role) => guarded(() => checkedLink(createInvi
 export const createReset = (userId: number) => guarded(() => checkedLink(createResetCall(userId)));
 export const setUserActive = (userId: number, isActive: boolean) => guarded(() => setUserActiveCall(userId, isActive));
 export const fetchSuppliers = (signal: AbortSignal) => guarded(() => fetchSuppliersCall(signal));
+export const fetchAiCosts = (month: string, signal: AbortSignal) => guarded(() => fetchAiCostsCall(month, signal));
 export const fetchSupplierCard = (code: string, signal: AbortSignal) => guarded(() => fetchSupplierCardCall(code, signal));
 export const saveSupplierSettings = (code: string, input: SettingsInput) =>
   guarded(() => saveSupplierSettingsCall(code, input));

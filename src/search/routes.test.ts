@@ -1,12 +1,13 @@
 import { afterEach, describe, expect, it } from "vitest";
 import { buildApp } from "../app.js";
 import type { AuthOptions } from "../auth/routes.js";
+import type { CostLedger, Spend } from "../costs/ledger.js";
 import { InputRejected, ProviderError } from "../embeddings/api.js";
 import { BudgetReached } from "../embeddings/batch.js";
 import { ModelNotConfigured, SearchTimedOut } from "./errors.js";
 import { createSearchJournal, type JournalEntry, type JournalWrite } from "./journal.js";
 import type { SearchInput } from "./request.js";
-import { loggedSearch, searchFailure } from "./routes.js";
+import { browserAnswer, loggedSearch, searchFailure } from "./routes.js";
 import { CODE_DEFAULT_SETTINGS } from "./settings.js";
 import type { SearchOptions, SearchResponse, SearchService } from "./search.js";
 
@@ -41,7 +42,7 @@ function fakeSearch(answer: () => Promise<SearchResponse>): SearchService & { in
 
 const empty: SearchResponse = {
   model: "gemini-embedding-2/1536", lists: ["text-photo", "text-text"], isComplete: true, hasCloseMatch: null, queryParse: null, tookMs: 5,
-  costUsd: 0, featureChecks: [], results: [],
+  spends: [], featureChecks: [], results: [],
 };
 let app: ReturnType<typeof buildApp> | undefined;
 
@@ -78,7 +79,7 @@ describe("POST /api/search", () => {
     });
     expect(response.statusCode).toBe(200);
     expect(response.json()).toEqual({
-      ...empty, searchId: expect.stringMatching(/^[0-9a-f-]{36}$/) as string,
+      ...browserAnswer(empty), searchId: expect.stringMatching(/^[0-9a-f-]{36}$/) as string,
       settings: { ...CODE_DEFAULT_SETTINGS, isParseQuery: false }, changedSettings: ["isParseQuery"],
     });
     const [input] = service.inputs;
@@ -290,7 +291,8 @@ describe("the journal of searches", () => {
     await journal.settle();
     expect(response.statusCode).toBe(200);
     expect(response.json()).toEqual({
-      ...empty, searchId: expect.stringMatching(/^[0-9a-f-]{36}$/) as string, settings: CODE_DEFAULT_SETTINGS, changedSettings: [],
+      ...browserAnswer(empty), searchId: expect.stringMatching(/^[0-9a-f-]{36}$/) as string, settings: CODE_DEFAULT_SETTINGS,
+      changedSettings: [],
     });
   });
 
@@ -321,5 +323,49 @@ describe("GET /api/search/options", () => {
     app = buildApp({ auth });
     const response = await app.inject({ method: "GET", url: "/api/search/options", headers: SIGNED_IN });
     expect(response.statusCode).toBe(404);
+  });
+});
+
+describe("the costs of a search", () => {
+  const usage = { inputTokens: 900, outputTokens: 40 };
+  const spends: Spend[] = [
+    { action: "search_vectors", provider: "gemini", model: "gemini-embedding-2/1536", photos: 1, textChars: 7, listUsd: 0.000_127 },
+    { action: "search_reading", provider: "claude", model: "claude-haiku-5-5", ...usage, listUsd: 0.000_11 },
+  ];
+  const paid: SearchResponse = {
+    ...empty, spends,
+    queryParse: {
+      status: "ok", model: "claude-haiku-5-5", englishText: "red mug", products: ["red mug"], conditions: [],
+      suggestedFilters: { sharedCategories: [], colors: [], materials: [], price: null }, dropped: [], usage,
+    },
+    featureChecks: [{ status: "ok", model: "claude-haiku-5-5", checked: 48, fits: 3, against: 1, usage }],
+  };
+
+  function searchWith(costs: CostLedger) {
+    app = buildApp({ auth, search: fakeSearch(() => Promise.resolve(paid)), costLedger: costs });
+    return app.inject({ method: "POST", url: "/api/search", headers: SIGNED_IN, payload: { text: "red mug" } });
+  }
+
+  it("writes the paid actions under the answer's searchId, and answers without amounts or tokens", async () => {
+    const recorded: { searchId: string; spends: Spend[] }[] = [];
+    const response = await searchWith({
+      recordSearch: (searchId, each) => {
+        recorded.push({ searchId, spends: each });
+        return Promise.resolve();
+      },
+    });
+    expect(response.statusCode).toBe(200);
+    const answer = response.json<Record<string, unknown> & { searchId: string }>();
+    expect(recorded).toEqual([{ searchId: answer.searchId, spends }]);
+    // Neither the list price nor what it was priced by: the owner's markup could be read from them
+    expect(response.body).not.toMatch(/spends|usd|usage|tokens|markup/i);
+    expect(answer.queryParse).toMatchObject({ status: "ok", englishText: "red mug" });
+    expect(answer.featureChecks).toEqual([{ status: "ok", model: "claude-haiku-5-5", checked: 48, fits: 3, against: 1 }]);
+  });
+
+  it("answers the paid search when the ledger fails", async () => {
+    const response = await searchWith({ recordSearch: () => Promise.reject(new Error("connection lost")) });
+    expect(response.statusCode).toBe(200);
+    expect(response.body).not.toMatch(/spends|usd|usage|tokens|markup/i);
   });
 });

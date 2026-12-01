@@ -20,6 +20,7 @@ const SupplierPage = lazyWithPreload(() => import("@/pages/SupplierPage").then((
 const CatalogPage = lazyWithPreload(() => import("@/pages/CatalogPage").then((m) => m.CatalogPage));
 const UsersPage = lazyWithPreload(() => import("@/pages/UsersPage").then((m) => m.UsersPage));
 const SearchSettingsPage = lazyWithPreload(() => import("@/pages/SearchSettingsPage").then((m) => m.SearchSettingsPage));
+const CostsPage = lazyWithPreload(() => import("@/pages/CostsPage").then((m) => m.CostsPage));
 
 // The check of the session in its own words: a status names itself, the rest gets the kit's own text of its state
 function CheckFailed({ error, onRetry }: { error: unknown; onRetry: () => void }) {
@@ -113,6 +114,8 @@ const router = createBrowserRouter(
           { path: `${PATHS.suppliers}/:code`, element: <SupplierPage /> },
           { path: PATHS.users, element: <AdminOnly><UsersPage /></AdminOnly> },
           { path: PATHS.searchSettings, element: <AdminOnly><SearchSettingsPage /></AdminOnly> },
+          // The admin's alone, and without the owner's margin (decision of the owner 2026-12-01)
+          { path: PATHS.costs, element: <AdminOnly><CostsPage /></AdminOnly> },
           { path: "*", element: <NotFound /> },
         ],
       }],

@@ -34,6 +34,8 @@ export interface PriceInput {
 
 // The embed calls return one vector per input, in input order, each checked by checkVectors (src/embeddings/api.ts)
 export interface EmbeddingProvider {
+  // Whom the calls go to, as EMBED_PROVIDER names it: the ledger of AI costs says so (src/costs/ledger.ts)
+  readonly code: ProviderCode;
   // Stored with every vector: the provider's model and the dimension, e.g. "voyage-multimodal-3.5/1024"
   readonly name: string;
   readonly dimensions: number;

@@ -44,14 +44,17 @@ export interface PhotoCounts {
   stored: number;
   storeFailed: number;
   lost: number;
-  // Calls made to the provider, refused ones included
+  // Calls made to the provider, refused ones included, and the photos they were priced by
   calls: number;
+  sent: number;
   usage: Record<string, number>;
   examples: string[];
 }
 
 export function emptyPhotoCounts(): PhotoCounts {
-  return { embedded: 0, reused: 0, failed: 0, deferred: 0, stored: 0, storeFailed: 0, lost: 0, calls: 0, usage: {}, examples: [] };
+  return {
+    embedded: 0, reused: 0, failed: 0, deferred: 0, stored: 0, storeFailed: 0, lost: 0, calls: 0, sent: 0, usage: {}, examples: [],
+  };
 }
 
 export interface EmbedJob {
@@ -115,6 +118,7 @@ async function embedPictures(job: EmbedJob, pictures: Picture[], counts: PhotoCo
     await job.beforeBatch();
     job.budget.reserve(provider.priceUsd({ imagePixels: items.map((item) => item.pixels), textChars: 0 }));
     counts.calls += 1;
+    counts.sent += items.length;
     const result = await provider.embedImages(items, "document", job.signal);
     addUsage(counts.usage, result.usage);
     return result.vectors;

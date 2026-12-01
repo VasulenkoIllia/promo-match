@@ -8,6 +8,9 @@ import {
   type AuthOptions, refuseCrossSite, registerSessionRoutes, registerSignInRoute, requireAdmin, requireUser,
 } from "./auth/routes.js";
 import { registerCatalogRoutes } from "./catalog/routes.js";
+import type { CostLedger } from "./costs/ledger.js";
+import { registerCostRoutes } from "./costs/routes.js";
+import type { CostsService } from "./costs/store.js";
 import type { CatalogService } from "./catalog/store.js";
 import { registerGradeRoutes } from "./grades/routes.js";
 import type { GradesService } from "./grades/store.js";
@@ -43,6 +46,10 @@ export interface AppOptions {
   searchRatePerMinute?: number;
   // The journal of searches (src/search/journal.ts); unset, the searches are kept nowhere
   searchJournal?: SearchJournal;
+  // The ledger of paid AI calls the searches write to (src/costs/ledger.ts); unset, they write nothing
+  costLedger?: CostLedger;
+  // The admin's «Витрати» page (/api/admin/ai-costs, src/costs/routes.ts); unset, the app has none
+  costs?: CostsService;
   // The search settings (/api/search/settings, the admin's /api/admin/search-settings); unset, the app has neither and a
   // search runs with the code's defaults
   searchSettings?: SearchSettingsService;
@@ -160,7 +167,7 @@ export function buildApp(options: AppOptions = {}): FastifyInstance {
 
   const {
     auth, users, search, searchSettings, ownProducts, grades, suppliers, supplierSettings, catalog, supplierPhotos,
-    archivePhotos, photoStoreDir,
+    archivePhotos, photoStoreDir, costs,
   } = options;
   if (auth) {
     app.decorateRequest("user", null);
@@ -176,7 +183,9 @@ export function buildApp(options: AppOptions = {}): FastifyInstance {
         next();
       });
       registerSessionRoutes(signedIn, auth);
-      if (search) registerSearchRoutes(signedIn, search, options.searchRatePerMinute, options.searchJournal, searchSettings);
+      if (search) {
+        registerSearchRoutes(signedIn, search, options.searchRatePerMinute, options.searchJournal, searchSettings, options.costLedger);
+      }
       if (searchSettings) registerSettingsRoutes(signedIn, searchSettings);
       if (ownProducts) registerOwnProductRoutes(signedIn, ownProducts);
       if (grades) registerGradeRoutes(signedIn, grades);
@@ -186,12 +195,13 @@ export function buildApp(options: AppOptions = {}): FastifyInstance {
       if (archivePhotos) registerPhotoRoutes(signedIn, archivePhotos, ARCHIVE_PHOTO_PATH, "macma");
       if (photoStoreDir) registerStoredPhotoRoute(signedIn, photoStoreDir);
       // A scope inside it: its hook runs after the session's, and every route there is the admin's alone
-      if (users || searchSettings || supplierSettings) {
+      if (users || searchSettings || supplierSettings || costs) {
         void signedIn.register((admin, _adminOptions, adminDone) => {
           admin.addHook("onRequest", requireAdmin);
           if (users) registerAdminRoutes(admin, users);
           if (searchSettings) registerAdminSettingsRoutes(admin, searchSettings);
           if (supplierSettings) registerAdminSupplierRoutes(admin, supplierSettings);
+          if (costs) registerCostRoutes(admin, costs);
           adminDone();
         });
       }

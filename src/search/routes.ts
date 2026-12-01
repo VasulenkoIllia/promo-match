@@ -6,7 +6,9 @@
 //                             the suppliers' category paths and the shared categories with counts, the paths no shared
 //                             category covers
 // An answer carries a searchId of its own: the grades of that search come back with it (src/grades), and the journal of
-// searches keeps the search under it (src/search/journal.ts), written after the answer is made, not waited for.
+// searches keeps the search under it (src/search/journal.ts), written after the answer is made, not waited for. Its paid
+// actions go into the ledger of AI costs under it (src/costs/ledger.ts) before the answer; the answer itself carries no
+// amounts and no tokens, from which the list price and the owner's markup could be read (owner's decision 2026-12-01).
 // Behind the login, registered in the signed-in scope of src/app.ts. A user's paid searches are limited per minute on top
 // of the daily budgets. The body and the reference photo are never logged: Fastify's request line has no body
 // (src/app.ts, requestLine), and an error's message is logged without long base64.
@@ -15,10 +17,11 @@ import type { FastifyInstance } from "fastify";
 import { RateLimiter } from "../auth/rate-limit.js";
 import { signedInUser } from "../auth/routes.js";
 import { InputRejected, ProviderError } from "../embeddings/api.js";
+import type { CostLedger } from "../costs/ledger.js";
 import { BudgetReached } from "../embeddings/batch.js";
 import { ModelNotConfigured, SearchInputError, SearchTimedOut } from "./errors.js";
 import type { FeatureCheck } from "./feature-check.js";
-import { journalEntry, journalFailure, type SearchJournal } from "./journal.js";
+import { journalEntry, journalErrorKind, journalFailure, type SearchJournal } from "./journal.js";
 import type { QueryParse } from "./query-parse.js";
 import {
   parseSearchBody, SEARCH_BODY_LIMIT_BYTES, type SearchBody, searchBodySchema, type SearchInput, searchSettingsOf,
@@ -91,6 +94,17 @@ export function loggedSearch(response: SearchResponse): LoggedSearch {
   return { logged, warnings, isParseRejected: parse?.status === "unavailable" && parse.reason === "rejected" };
 }
 
+// The answer as the browser gets it, field by field, so a field the server adds for itself stays on the server: the
+// spends left out, Claude's tokens taken off the reading and the checks (JSON drops an undefined field)
+export function browserAnswer(response: SearchResponse) {
+  const { model, lists, isComplete, hasCloseMatch, queryParse, tookMs, featureChecks, results } = response;
+  return {
+    model, lists, isComplete, hasCloseMatch, tookMs, results,
+    queryParse: queryParse && { ...queryParse, usage: undefined },
+    featureChecks: featureChecks.map((check) => ({ ...check, usage: undefined })),
+  };
+}
+
 function loggedFailure(error: unknown, input: SearchInput | undefined, statusCode: number): Record<string, unknown> {
   const message = error instanceof Error ? error.message : String(error);
   return {
@@ -99,9 +113,9 @@ function loggedFailure(error: unknown, input: SearchInput | undefined, statusCod
   };
 }
 
-// journal unset: the searches are kept nowhere; settings unset: the code's defaults hold
+// journal unset: the searches are kept nowhere; settings unset: the code's defaults hold; costs unset: no ledger
 export function registerSearchRoutes(app: FastifyInstance, service: SearchService, ratePerMinute = DEFAULT_RATE_PER_MINUTE,
-  journal?: SearchJournal, settings?: Pick<SearchSettingsService, "read">): void {
+  journal?: SearchJournal, settings?: Pick<SearchSettingsService, "read">, costs?: CostLedger): void {
   const limiter = new RateLimiter(ratePerMinute, MINUTE_MS);
 
   app.post<{ Body: SearchBody }>("/api/search", {
@@ -140,11 +154,16 @@ export function registerSearchRoutes(app: FastifyInstance, service: SearchServic
       if (isParseRejected) request.log.error({ searchId, ...logged }, `search: ${warnings.join("; ")}`);
       else if (warnings.length) request.log.warn({ searchId, ...logged }, `search: ${warnings.join("; ")}`);
       else request.log.info({ searchId, ...logged }, "search");
+      // A failed write of the costs loses their rows, not the paid answer: the log keeps them (the server's, the owner's)
+      await costs?.recordSearch(searchId, response.spends).catch((error: unknown) => {
+        request.log.error({ searchId, spends: response.spends, error: journalErrorKind(error) },
+          "ai costs: the search's costs were not written");
+      });
       // A failed write loses the row, not the answer, and says so in the log
       void journal?.record(() => journalEntry(searchId, userId, searched, response, used)).catch((error: unknown) => {
         request.log.error(journalFailure(searchId, error), "search journal: the search was not written");
       });
-      return { searchId, ...response, settings: used, changedSettings: changed };
+      return { searchId, ...browserAnswer(response), settings: used, changedSettings: changed };
     } catch (error) {
       const failure = searchFailure(error, signal);
       if (!failure) throw error;

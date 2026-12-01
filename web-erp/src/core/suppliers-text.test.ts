@@ -152,10 +152,10 @@ describe("runResultText", () => {
     expect(runTimeText({ ...run, finishedAt: null })).toBe(momentText(STARTED));
   });
 
-  it("says what an embeddings run embedded and spent", () => {
+  it("says what an embeddings run embedded, not what it cost", () => {
     const embed: RunView = {
-      ...run, kind: "embed", models: null, discountPercent: null, embedded: { provider: "gemini", photos: 1200, texts: 4, spentUsd: 0.5 },
+      ...run, kind: "embed", models: null, discountPercent: null, embedded: { provider: "gemini", photos: 1200, texts: 4 },
     };
-    expect(runResultText(embed)).toBe(`Фото ${n(1200)}, тексти 4, $${n(0.5)} за прайсом`);
+    expect(runResultText(embed)).toBe(`Фото ${n(1200)}, тексти 4`);
   });
 });

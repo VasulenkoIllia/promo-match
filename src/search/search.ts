@@ -5,6 +5,7 @@
 // named put first, then the models' details.
 import { type CategoryEntry, loadTaxonomy } from "../categories/taxonomy.js";
 import { ConfigError } from "../config.js";
+import type { Spend } from "../costs/ledger.js";
 import { Budget } from "../embeddings/batch.js";
 import { type EmbeddingProvider, providerFromEnv } from "../embeddings/provider.js";
 import type { PrismaClient } from "../generated/prisma/client.js";
@@ -16,7 +17,7 @@ import {
 } from "./conditions.js";
 import { colorVariants, readColorPhotos } from "./color-photos.js";
 import { measuredQuery } from "./confidence.js";
-import { checkFeatures, checksUsd, type FeatureCheck, type FeatureChecker, NO_UNWANTED, type Unwanted } from "./feature-check.js";
+import { checkFeatures, type FeatureCheck, type FeatureChecker, NO_UNWANTED, type Unwanted } from "./feature-check.js";
 import {
   DEFAULT_SEARCH_MODEL, SEARCH_MODEL_NAMES, SEARCH_MODELS, type SearchModelName, TEXT_VARIANTS, type TextVariantName,
 } from "./models.js";
@@ -27,11 +28,12 @@ import {
 import { ModelNotConfigured, SearchInputError, SearchTimedOut } from "./errors.js";
 import { sinkOtherTypes } from "./other-types.js";
 import { correctHubs, type Hubness } from "./hubness.js";
-import { type QueryParse, type QueryParser, readingUsd } from "./query-parse.js";
+import { type QueryParse, type QueryParser } from "./query-parse.js";
 import type { ColorGroup, Conditions } from "./query-parse-contract.js";
 import { type QueryImage, type SearchInput, searchedLists } from "./request.js";
 import { assembleResults, type SearchResult } from "./results.js";
 import { DEFAULT_SCOPE } from "./scope.js";
+import { NO_VECTORS, searchSpends, type VectorSpend, vectorSpendOf } from "./spends.js";
 import {
   type CandidateQuery, countCandidates, EXACT_MAX_ROWS, type FilterOptions, type FreshRuns, type ListKind, type ListScan,
   type NearestQuery, readCodeMatches, readFreshRuns, readModelColors, readModelFacts, readModels, readModelsInCategories,
@@ -193,9 +195,8 @@ export interface SearchResponse {
   // The text as Claude read it, with the filters it suggests; null when no list uses the text or the parse is off
   queryParse: QueryParse | null;
   tookMs: number;
-  // What this search paid at list prices: the vectors of the query, Claude's reading and its feature checks. An
-  // estimate, not the bill
-  costUsd: number;
+  // What this search paid at list prices, by action (src/search/spends.ts): the server's own, never sent to the browser
+  spends: Spend[];
   // Claude's check of the features of each product's first models (src/search/feature-check.ts); empty when the setting
   // is off or no product has a phrase
   featureChecks: FeatureCheck[];
@@ -324,7 +325,7 @@ async function resolveSharedCategories(db: PrismaClient, codes: string[]): Promi
 interface QueryReading {
   // One set per product of the text, the reference photo on the first; one set when the text names no products
   vectorSets: QueryVectors[];
-  embeddingUsd: number;
+  vectors: VectorSpend;
   // What is asked of each of those products
   conditions: Conditions[];
   queryParse: QueryParse | null;
@@ -363,13 +364,14 @@ async function readQuery(embedder: QueryEmbedder, parser: TextParser | undefined
   const namedCategories = categoriesOfText(input, text, queryParse, categories);
   const isTextEmpty = namedCategories.length > 0 || (hasCodeHits && isRead && !products.length);
   const [firstProduct, ...otherProducts] = isTextEmpty ? [undefined] : products.length ? products : [text];
-  const vectorSets = await embedder.embed(input.model, [
+  const inputs: QueryInput[] = [
     { images: lists.some((name) => name.startsWith("image-")) ? queryImagesOf(input) : undefined, text: firstProduct },
     ...otherProducts.map((product) => ({ text: product })),
-  ], signal);
+  ];
+  const vectorSets = await embedder.embed(input.model, inputs, signal);
   const conditions = isRead && queryParse.conditions.length ? queryParse.conditions.slice(0, isRefined ? 1 : undefined) : [NO_CONDITIONS];
   return {
-    vectorSets, embeddingUsd: vectorSets.reduce((sum, { priceUsd }) => sum + priceUsd, 0), conditions, queryParse, namedCategories,
+    vectorSets, vectors: vectorSpendOf(inputs, vectorSets), conditions, queryParse, namedCategories,
     lists: isTextEmpty ? lists.filter((name) => !name.startsWith("text-")) : lists,
     phrases: isTextEmpty || !products.length ? [undefined] : products, isRefined,
   };
@@ -554,9 +556,9 @@ export function createSearchService(db: PrismaClient, embedder: QueryEmbedder, p
       };
       const listRows = input.isAllPhotos ? ALL_PHOTOS_LIST_ROWS : LIST_ROWS;
       // The candidates are counted while the query is read and embedded; codes alone leave nothing to read
-      const [{ vectorSets, embeddingUsd, conditions, queryParse, lists, namedCategories, phrases, isRefined }, scans] = await Promise.all([
+      const [{ vectorSets, vectors, conditions, queryParse, lists, namedCategories, phrases, isRefined }, scans] = await Promise.all([
         inputLists.length ? readQuery(embedder, parser, searched, inputLists, hits.length > 0, categories, signal)
-          : { vectorSets: [{}], embeddingUsd: 0, conditions: [NO_CONDITIONS], queryParse: null, lists: inputLists, namedCategories: [],
+          : { vectorSets: [{}], vectors: NO_VECTORS, conditions: [NO_CONDITIONS], queryParse: null, lists: inputLists, namedCategories: [],
             phrases: [undefined], isRefined: false },
         listScans(db, candidates, listRows, [...new Set(inputLists.map(kindOf))]),
       ]);
@@ -606,7 +608,7 @@ export function createSearchService(db: PrismaClient, embedder: QueryEmbedder, p
         hasCloseMatch,
         queryParse,
         tookMs: Math.round(performance.now() - started),
-        costUsd: embeddingUsd + readingUsd(queryParse) + checksUsd(checks),
+        spends: searchSpends(input.model, vectors, queryParse, checks),
         featureChecks: checks,
         results: assembleResults(fused, models, variants, photos, conditionMatches(fused, conditions, facts),
           measuredQuery(input.model, input.text, lists, queryParse, hasCloseMatch), { colors, photos: colorPhotos }),

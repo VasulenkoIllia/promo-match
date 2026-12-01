@@ -50,14 +50,15 @@ export function planTexts(rows: ModelTextRow[], shape: TextShape = modelText): T
 export interface TextCounts {
   embedded: number;
   failed: number;
-  // Calls made to the provider, refused ones included
+  // Calls made to the provider, refused ones included, and the characters they were priced by
   calls: number;
+  chars: number;
   usage: Record<string, number>;
   examples: string[];
 }
 
 export function emptyTextCounts(): TextCounts {
-  return { embedded: 0, failed: 0, calls: 0, usage: {}, examples: [] };
+  return { embedded: 0, failed: 0, calls: 0, chars: 0, usage: {}, examples: [] };
 }
 
 export async function readTextPlan(job: Pick<EmbedJob, "db" | "sourceId">, embeddingModel: string,
@@ -79,6 +80,7 @@ export async function embedTexts(job: EmbedJob, counts: TextCounts,
       const chars = items.reduce((sum, item) => sum + textChars(item.input), 0);
       job.budget.reserve(provider.priceUsd({ imagePixels: [], textChars: chars }));
       counts.calls += 1;
+      counts.chars += chars;
       const answer = await provider.embedTexts(items.map((item) => item.input), "document", job.signal);
       addUsage(counts.usage, answer.usage);
       return answer.vectors;

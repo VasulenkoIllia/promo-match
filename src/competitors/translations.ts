@@ -93,17 +93,24 @@ export interface SnapshotTranslation {
   beforeCall?: () => Promise<void>;
 }
 
+export function emptyTranslationCounts(): TranslationCounts {
+  return { ...emptyTranslateCounts(), texts: 0, cached: 0, left: 0 };
+}
+
 function usd(value: number): string {
   return `$${value.toFixed(USD_DIGITS)}`;
 }
 
+// counts: filled as the calls are paid, so a run stopped halfway still has what it paid (src/import/run.ts)
 export async function translateSnapshot(db: PrismaClient, code: string, snapshot: CatalogSnapshot,
-  options: SnapshotTranslation): Promise<{ snapshot: CatalogSnapshot; counts: TranslationCounts }> {
+  options: SnapshotTranslation, counts: TranslationCounts = emptyTranslationCounts()):
+  Promise<{ snapshot: CatalogSnapshot; counts: TranslationCounts }> {
   const { log, translator } = options;
   const texts = textsOf(snapshot);
   const cached = await readCachedTranslations(db, texts.map((text) => text.sha256));
   const missing = texts.filter((text) => !cached.has(text.sha256));
-  const counts: TranslationCounts = { ...emptyTranslateCounts(), texts: texts.length, cached: cached.size, left: 0 };
+  // left: all still German until the calls say otherwise, so a run stopped halfway does not say none is left
+  Object.assign(counts, { texts: texts.length, cached: cached.size, left: missing.length });
   let found = new Map<string, string>();
   if (missing.length && options.isDryRun) {
     const priceUsd = batchesOfTexts(missing).reduce((sum, batch) => sum + batchPriceUsd(batch), 0);

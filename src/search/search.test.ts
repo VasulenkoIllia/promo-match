@@ -8,11 +8,19 @@ import { ModelNotConfigured } from "./errors.js";
 import type { QueryParse, QueryParser } from "./query-parse.js";
 import type { Conditions } from "./query-parse-contract.js";
 import { searchInput, type SearchInput } from "./request.js";
-import { canTellCloseness, createSearchService, DailyBudget, exactMaxRows, QueryEmbedder } from "./search.js";
+import { canTellCloseness, createSearchService, DailyBudget, exactMaxRows, QueryEmbedder, type SearchResponse } from "./search.js";
 import { EXACT_MAX_ROWS } from "./store.js";
 
 // config.ts reads DATABASE_URL on import; the search itself does not need it here
 vi.mock("../config.js", () => ({ ConfigError: class extends Error {}, required: () => "" }));
+
+// USD at 12 places, where sums of floats agree
+const usd = (value: number) => Math.round(value * 1e12) / 1e12;
+
+// What a search paid at list prices, by its paid actions (src/search/spends.ts)
+function usdByAction(response: SearchResponse): Record<string, number> {
+  return Object.fromEntries(response.spends.filter((spend) => spend.listUsd > 0).map((spend) => [spend.action, usd(spend.listUsd)]));
+}
 
 describe("DailyBudget", () => {
   it("stops a call past the day's limit and starts again the next day", () => {
@@ -29,7 +37,7 @@ describe("DailyBudget", () => {
 function fakeProvider(name: string): EmbeddingProvider & { calls: string[] } {
   const calls: string[] = [];
   return {
-    calls, name, dimensions: 2, maxImagesPerRequest: 1, maxTextsPerRequest: 1, maxImageBytesPerRequest: 1, maxImagePixels: 1,
+    calls, code: "gemini", name, dimensions: 2, maxImagesPerRequest: 1, maxTextsPerRequest: 1, maxImageBytesPerRequest: 1, maxImagePixels: 1,
     priceUsd: ({ imagePixels, textChars }) => imagePixels.length * 0.0001 + textChars * 0.000_001,
     embedImages: (_images, role) => {
       calls.push(`image ${role}`);
@@ -345,8 +353,8 @@ describe("QueryEmbedder", () => {
 
     it("pays for nothing when the text is codes alone", async () => {
       const { provider, texts, response } = searchText("IT3787-09");
-      const { lists, queryParse, costUsd } = await response;
-      expect([lists, queryParse, costUsd]).toEqual([[], null, 0]);
+      const answer = await response;
+      expect([answer.lists, answer.queryParse, usdByAction(answer)]).toEqual([[], null, {}]);
       expect([provider.calls, texts]).toEqual([[], []]);
     });
 
@@ -387,19 +395,25 @@ describe("QueryEmbedder", () => {
       return { provider, response: service.search(searchInput({ ...input, filters: {} }), AbortSignal.timeout(1000)) };
     };
 
-    it("adds what the vectors and Claude's reading cost, and nothing for a reading kept from before", async () => {
+    it("gives what the vectors and Claude's reading cost apart, and nothing for a reading kept from before", async () => {
       const { parser } = fakeParser(englishParse);
       const vectorUsd = "red ceramic mug".length * 0.000_001;
       const readUsd = (900 * 0.1 + 40 * 0.5) / 1_000_000;
-      expect((await run(parser, { text: "чашка" }).response).costUsd).toBeCloseTo(vectorUsd + readUsd, 12);
+      const answer = await run(parser, { text: "чашка" }).response;
+      expect(answer.spends.map((spend) => ({ ...spend, listUsd: usd(spend.listUsd) }))).toEqual([
+        { action: "search_vectors", provider: "gemini", model: "gemini-embedding-2/1536", photos: 0, textChars: 15, listUsd: usd(vectorUsd) },
+        { action: "search_reading", provider: "claude", model: "claude-haiku-5-5", inputTokens: 900, outputTokens: 40, listUsd: usd(readUsd) },
+      ]);
       const kept = fakeParser({ ...englishParse, usage: null }).parser;
-      expect((await run(kept, { text: "чашка" }).response).costUsd).toBeCloseTo(vectorUsd, 12);
+      expect(usdByAction(await run(kept, { text: "чашка" }).response)).toEqual({ search_vectors: usd(vectorUsd) });
     });
 
     it("counts every product's vector and the photo's", async () => {
       const { parser } = fakeParser({ ...englishParse, products: ["mug", "pen"], usage: null });
       const vectorsUsd = (3 + 3) * 0.000_001 + 0.0001;
-      expect((await run(parser, { text: "чашка і ручка", image }).response).costUsd).toBeCloseTo(vectorsUsd, 12);
+      const [vectors] = (await run(parser, { text: "чашка і ручка", image }).response).spends;
+      expect(vectors).toMatchObject({ photos: 1, textChars: 6 });
+      expect(vectors?.listUsd).toBeCloseTo(vectorsUsd, 12);
     });
 
     it("embeds the English text and returns the parse with its suggestions, applied to nothing", async () => {
@@ -426,7 +440,7 @@ describe("QueryEmbedder", () => {
       };
       const { provider, response } = run(fakeParser(unavailable).parser, { text: "червона чашка" });
       expect((await response).queryParse).toEqual(unavailable);
-      expect((await response).costUsd).toBeCloseTo("червона чашка".length * 0.000_001, 12);
+      expect(usdByAction(await response)).toEqual({ search_vectors: usd("червона чашка".length * 0.000_001) });
       expect(provider.calls).toEqual(["text query червона чашка"]);
     });
 
@@ -448,11 +462,11 @@ describe("QueryEmbedder", () => {
 
       it("adds no lists and no paid text: the photo's vector and Claude's reading are the whole cost", async () => {
         const { provider, response } = run(fakeParser(word).parser, { text: "чашка", image });
-        const { lists, queryParse, costUsd } = await response;
-        expect(lists).toEqual(["image-photo", "image-text"]);
-        expect(queryParse).toEqual(word);
+        const answer = await response;
+        expect(answer.lists).toEqual(["image-photo", "image-text"]);
+        expect(answer.queryParse).toEqual(word);
         expect(provider.calls).toEqual(["image query"]);
-        expect(costUsd).toBeCloseTo(0.0001 + (900 * 0.1 + 40 * 0.5) / 1_000_000, 12);
+        expect(usdByAction(answer)).toEqual({ search_vectors: usd(0.0001), search_reading: usd((900 * 0.1 + 40 * 0.5) / 1_000_000) });
       });
 
       it("keeps its lists with the rule off, without a photo, and for a text with a trait of its own", async () => {

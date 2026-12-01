@@ -47,9 +47,8 @@ describe("parse notes", () => {
 });
 
 describe("featureCheckText", () => {
-  const usage = { inputTokens: 1, outputTokens: 1 };
   const ok = (checked: number, fits: number, against: number): FeatureCheck =>
-    ({ status: "ok", model: "claude", checked, fits, against, usage });
+    ({ status: "ok", model: "claude", checked, fits, against });
   const unavailable = (reason: string): FeatureCheck =>
     ({ status: "unavailable", model: "claude", reason, message: "x" }) as FeatureCheck;
 
@@ -99,19 +98,17 @@ describe("prices", () => {
 
 describe("results summary", () => {
   it("agrees the count with its noun", () => {
-    expect(plain(text.results.summary(1, 1250, "m", 0))).toBe("1 модель за 1,3 с, m, без оплати.");
-    expect(plain(text.results.summary(3, 900, "m", 0))).toBe("3 моделі за 0,9 с, m, без оплати.");
-    expect(plain(text.results.summary(24, 400, "m", 0))).toBe("24 моделі за 0,4 с, m, без оплати.");
-    expect(plain(text.results.summary(25, 400, "m", 0))).toBe("25 моделей за 0,4 с, m, без оплати.");
-    expect(plain(text.results.summary(11, 400, "m", 0))).toBe("11 моделей за 0,4 с, m, без оплати.");
-    expect(plain(text.results.summary(21, 400, "m", 0))).toBe("21 модель за 0,4 с, m, без оплати.");
-    expect(plain(text.results.summary(0, 400, "m", 0))).toBe("0 моделей за 0,4 с, m, без оплати.");
+    expect(plain(text.results.summary(1, 1250, "m"))).toBe("1 модель за 1,3 с, m.");
+    expect(plain(text.results.summary(3, 900, "m"))).toBe("3 моделі за 0,9 с, m.");
+    expect(plain(text.results.summary(24, 400, "m"))).toBe("24 моделі за 0,4 с, m.");
+    expect(plain(text.results.summary(25, 400, "m"))).toBe("25 моделей за 0,4 с, m.");
+    expect(plain(text.results.summary(11, 400, "m"))).toBe("11 моделей за 0,4 с, m.");
+    expect(plain(text.results.summary(21, 400, "m"))).toBe("21 модель за 0,4 с, m.");
+    expect(plain(text.results.summary(0, 400, "m"))).toBe("0 моделей за 0,4 с, m.");
   });
 
-  it("gives what a search cost, down to what four places can show", () => {
-    expect(plain(text.results.summary(24, 400, "m", 0.000_85))).toBe("24 моделі за 0,4 с, m, $0,0009 за прайсом.");
-    expect(plain(text.results.summary(24, 400, "m", 0.0123))).toBe("24 моделі за 0,4 с, m, $0,0123 за прайсом.");
-    expect(plain(text.results.summary(24, 400, "m", 0.000_02))).toBe("24 моделі за 0,4 с, m, менше $0,0001 за прайсом.");
+  it("says nothing of what a search cost: the admin's «Витрати» page has it with the markup", () => {
+    expect(plain(text.results.summary(24, 400, "m"))).not.toMatch(/[$]|прайс|оплат/);
   });
 
   it("gives the confidence as a percent and a word", () => {

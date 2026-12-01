@@ -44,8 +44,6 @@ const MATCH_WORDS: Record<Match, string> = { fits: "підходить", unknown
 const OFFER_WORDS: Record<OfferKind, string> = { promotion: "Акція", sale: "Розпродаж" };
 
 const SECONDS_IN_MS = 1000;
-// Below this a cost reads «менше»: amounts shows four places, and a short text's vector alone would round to zero
-const SMALLEST_COST_USD = 0.0001;
 const numbers = new Intl.NumberFormat("uk-UA");
 const amounts = new Intl.NumberFormat("uk-UA", { minimumFractionDigits: 2, maximumFractionDigits: 4 });
 const seconds = new Intl.NumberFormat("uk-UA", { maximumFractionDigits: 1 });
@@ -60,12 +58,6 @@ export interface PluralForms {
 export function plural(count: number, forms: PluralForms): string {
   const rule = plurals.select(count);
   return `${numbers.format(count)} ${rule === "one" ? forms.one : rule === "few" ? forms.few : forms.many}`;
-}
-
-function costText(usd: number): string {
-  if (usd === 0) return "без оплати";
-  const amount = `$${amounts.format(Math.max(usd, SMALLEST_COST_USD))}`;
-  return usd < SMALLEST_COST_USD ? `менше ${amount} за прайсом` : `${amount} за прайсом`;
 }
 
 export function formatNumber(value: number): string {
@@ -308,8 +300,8 @@ export const text = {
   },
   results: {
     heading: "Результати",
-    summary: (count: number, tookMs: number, model: string, costUsd: number) =>
-      `${plural(count, { one: "модель", few: "моделі", many: "моделей" })} за ${seconds.format(tookMs / SECONDS_IN_MS)} с, ${model}, ${costText(costUsd)}.`,
+    summary: (count: number, tookMs: number, model: string) =>
+      `${plural(count, { one: "модель", few: "моделі", many: "моделей" })} за ${seconds.format(tookMs / SECONDS_IN_MS)} с, ${model}.`,
     count: "Показати",
     order: "Порядок показаних",
     orders: {

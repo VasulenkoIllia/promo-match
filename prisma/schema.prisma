@@ -737,8 +737,73 @@ model SyncRun {
   counts     Json       @default("{}")
   error      String?
 
-  source Source @relation(fields: [sourceId], references: [id])
+  source  Source   @relation(fields: [sourceId], references: [id])
+  aiCosts AiCost[]
 
   @@index([sourceId, startedAt])
   @@map("sync_run")
+}
+
+// Where a paid AI call went (src/costs/ledger.ts). GPT is not used in the project.
+enum AiProvider {
+  claude
+  gemini
+  voyage
+
+  @@map("ai_provider")
+}
+
+// What the call was for (src/costs/ledger.ts, the screen's names in web-erp/src/core/costs-text.ts)
+enum AiAction {
+  // A search's text read by Claude (src/search/query-parse.ts)
+  search_reading
+  // The vectors of a search's photos and text (src/search/search.ts, QueryEmbedder)
+  search_vectors
+  // Claude's check of the features of a search's first models (src/search/feature-check.ts)
+  search_feature_check
+  // The vectors of a supplier's photos and texts, the nightly embeddings run (src/embeddings/run.ts)
+  catalog_vectors
+  // A competitor's German texts in English at its import (src/competitors/translate.ts)
+  competitor_translation
+  // The vectors of a competitor's photos and texts (src/embeddings/run.ts)
+  competitor_vectors
+
+  @@map("ai_action")
+}
+
+// The ledger of paid AI calls (owner's decision 2026-12-01, docs/decisions.md): one row per paid action, at list prices,
+// with the owner's markup (AI_COST_MARKUP) as it was when the action ran, so a later markup changes no past amount. The
+// client's admin sees list_usd × markup only (/api/admin/ai-costs); list_usd, the markup and the units stay on the
+// server (pnpm run costs:report). No login and no query text: a search is its search_id alone. Never pruned, unlike the
+// journal of searches. CHECK constraints of migration ai_cost, which Prisma does not model: the units and the amount not
+// negative, the markup 1 or more, a search's action with its search_id, a run's with its sync_run_id.
+model AiCost {
+  id           Int        @id @default(autoincrement())
+  createdAt    DateTime   @default(now()) @map("created_at") @db.Timestamptz
+  action       AiAction
+  provider     AiProvider
+  // The provider's model: claude-haiku-5-5, gemini-embedding-2/1536
+  model        String
+  // Claude's tokens as the API counted them
+  inputTokens  Int        @default(0) @map("input_tokens")
+  outputTokens Int        @default(0) @map("output_tokens")
+  // The photos and the characters of texts an embedding provider was paid for
+  photos       Int        @default(0)
+  textChars    Int        @default(0) @map("text_chars")
+  // At list prices, as the code that made the call counted it (src/embeddings/gemini.ts, src/search/query-parse.ts)
+  listUsd      Decimal    @map("list_usd") @db.Decimal(18, 10)
+  markup       Decimal    @db.Decimal(8, 4)
+  // The search of search_journal while the journal keeps it (no foreign key, as result_grade: the journal deletes a
+  // search after 90 days, the ledger keeps it)
+  searchId     String?    @map("search_id") @db.Uuid
+  syncRunId    Int?       @map("sync_run_id")
+
+  syncRun SyncRun? @relation(fields: [syncRunId], references: [id], onDelete: Restrict)
+
+  // One row per action of a search or a run: a run closed twice writes its amounts over its row
+  @@unique([searchId, action])
+  @@unique([syncRunId, action])
+  // The period of the screen and the report
+  @@index([createdAt])
+  @@map("ai_cost")
 }

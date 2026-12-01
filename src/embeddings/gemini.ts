@@ -53,6 +53,7 @@ export function geminiProvider(apiKey: string, baseUrl = GEMINI_DEFAULT_URL): Em
     return vectorsOf(await postJson(url, { "x-goog-api-key": apiKey }, body, signal), parts.length);
   };
   return {
+    code: "gemini",
     name: `${MODEL}/${DIMENSIONS}`,
     dimensions: DIMENSIONS,
     maxImagesPerRequest: MAX_IMAGES_PER_REQUEST,

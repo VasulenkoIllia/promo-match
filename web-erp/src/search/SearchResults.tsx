@@ -157,7 +157,7 @@ export function SearchResults({ state, categories, query, photos, isBusy, onAppl
       <div className="flex flex-wrap items-end justify-between gap-3">
         <p className="text-sm" role="status">
           {isPending ? text.search.pending
-            : shown ? text.results.summary(visibleCount, shown.response.tookMs, shown.response.model, shown.response.costUsd) : null}
+            : shown ? text.results.summary(visibleCount, shown.response.tookMs, shown.response.model) : null}
         </p>
         <Controls
           order={order}

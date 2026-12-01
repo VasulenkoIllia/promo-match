@@ -7,7 +7,7 @@ const FINISHED = new Date("2026-11-29T00:31:00Z");
 function row(patch: Partial<CardRunRow> = {}): CardRunRow {
   return {
     id: 7, kind: "catalog", status: "succeeded", startedAt: STARTED, finishedAt: FINISHED, planModels: null, deactivated: null,
-    discountPercent: null, provider: null, photosEmbedded: null, textsEmbedded: null, spentUsd: null, error: null, ...patch,
+    discountPercent: null, provider: null, photosEmbedded: null, textsEmbedded: null, error: null, ...patch,
   };
 }
 
@@ -24,10 +24,11 @@ describe("runView", () => {
     expect(runView(row({ status: "failed", planModels: { created: 2 }, deactivated: { models: 0 } })).models).toBeNull();
   });
 
-  it("shows what an embeddings run embedded and spent", () => {
-    const view = runView(row({ kind: "embed", provider: "gemini", photosEmbedded: 120, textsEmbedded: 4, spentUsd: 0.015 }));
+  it("shows what an embeddings run embedded, never what it cost at list prices", () => {
+    const view = runView(row({ kind: "embed", provider: "gemini", photosEmbedded: 120, textsEmbedded: 4 }));
     expect(view).toMatchObject({ kind: "embed", models: null, discountPercent: null,
-      embedded: { provider: "gemini", photos: 120, texts: 4, spentUsd: 0.015 } });
+      embedded: { provider: "gemini", photos: 120, texts: 4 } });
+    expect(view.embedded).not.toHaveProperty("spentUsd");
   });
 });
 
@@ -40,5 +41,10 @@ describe("errorStart", () => {
     expect(cut?.endsWith("…")).toBe(true);
     expect(errorStart("  ")).toBeNull();
     expect(errorStart(null)).toBeNull();
+  });
+
+  it("shows no amount at list prices", () => {
+    expect(errorStart("budget reached: spent $4.9985 of $5, the next call costs $0.0012 (EMBED_BUDGET_USD)")).toBe(
+      "budget reached: spent $… of $…, the next call costs $… (EMBED_BUDGET_USD)");
   });
 });

@@ -1,13 +1,14 @@
 import { BadRequestError } from "@anthropic-ai/sdk";
 import { describe, expect, it, vi } from "vitest";
 import { Budget } from "../embeddings/batch.js";
+import type { PrismaClient } from "../generated/prisma/client.js";
 import type { CreateMessage } from "../search/query-parse.js";
 import type { CatalogSnapshot, ModelInput, VariantInput } from "../suppliers/types.js";
 import {
   batchesOfTexts, batchPriceUsd, emptyTranslateCounts, readTranslations, requestOf, type SourceText, Translator,
-  translatorFromEnv,
+  translationSpends, translatorFromEnv,
 } from "./translate.js";
-import { textsOf, withTranslations } from "./translations.js";
+import { emptyTranslationCounts, textsOf, translateSnapshot, withTranslations } from "./translations.js";
 
 // config.ts reads DATABASE_URL on import; the translations need only its ConfigError
 vi.mock("../config.js", () => ({ ConfigError: class extends Error {}, required: () => "" }));
@@ -90,7 +91,11 @@ describe("Translator", () => {
     const found = await new Translator(create, new Budget(1, "TRANSLATE_BUDGET_USD")).translate(texts, counts, new AbortController().signal);
     expect(calls).toEqual([50, 10]);
     expect(found.get("h3")).toBe("TEXT 3");
-    expect(counts).toMatchObject({ calls: 2, translated: 60, failed: 0, spentUsd: 0.0003 });
+    expect(counts).toMatchObject({ calls: 2, translated: 60, failed: 0, spentUsd: 0.0003, inputTokens: 2_000, outputTokens: 200 });
+    expect(translationSpends(counts)).toEqual([{
+      action: "competitor_translation", provider: "claude", model: "claude-haiku-5-5", inputTokens: 2_000, outputTokens: 200,
+      listUsd: 0.0003,
+    }]);
   });
 
   it("leaves a batch answered out of shape German and goes on", async () => {
@@ -182,5 +187,35 @@ describe("textsOf and withTranslations", () => {
     expect(translated.models[0]?.description).toEqual({ de: "Keramik" });
     expect(translated.models[0]?.variants.map((each) => each.color)).toEqual([{ de: "Blau", en: "blue" }, { de: "Blau", en: "blue" }]);
     expect(translated.models[2]?.name).toEqual({ de: "Mug", en: "Mug" });
+  });
+});
+
+describe("translateSnapshot", () => {
+  it("leaves what a stopped translation paid in the run's counts", async () => {
+    const controller = new AbortController();
+    // The run is stopped (SIGTERM) as the first batch is kept
+    const db = {
+      $queryRaw: () => Promise.resolve([]),
+      $executeRaw: () => {
+        controller.abort(new Error("SIGTERM"));
+        return Promise.resolve(0);
+      },
+    } as unknown as PrismaClient;
+    const catalog = snapshot(Array.from({ length: 60 }, (_, index) => model(`${index}`, { name: { de: `Text ${index}` } })));
+    const counts = emptyTranslationCounts();
+    // The first batch answered and paid; the second still waits for its answer when the run is stopped
+    const { create: answer } = fakeCreate();
+    let calls = 0;
+    const create: CreateMessage = (body, signal) => {
+      calls += 1;
+      if (calls === 1) return answer(body, signal);
+      return new Promise((_, reject) => controller.signal.addEventListener("abort", () => reject(new Error("aborted"))));
+    };
+    const translator = new Translator(create, new Budget(1, "TRANSLATE_BUDGET_USD"));
+    await expect(translateSnapshot(db, "competitor-a", catalog,
+      { translator, offReason: "", isDryRun: false, log: vi.fn(), signal: controller.signal }, counts)).rejects.toThrow("SIGTERM");
+    expect(counts).toMatchObject({ texts: 60, left: 60 });
+    expect(counts.spentUsd).toBeGreaterThan(0);
+    expect(translationSpends(counts)).toMatchObject([{ action: "competitor_translation", listUsd: counts.spentUsd }]);
   });
 });

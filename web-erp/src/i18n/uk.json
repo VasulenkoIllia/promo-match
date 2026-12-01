@@ -18,7 +18,8 @@
     "searchShort": "Пошук",
     "catalogShort": "Каталог",
     "ownProductsShort": "Свої",
-    "suppliersShort": "Постачальники"
+    "suppliersShort": "Постачальники",
+    "costs": "Витрати"
   },
   "session": {
     "checking": "Перевіряю вхід...",
@@ -95,6 +96,32 @@
     "actionFailed": "{{login}}: {{message}}",
     "resetDisabled": "Цього користувача щойно вимкнули: спершу увімкніть його, потім скиньте пароль. Оновіть перелік.",
     "resetHint": "Скидання дає посилання на новий пароль. Поки людина ним не скористалась, старий пароль діє. Вимкненому користувачу пароль не скидається: спершу увімкніть його."
+  },
+  "costs": {
+    "title": "Витрати",
+    "description": "Платні запити до AI за місяць: що робив сервіс, куди пішов запит і скільки це коштує в USD.",
+    "month": "Місяць",
+    "totalTitle": "Разом за {{month}}",
+    "totalHint": "Сума всіх платних дій місяця в USD. Нижче розбивка за діями й останні дії.",
+    "byActionTitle": "За діями",
+    "latestTitle": "Останні дії",
+    "columns": {
+      "at": "Час",
+      "action": "Дія",
+      "provider": "Куди пішов запит",
+      "count": "Кількість",
+      "usd": "Сума"
+    },
+    "actionsCount_one": "{{formatted}} вид дії",
+    "actionsCount_few": "{{formatted}} види дій",
+    "actionsCount_many": "{{formatted}} видів дій",
+    "actionsCount_other": "{{formatted}} виду дій",
+    "entriesCount_one": "{{formatted}} дія",
+    "entriesCount_few": "{{formatted}} дії",
+    "entriesCount_many": "{{formatted}} дій",
+    "entriesCount_other": "{{formatted}} дії",
+    "incomplete": "Показую останні {{count}} дій місяця. Разом і розбивка за діями охоплюють увесь місяць.",
+    "empty": "За цей місяць платних дій немає."
   },
   "suppliers": {
     "title": "Постачальники",

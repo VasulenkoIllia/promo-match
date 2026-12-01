@@ -121,8 +121,7 @@ function durationText(startedAt: string, finishedAt: string | null): string {
 export function runResultText(run: RunView): string {
   if (run.kind === "embed") {
     if (!run.embedded) return "";
-    const spent = run.embedded.spentUsd === null ? "" : `, $${formatNumber(run.embedded.spentUsd)} за прайсом`;
-    return `Фото ${formatNumber(run.embedded.photos)}, тексти ${formatNumber(run.embedded.texts)}${spent}`;
+    return `Фото ${formatNumber(run.embedded.photos)}, тексти ${formatNumber(run.embedded.texts)}`;
   }
   const parts = run.models ? [
     `нових ${formatNumber(run.models.created)}`, `змінених ${formatNumber(run.models.changed)}`,

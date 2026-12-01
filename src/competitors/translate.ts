@@ -6,12 +6,14 @@
 // TRANSLATE_BUDGET_USD, counted at list prices before each call goes (src/embeddings/batch.ts, Budget).
 import type Anthropic from "@anthropic-ai/sdk";
 import { ConfigError } from "../config.js";
+import type { Spend } from "../costs/ledger.js";
 import { addExample, Budget, batchesOf, mapSettled } from "../embeddings/batch.js";
 import { isRecord } from "../suppliers/normalize.js";
 import { scrub } from "../suppliers/secrets.js";
 import { badAnswer, cleanText, ParseFailed } from "../search/query-parse-contract.js";
 import {
   askModel, callPriceUsd, callUsd, type CreateMessage, createMessageFromEnv, PaidParseFailure, type QueryParseModel,
+  type Usage,
 } from "../search/query-parse.js";
 
 export const TRANSLATE_MODEL: QueryParseModel = "claude-haiku-5-5";
@@ -144,8 +146,10 @@ export interface TranslateCounts {
   translated: number;
   // Texts of the batches that failed, or that an answer left out: German until a later run
   failed: number;
-  // At list prices by the tokens the API counted
+  // At list prices by the tokens the API counted, with those tokens (the ledger's units, src/costs/ledger.ts)
   spentUsd: number;
+  inputTokens: number;
+  outputTokens: number;
   examples: string[];
   // Why the run's translating stopped (the budget, an API failure). Kept apart from the examples: their 5 places may
   // already be taken by the batches' losses
@@ -153,7 +157,21 @@ export interface TranslateCounts {
 }
 
 export function emptyTranslateCounts(): TranslateCounts {
-  return { calls: 0, translated: 0, failed: 0, spentUsd: 0, examples: [] };
+  return { calls: 0, translated: 0, failed: 0, spentUsd: 0, inputTokens: 0, outputTokens: 0, examples: [] };
+}
+
+function addCall(counts: TranslateCounts, usage: Usage): void {
+  counts.spentUsd += callUsd(TRANSLATE_MODEL, usage);
+  counts.inputTokens += usage.inputTokens;
+  counts.outputTokens += usage.outputTokens;
+}
+
+// A run's translating as one action of the ledger of AI costs
+export function translationSpends(counts: TranslateCounts): Spend[] {
+  return [{
+    action: "competitor_translation", provider: "claude", model: TRANSLATE_MODEL, inputTokens: counts.inputTokens,
+    outputTokens: counts.outputTokens, listUsd: counts.spentUsd,
+  }];
 }
 
 // A run's translations: paid calls under its budget, through the SDK's client or a fake in the tests
@@ -177,12 +195,12 @@ export class Translator {
       try {
         const { json, usage } = await askModel(this.createMessage, requestOf(batch), signal, CALL_TIMEOUT_MS, reserve);
         // Counted here, so an answer turned down below is not counted again as a PaidParseFailure
-        counts.spentUsd += callUsd(TRANSLATE_MODEL, usage);
+        addCall(counts, usage);
         const found = readTranslations(json, batch);
         await keep(found);
         return { batch, found };
       } catch (error) {
-        if (error instanceof PaidParseFailure) counts.spentUsd += callUsd(TRANSLATE_MODEL, error.usage);
+        if (error instanceof PaidParseFailure) addCall(counts, error.usage);
         // An answer of the batch turned down: the others go on. The API's or the network's failure (a 429 or a 5xx
         // after the retry, a timeout, a rejected request) would repeat for every batch, so it ends the translating.
         if (error instanceof ParseFailed && BATCH_FAILURES.has(error.reason)) {

@@ -82,7 +82,7 @@ export interface RunView {
   finishedAt: string | null;
   models: ImportSummary["models"];
   discountPercent: number | null;
-  embedded: { provider: string | null; photos: number; texts: number; spentUsd: number | null } | null;
+  embedded: { provider: string | null; photos: number; texts: number } | null;
   error: string | null;
 }
 

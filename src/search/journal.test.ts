@@ -29,7 +29,7 @@ const queryParse = {
 
 const response: SearchResponse = {
   model: "gemini-embedding-2/1536", lists: ["image-photo", "text-text"], isComplete: true, hasCloseMatch: true, queryParse,
-  tookMs: 812, costUsd: 0.0004, featureChecks: [], results: [result(1, 7, 90, 2), result(2, 3, null, 0)],
+  tookMs: 812, spends: [], featureChecks: [], results: [result(1, 7, 90, 2), result(2, 3, null, 0)],
 };
 
 // Not the defaults: the entry keeps what the search ran with

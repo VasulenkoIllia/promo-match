@@ -41,7 +41,7 @@ function fakeSettings() {
 
 const empty: SearchResponse = {
   model: "gemini-embedding-2/1536", lists: ["text-photo", "text-text"], isComplete: true, hasCloseMatch: null, queryParse: null, tookMs: 5,
-  costUsd: 0, featureChecks: [], results: [],
+  spends: [], featureChecks: [], results: [],
 };
 
 function fakeSearch(): SearchService & { inputs: SearchInput[] } {

@@ -146,7 +146,7 @@ export type QueryParse =
 // Claude's check of the features of one product's first models (src/search/feature-check.ts): of those checked, fits
 // have every feature asked and go first, against are another product or go against a feature and go last
 export type FeatureCheck =
-  | { status: "ok"; model: string; checked: number; fits: number; against: number; usage: { inputTokens: number; outputTokens: number } }
+  | { status: "ok"; model: string; checked: number; fits: number; against: number }
   | { status: "unavailable"; model: string; reason: ParseFailure; message: string };
 
 interface ResultPhoto {
@@ -233,8 +233,6 @@ export interface SearchResponse {
   // null: no list used the text
   queryParse: QueryParse | null;
   tookMs: number;
-  // What this search paid at list prices, an estimate
-  costUsd: number;
   results: SearchResult[];
   // The settings it ran with, and those that differed from the defaults; absent from a server of before the settings,
   // which may still answer while a deploy runs both copies

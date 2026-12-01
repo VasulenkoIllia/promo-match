@@ -20,11 +20,11 @@ const response = () => ({
     status: "ok", model: "claude-haiku-5-5", englishText: "white mug", products: ["white mug"],
     conditions: [{ volumeMl: { min: 300, max: null }, materials: ["ceramic"], sizeCm: null, printTechniques: [] }],
     suggestedFilters: { sharedCategories: ["mugs"], colors: ["white"], materials: [], price: { min: null, max: 2, currency: "EUR" } },
-    dropped: [], usage: null,
+    dropped: [],
   },
-  tookMs: 840, costUsd: 0.0004, results: [result()], settings: {}, changedSettings: [],
+  tookMs: 840, results: [result()], settings: {}, changedSettings: [],
   featureChecks: [
-    { status: "ok", model: "claude-haiku-5-5", checked: 48, fits: 12, against: 3, usage: { inputTokens: 1, outputTokens: 1 } },
+    { status: "ok", model: "claude-haiku-5-5", checked: 48, fits: 12, against: 3 },
     { status: "unavailable", model: "claude-haiku-5-5", reason: "timed-out", message: "x" },
   ],
 });
@@ -51,7 +51,6 @@ describe("isSearchResponse", () => {
     ["no results", { ...response(), results: undefined }],
     ["results not a list", { ...response(), results: {} }],
     ["no search id", { ...response(), searchId: 7 }],
-    ["a cost not a number", { ...response(), costUsd: "0.1" }],
     ["a reading of another shape", { ...response(), queryParse: { status: "ok", englishText: "mug" } }],
     ["a bad result", { ...response(), results: [{ ...result(), variants: null }] }],
     ["a condition without its materials", { ...response(), queryParse: { ...response().queryParse, conditions: [{ volumeMl: null, sizeCm: null }] } }],
@@ -66,7 +65,7 @@ describe("isSearchResponse", () => {
   it("names the first field it cannot read, for the console", () => {
     expect(searchAnswerProblem(response())).toBeNull();
     expect(searchAnswerProblem("<html>")).toBe("");
-    expect(searchAnswerProblem({ ...response(), costUsd: null })).toBe("costUsd");
+    expect(searchAnswerProblem({ ...response(), tookMs: null })).toBe("tookMs");
     expect(searchAnswerProblem({ ...response(), results: [result(), { ...result(), photos: [{}] }] })).toBe("results.1.photos");
     expect(searchAnswerProblem({ ...response(), results: [null] })).toBe("results.0");
   });
