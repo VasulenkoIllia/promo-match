@@ -14,6 +14,9 @@ allowBuilds:
 # Fixed versions of vulnerable packages that Prisma 7.10.0 brings in; drop deepmerge-ts and mysql2 with Prisma 7.10.1,
 # which pins them itself
 overrides:
+  # GHSA-ghv9-86vm-4v8m (command injection on Windows, fixed in 7.1.0): foreground-child of @prisma/dev and execa bring
+  # 7.0.6, and the CI audit of production packages stops on it; drop it once they bring 7.1.0 or later themselves
+  cross-spawn: 7.1.2
   deepmerge-ts: 8.0.2
   # GHSA-7589-6fvf-x4pw (ReDoS, fixed in 3.22.1): @prisma/config pins 3.20.0 in 7.10.0 and 7.10.1 alike; drop it once
   # @prisma/config brings effect 3.22.1 or later itself
