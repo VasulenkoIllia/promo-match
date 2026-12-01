@@ -1,8 +1,10 @@
 // competitor-a's records (the collection service's product record of the source; docs/integrations.md, «Конкуренти»)
-// in the shared model. A record is one product page; its colours are separate articles of the site and become our variants. The site gives one
-// exact price per piece, for the quantity the page opens with (250 on most pages): that price is every variant's
-// primary price. The quantity scale with its discounts and estimated prices stays in the attributes as the service
-// gives it (the estimates are the service's own arithmetic, not the site's prices).
+// in the shared model. A record is one product page; its colours are separate articles of the site and become our
+// variants. The record's price is the site's "all-in" price per piece without VAT: the product with the printing the page
+// opens with (colour, technique, print colours, position), for the quantity the page opens with (250 on most pages).
+// That price is every variant's primary price. The quantity scale with its discounts stays in the attributes as the
+// service gives it. The service has no estimated prices since 2026-12-01; the prices of the other quantities
+// (quantity_prices, the site's calculator for the same printing) are not imported (decision 2026-12-01).
 import type { Checks } from "../suppliers/checks.js";
 import { cleanText, parseMinQuantity, parseUrl } from "../suppliers/normalize.js";
 import type { ModelInput, PriceInput, VariantInput } from "../suppliers/types.js";

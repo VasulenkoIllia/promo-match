@@ -2,7 +2,7 @@
 // catalogue is the collection service's feed of the source, not the site. The repository is public, so a competitor has
 // a neutral code here and the server's env names it (decision 2026-11-12): COMPETITOR_A_SOURCE is its source in the
 // service, COMPETITOR_A_NAME what the screen calls it. The import reads a competitor while SCRAPER_API_URL and its
-// source are set; the embeddings and the search leave competitors out until stage 8b.
+// source are set; a run of the embeddings without --only takes it while COMPETITOR_A_NIGHTLY_EMBED is on.
 import { ConfigError, required } from "../config.js";
 import type { Checks } from "../suppliers/checks.js";
 import type { CatalogSnapshot, FetchContext, ModelInput, NormalizedCatalog, SupplierAdapter } from "../suppliers/types.js";
@@ -107,6 +107,22 @@ export function competitorAdapter(code: CompetitorCode): SupplierAdapter {
       for (const source of await client.sources()) context.log(sourceLine(source));
     },
   };
+}
+
+// The value of COMPETITOR_<X>_NIGHTLY_EMBED that lets a run of the embeddings without --only take the competitor
+const NIGHTLY_EMBED_ON = "on";
+
+// The competitors of the database a run of the embeddings without --only (the nightly one) takes: each whose
+// COMPETITOR_<X>_NIGHTLY_EMBED is on, so the paid vectors of a competitor just imported wait for the owner's first run
+// with --only (decision 2026-12-01). A line on each left out; --only takes a competitor whatever the variable says.
+export function nightlyEmbedCompetitors(codes: CompetitorCode[], log: (line: string) => void,
+  env: NodeJS.ProcessEnv = process.env): CompetitorCode[] {
+  return codes.filter((code) => {
+    const variable = `${envPrefix(code)}_NIGHTLY_EMBED`;
+    const isOn = env[variable]?.trim().toLowerCase() === NIGHTLY_EMBED_ON;
+    if (!isOn) log(`${code}: ${variable} is not ${NIGHTLY_EMBED_ON}, no vectors without --only ${code}`);
+    return isOn;
+  });
 }
 
 // The competitors of a run without --only: each one whose source the env names, every night while the service's

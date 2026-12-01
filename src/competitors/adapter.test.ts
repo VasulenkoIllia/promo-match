@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import type { NormalizedCatalog } from "../suppliers/types.js";
-import { competitorEnv, feedSnapshot, sourceWarnings } from "./adapter.js";
+import { competitorEnv, feedSnapshot, nightlyEmbedCompetitors, sourceWarnings } from "./adapter.js";
 import { matchWarning } from "./match.js";
 
 // config.ts reads DATABASE_URL on import; the adapter needs only required() (as src/suppliers/registry.test.ts)
@@ -14,6 +14,23 @@ describe("competitorEnv", () => {
     expect(competitorEnv("competitor-a", { COMPETITOR_A_SOURCE: "source-a", COMPETITOR_A_NAME: "Shop A" }))
       .toEqual({ serviceSource: "source-a", name: "Shop A" });
     expect(competitorEnv("competitor-b", { COMPETITOR_B_SOURCE: "" })).toEqual({ serviceSource: undefined, name: "competitor-b" });
+  });
+});
+
+describe("nightlyEmbedCompetitors", () => {
+  const both = ["competitor-a", "competitor-b"] as const;
+
+  it("takes a competitor only while its variable is on, with a line on each left out", () => {
+    const lines: string[] = [];
+    const log = (line: string) => lines.push(line);
+    expect(nightlyEmbedCompetitors([...both], log, { COMPETITOR_A_NIGHTLY_EMBED: " On ", COMPETITOR_B_NIGHTLY_EMBED: "yes" }))
+      .toEqual(["competitor-a"]);
+    expect(nightlyEmbedCompetitors([...both], log, { COMPETITOR_A_NIGHTLY_EMBED: "" })).toEqual([]);
+    expect(lines).toEqual([
+      "competitor-b: COMPETITOR_B_NIGHTLY_EMBED is not on, no vectors without --only competitor-b",
+      "competitor-a: COMPETITOR_A_NIGHTLY_EMBED is not on, no vectors without --only competitor-a",
+      "competitor-b: COMPETITOR_B_NIGHTLY_EMBED is not on, no vectors without --only competitor-b",
+    ]);
   });
 });
 

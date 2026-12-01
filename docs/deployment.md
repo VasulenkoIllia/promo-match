@@ -332,15 +332,175 @@ docker stop promo-match-embed-backfill
 
 ## Конкуренти (етап 8а)
 - Після деплою етапу 8а нічний імпорт пише `competitors: SCRAPER_API_URL is not set, none read` і конкурентів не читає: сервісу збору на сервері ще немає. Таблиця `competitor_match` лишається порожньою, каталог в області «Конкуренти» порожній.
-- Коли сервіс збору доступний з сервера: у `.env` сервера `SCRAPER_API_URL` (https-адреса без шляху), `SCRAPER_API_KEY` (через `read -rs`), `COMPETITOR_A_SOURCE` і `COMPETITOR_A_NAME`, так само для `COMPETITOR_B` (`.env.example`); назви конкурентів лише там, не в репо. Перевірка без запису: `pm run --rm --no-deps -e WORKER=import worker node dist/main.js --only competitor-a --probe` (стан джерел сервісу), потім та сама команда з `--dry-run` замість `--probe` (план), потім нічний запуск або `--only competitor-a`.
+- Коли сервіс збору доступний з сервера: у `.env` сервера `SCRAPER_API_URL` (https-адреса без шляху), `SCRAPER_API_KEY` (через `read -rs`), `COMPETITOR_A_SOURCE` і `COMPETITOR_A_NAME`, так само для `COMPETITOR_B` (`.env.example`); назви конкурентів лише там, не в репо. Покроково розділ «Конкуренти на проді». Перевірка без запису: `pm run --rm --no-deps -e WORKER=import worker node dist/main.js --only competitor-a --probe` (стан джерел сервісу), потім та сама команда з `--dry-run` замість `--probe` (план), потім нічний запуск або `--only competitor-a`.
 - Перший імпорт конкурента пише близько 20 тис. моделей і 160 тис. адрес фото на двох конкурентах (локально 2026-11-30, 8 і 12 с читання) і зіставляє їх з постачальниками.
 
 ## Конкуренти (етап 8б)
 - `nightly.sh` змінено (крок `competitor-categories` після ембедінгів): реліз його не ставить, повторити крок 6 «Першого налаштування» з новим хешем. Без цього сервер працює як раніше, лише без категорій конкурентів.
 - Міграції: `competitor_search` (`lock_timeout` 5 с): новий тип `category_method` і дві порожні таблиці (`text_translation`, `model_category` з ключами на `product_model` і `category`) блокують ці таблиці на мить. `reset_lock_timeout` повертає сесії міграцій типовий `lock_timeout`, щоб наступні дві не обмежувались 5 с попередніх. `code_index_model` і `code_index_variant`: `CREATE INDEX CONCURRENTLY` на `lower(code)` моделей і `lower(sku)` варіантів, по одному на файл, запис не блокують, але чекають транзакцій, що почались раніше (нічний імпорт); локально секунди. Що робити з INVALID індексом: «Коли міграція впала». Відкат образу таблиці й індекси лишає, старий код їх не читає; він не розрізняє `source.kind` у пошуку, тож те саме застереження, що в 8а.
-- Змінні в `.env` сервера, коли конкуренти там з'являться (`.env.example`): `COMPETITOR_A_PHOTO_HOSTS` і `COMPETITOR_B_PHOTO_HOSTS` (хости фото; без них ембедінги конкурента роблять текстові вектори, а фото лишають на потім з рядком у лозі), `TRANSLATE_BUDGET_USD` (ліміт перекладу на нічний запуск; порожній: без нових викликів). Платний перший запуск перекладу й векторів конкурентів лише з кошторисом і OK власника (docs/decisions.md 2026-11-30).
+- Змінні в `.env` сервера, коли конкуренти там з'являться (`.env.example`): `COMPETITOR_A_PHOTO_HOSTS` і `COMPETITOR_B_PHOTO_HOSTS` (хости фото; без них ембедінги конкурента роблять текстові вектори, а фото лишають на потім з рядком у лозі), `TRANSLATE_BUDGET_USD` (ліміт перекладу на нічний запуск; порожній: без нових викликів), `COMPETITOR_A_NIGHTLY_EMBED` і `COMPETITOR_B_NIGHTLY_EMBED` (`on`: нічні ембедінги беруть конкурента; без нього лише `--only`, рішення 2026-12-01). Платний перший запуск перекладу й векторів конкурентів лише з кошторисом і OK власника (docs/decisions.md 2026-11-30).
 - Перевірки без запису: `pm run --rm --no-deps -e WORKER=embed worker node dist/main.js --only competitor-a --dry-run` (скільки фото й текстів і ціна), `-e WORKER=competitor-categories ... --dry-run` (план і замір), `-e WORKER=competitor-photo-match ...` (замір «той самий товар», лише після векторів). Після першого запуску векторів конкурентів переміряти плани пошуку з `scope` (docs/integrations.md, «Етап 8б»).
 - Повний перший запуск (досвід тестової вибірки 2026-12-01, docs/integrations.md «Етап 8б»): переклад у першому імпорті з `TRANSLATE_BUDGET_USD` 4 (верхня оцінка обох $3,6, фактично близько $2,5); вектори по одному конкуренту з `--only` і своїм `EMBED_BUDGET_USD` (a 7, b 8; прогноз фото близько $5,8 і $6,8), близько 2 год на кожного. Текстові вектори йдуть у тому самому запуску, коли переклад уже є. Після обох: `competitor-photo-match` (числа власнику), план і замір `competitor-categories --dry-run`.
+
+## Конкуренти на проді
+Рішення власника 2026-12-01 (docs/decisions.md): дані з живих проходів сервісу збору на сервері, по одному конкуренту й по кроку, кожен після результату попереднього. Спершу конкурент повністю пройдений і перевірений у сервісі збору (його адмінка: повнота полів, втрати, записи). Потім фаза 2: синхронізація й огляд даних без платних викликів. Лише потім фаза 3: переклад і вектори. Другий конкурент так само, з приміткою в кроці 6 фази 2. Фаза 2 лише на релізі з `COMPETITOR_<X>_NIGHTLY_EMBED` (`.env.example`): старіший реліз бере в нічні ембедінги всіх конкурентів у базі, тож перша ж ніч після імпорту заплатила б за їхні вектори.
+
+`<COMPETITOR>` це `competitor-a` чи `competitor-b`, `<X>` відповідно `A` чи `B`, `<API_DOMAIN>` домен API сервісу збору. Назви конкурентів, джерела сервісу й домен лише в `.env` сервера, не в репо.
+
+Крім `pm` (розділ «Теки на сервері»), у сесії ssh потрібні ще дві функції. `sc` запускає команду сервісу збору (його docs/deploy.md, «Налаштування джерел і ключі»):
+```bash
+sc() { (cd /var/www/projects/scraper-service && IMAGE_TAG=$(cat current_tag) docker compose --project-name scraper-service --env-file .env --file release/compose.yml run --rm -T migrate scraper-service "$@"); }
+```
+`pmset <НАЗВА>` пише одну змінну в `.env` promo-match. Значення вводиться без показу; рядок з тією самою назвою, також порожній, замінює, а не дописує другий. Друкує `<НАЗВА> written` чи `<НАЗВА> not changed: empty`.
+```bash
+pmset() { (cd /var/www/projects/promo-match && umask 077 && printf '%s: ' "$1" && IFS= read -rs V && echo && if [ -z "$V" ]; then echo "$1 not changed: empty"; else sed -i "/^$1=/d" .env && { [ -z "$(tail -c1 .env)" ] || echo >> .env; } && printf '%s=%s\n' "$1" "$V" >> .env && echo "$1 written"; fi); }
+```
+Прибрати змінну (пише): `pmset` з порожнім вводом нічого не міняє, тож окремою командою.
+```bash
+cd /var/www/projects/promo-match && sed -i '/^<НАЗВА>=/d' .env && grep -c '^<НАЗВА>=' .env
+```
+Очікується `0`.
+
+### Фаза 2. Синхронізація й огляд (без платних викликів)
+**1. На сервері після ssh: стан джерела в сервісі збору (лише читає).** Очікується в джерела конкурента останній запуск `succeeded`, повний. Інакше зупинитись: прохід у сервісі збору ще не закінчено.
+```bash
+sc source list
+```
+
+**2. На сервері після ssh: ключі сервісу збору (лише читає, самих ключів не показує).** Видно, чи є активний ключ проєкту `promo_match`. Ключ, значення якого вже немає в `.env` promo-match (крок 4), відкликати після кроку 6: `sc api-key revoke <KEY_ID>`.
+```bash
+sc api-key list
+```
+
+**3. На сервері після ssh: API сервісу збору з хоста без ключа (лише читає).** Очікується `401`. Інший код чи сторінка Cloudflare: зупинитись.
+```bash
+curl -sS -o /dev/null -w '%{http_code}\n' https://<API_DOMAIN>/v1/sources
+```
+
+**4. На сервері після ssh: змінні конкурентів у `.env` promo-match (лише читає).** Назви з `set` чи `empty`, без значень; значення лише в лімітів. Для першого конкурента рядка `TRANSLATE_BUDGET_USD` немає чи він порожній; для другого примітка в кроці 6.
+```bash
+cd /var/www/projects/promo-match && awk -F= '/^(SCRAPER_API_URL|SCRAPER_API_KEY|COMPETITOR_[AB]_[A-Z_]+)=/ { print $1, (length($0) > length($1) + 1 ? "set" : "empty") }' .env; grep -E '^(TRANSLATE_BUDGET_USD|EMBED_BUDGET_USD)=' .env
+```
+
+**5. На сервері після ssh: ключ promo-match у сервісі збору (пише, ключ друкується один раз).** Одразу крок 6, ключ ніде більше не зберігати. Пропустити, якщо `SCRAPER_API_KEY set` на кроці 4 і ключ діє.
+```bash
+sc api-key create promo_match
+```
+
+**6. На сервері після ssh: змінні цього конкурента в `.env` promo-match (пише).** По одній команді на змінну: `SCRAPER_API_KEY` це ключ кроку 5, `SCRAPER_API_URL` це `https://<API_DOMAIN>` без шляху, `COMPETITOR_<X>_SOURCE` назва джерела в сервісі збору, `COMPETITOR_<X>_NAME` назва на екрані. Без `TRANSLATE_BUDGET_USD`, `COMPETITOR_<X>_PHOTO_HOSTS` і `COMPETITOR_<X>_NIGHTLY_EMBED`: тоді нічний імпорт синхронізує конкурента безплатно, а нічні ембедінги його не беруть. Перезапуск `app` не потрібен: назву пише імпорт у `source`. Потім команда кроку 4: у цих чотирьох `set`.
+
+Лише другий конкурент, коли `TRANSLATE_BUDGET_USD` уже задано (крок 10 фази 3 першого), і перед усіма `pmset` нижче: прибрати цей рядок командою «Прибрати змінну» вище, з `TRANSLATE_BUDGET_USD` замість `<НАЗВА>`. Ліміт діє на кожен імпорт усіх конкурентів, тож нічний імпорт перекладав би нового за гроші ще до огляду. Повернути на кроці 10 фази 3 другого; нові тексти першого тим часом лишаються німецькими й перекладуться потім.
+```bash
+pmset SCRAPER_API_KEY
+```
+```bash
+pmset SCRAPER_API_URL
+```
+```bash
+pmset COMPETITOR_<X>_SOURCE
+```
+```bash
+pmset COMPETITOR_<X>_NAME
+```
+
+**7. На сервері після ssh: проба (лише читає сервіс збору).** Очікується рядок джерела `enabled, last run succeeded, complete`. Помилка зі сторінкою Cloudflare чи кодом, крім 200 і 401: зупинитись.
+```bash
+pm run --rm --no-deps -e WORKER=import worker node dist/main.js --only <COMPETITOR> --probe
+```
+
+**8. На сервері після ssh: план імпорту (лише читає сервіс збору й БД).** Огляд формату за звітом: моделі, варіанти, ціни без кількості, нерозібрана вага, коди постачальників, яких ми не імпортуємо, попередження; рядок `… texts to translate, up to $… at list prices` це ціна перекладу на фазі 3.
+```bash
+pm run --rm --no-deps -e WORKER=import worker node dist/main.js --only <COMPETITOR> --dry-run
+```
+
+**9. На сервері після ssh: дамп перед першим імпортом (пише).** Очікується `scheduled-....dump, <N> bytes, …`.
+```bash
+cd /var/www/projects/promo-match && /var/www/projects/promo-match-deploy/backup.sh dump
+```
+
+**10. На сервері після ssh: імпорт без перекладу (пише, безплатно).** Не під час нічного запуску й деплою. `-e TRANSLATE_BUDGET_USD=` вимикає переклад, навіть коли він є в `.env`. Очікується звіт імпорту з рядками `… texts stay German: TRANSLATE_BUDGET_USD is not set` і `… products matched by code of … that name our suppliers`, код виходу 0.
+```bash
+pm run --rm --no-deps -e WORKER=import -e TRANSLATE_BUDGET_USD= worker node dist/main.js --only <COMPETITOR>
+```
+
+**11. Огляд (власник, у браузері).** Каталог, область «Конкуренти»: назви й описи німецькою, ціни з підписом умов, дата збору, посилання на сторінку конкурента; на картці моделі постачальника «У конкурентів» зіставлені за кодом. Фото ще немає: на екрані лише копії, а вони з'являються з векторами. Підсумок: «формат влаштовує» або список правок адаптера.
+
+- Відтепер щоночі імпорт читає конкурента безплатно, ембедінги пропускають його з рядком `<COMPETITOR>: COMPETITOR_<X>_NIGHTLY_EMBED is not on, no vectors without --only <COMPETITOR>`, а `competitor-categories` ставить спільні категорії за кодом (безплатно).
+
+### Фаза 3. Переклад і вектори (платне, по кроку)
+Ліміти разового запуску за прайсом (рішення 2026-12-01): переклад $4 на обох конкурентів разом, вектори competitor-a $7, competitor-b $8. Кожен запуск пише оплачене у «Витрати» клієнта з націнкою, як усі дії.
+
+**1. На сервері після ssh: переклад (пише, платний).** `<BUDGET>` для першого конкурента 4, для другого лишок з 4. Не під час нічного запуску й деплою. Очікується `texts in English N of M (…, translated now … in … calls for $…, left German …)`; далі огляд англійських текстів у каталозі.
+```bash
+pm run --rm --no-deps -e WORKER=import -e TRANSLATE_BUDGET_USD=<BUDGET> worker node dist/main.js --only <COMPETITOR>
+```
+
+**2. На сервері після ssh: хости фото конкурента (пише).** Формат у `.env.example`: хост фото і, коли це сам магазин, шлях до фото.
+```bash
+pmset COMPETITOR_<X>_PHOTO_HOSTS
+```
+
+**3. На сервері після ssh: кошторис векторів (лише читає БД і 8 фото конкурента, без платних викликів).** Очікується `<COMPETITOR>: … estimate $… at list prices for … photos` і рядок текстів. Понад ліміт (competitor-a $7, competitor-b $8): зупинитись і спитати власника.
+```bash
+pm run --rm --no-deps -e WORKER=embed worker node dist/main.js --only <COMPETITOR> --dry-run
+```
+
+**4. На сервері після ssh: вектори у фоні (пише, платний).** `<BUDGET>` 7 для competitor-a, 8 для competitor-b; близько 2 год. Іде у фоні й не залежить від ssh, лог `embed-competitors.log`. Не під час нічного запуску: два запуски ембедінгів разом на слабкому каналі ловлять таймаути. competitor-b лише тоді, коли сервіс збору не проходить його сайт (та сама адреса сервера): у `sc source list` його запуск не `running`.
+```bash
+cd /var/www/projects/promo-match && umask 077 && IMAGE_TAG=$(cat current_tag) setsid nohup docker compose --project-name promo-match --env-file .env -f release/docker-compose.yml run --rm --no-deps -T --name promo-match-embed-<COMPETITOR> -e WORKER=embed -e EMBED_BUDGET_USD=<BUDGET> worker node dist/main.js --only <COMPETITOR> </dev/null >>embed-competitors.log 2>&1 &
+```
+
+**5. На сервері після ssh: хід запуску (лише читає).** Очікується `photos: embedded …`, `spent $…` і `done`; коли контейнера вже немає, запуск закінчився. Багато `failed` у рядку фото: зупинити запуск і розібратись (хости фото, сайт відмовляє). `FAIL … pending` з підказкою запустити ще раз: повторити крок 4 з лишком ліміту.
+```bash
+cd /var/www/projects/promo-match && tail -n 30 embed-competitors.log && docker ps --filter name=promo-match-embed-<COMPETITOR> --format '{{.Status}}'
+```
+
+**Зупинити запуск (пише).** SIGTERM: запуск дописує оплачені вектори й записує витрати, решта доїде наступним запуском. `-t 45`, бо воркер виходить до 30 с після сигналу, а без нього Docker убиває контейнер за 10 с, і витрати можуть не записатись.
+```bash
+docker stop -t 45 promo-match-embed-<COMPETITOR>
+```
+
+**6. Огляд (власник, у браузері).** Фото конкурента в каталозі, пошук в області «Конкуренти» і «Усі». Окремим кроком переміряти плани пошуку з `scope` на проді (docs/integrations.md, «Етап 8б», пункт «Пошук»).
+
+**7. На сервері після ssh: спільні категорії конкурента, план і замір (лише читає).**
+```bash
+pm run --rm --no-deps -e WORKER=competitor-categories worker node dist/main.js --only <COMPETITOR> --dry-run
+```
+
+**8. На сервері після ssh: спільні категорії, запис (пише, безплатно).**
+```bash
+pm run --rm --no-deps -e WORKER=competitor-categories worker node dist/main.js --only <COMPETITOR>
+```
+
+**9. На сервері після ssh: замір «той самий товар» (лише читає).** Числа власнику: за ними рішення про показ «ймовірно той самий» (docs/integrations.md, «Етап 8б»).
+```bash
+pm run --rm --no-deps -e WORKER=competitor-photo-match worker node dist/main.js --only <COMPETITOR>
+```
+
+**10. На сервері після ssh: нічні оновлення (пише `.env`).** `TRANSLATE_BUDGET_USD` значення `0.5`: переклад нових текстів до $0,50 за ніч на всіх конкурентів. `COMPETITOR_<X>_NIGHTLY_EMBED` значення `on`: нові фото й тексти конкурента щоночі в межах `EMBED_BUDGET_USD`. Перезапуск не потрібен, нічний запуск читає `.env` сам.
+```bash
+pmset TRANSLATE_BUDGET_USD
+```
+```bash
+pmset COMPETITOR_<X>_NIGHTLY_EMBED
+```
+
+**11. На сервері після ssh: наступного ранку (лише читає).** Очікується рядок перекладу конкурента, його ембедінги без рядка `is not on` і `nightly: done`.
+```bash
+cd /var/www/projects/promo-match && grep -E '<COMPETITOR>|nightly:' nightly.log | tail -n 30
+```
+
+**12. На сервері після ssh: витрати за місяць (лише читає).**
+```bash
+pm run --rm --no-deps -e WORKER=costs-report worker node dist/main.js
+```
+
+### Відкат конкурентів
+- Не синхронізувати: прибрати `SCRAPER_API_URL` командою «Прибрати змінну», наступна ніч пише `SCRAPER_API_URL is not set, none read`. Один конкурент: його `COMPETITOR_<X>_SOURCE`. Дані лишаються, екран типово на постачальниках.
+- Нічні платні дії: прибрати `COMPETITOR_<X>_NIGHTLY_EMBED` (вектори конкурента) чи `TRANSLATE_BUDGET_USD` (переклад усіх конкурентів) командою «Прибрати змінну» на початку розділу.
+- Платний запуск: `docker stop -t 45 promo-match-embed-<COMPETITOR>`, оплачене записується.
+- Ключ: `sc api-key revoke <KEY_ID>`.
+- Прибрати дані конкурентів повністю: лише з дампа кроку 9 фази 2 і словом власника.
 
 ## Відкат
 - Код: на Mac `ssh -F /dev/null -i ~/.ssh/promo_match_deploy -o IdentitiesOnly=yes -o ServerAliveInterval=30 -o ServerAliveCountMax=6 -o UserKnownHostsFile=~/.ssh/promo_match_known_hosts '<SSH_USER>@<HOST>' '<PREVIOUS_TAG> --skip-migrate'`, `<PREVIOUS_TAG>` з `previous_tag` на сервері. `--skip-migrate` пропускає й міграції, і категорії. Міграції назад не відкочуються, тому вони лише additive: нові таблиці й колонки, без видалень у тому ж релізі.

@@ -6,7 +6,9 @@ import { normalizeItems, pageAttributes, weightGrams } from "./normalize.js";
 import type { ScrapedItem } from "./scraper-api.js";
 import { supplierRef } from "./supplier-codes.js";
 
-// Records shaped like the service's feed of 2026-11-14..16 for each source; sites, codes and prices made up
+// Records shaped like the service's feed of each source: competitor-a's in its schema of 2026-12-01 (the product schema
+// of the service's docs/openapi.json: a scale without estimated prices, the calculator's prices of the quantities),
+// competitor-b's as of 2026-11-16; sites, codes and prices made up
 const pageA = (data: Record<string, unknown> = {}): ScrapedItem => ({
   externalId: "100001", url: "https://shop-a.example/kugelschreiber-ibiza-100001", missingSince: null,
   lastSeenAt: "2026-11-15T10:00:00.000Z",
@@ -16,7 +18,13 @@ const pageA = (data: Record<string, unknown> = {}): ScrapedItem => ({
     description: "Ein Kugelschreiber.", categories: [{ name: "Kugelschreiber", url: "https://shop-a.example/k" },
       { name: "Business", url: "https://shop-a.example/k/b" }],
     price: "0.74", currency: "EUR", price_quantity: 250, min_quantity: 25,
-    quantity_steps: [{ quantity: 25, discount_percent: null, estimated_price: "0.77" }],
+    quantity_steps: [{ quantity: 25, discount_percent: null }, { quantity: 250, discount_percent: 22 }],
+    quantity_prices: [
+      { quantity: 25, unit_price: "0.95", total: "23.75", item_unit_price: "0.40", item_total: "10.00", print_total: "13.75",
+        shipping_total: "0.00" },
+      { quantity: 250, unit_price: "0.74", total: "185.00", item_unit_price: "0.33", item_total: "82.50",
+        print_total: "102.50", shipping_total: "0.00" },
+    ],
     availability: "InStock", handling_days_min: 5, handling_days_max: 10, transit_days_min: 1, transit_days_max: 2,
     production_days: null,
     colors: [
@@ -116,6 +124,20 @@ describe("competitorAModel", () => {
 });
 
 describe("competitorAModel prices", () => {
+  it("takes the page's price as primary, keeps the scale as given and leaves the calculator's prices out", () => {
+    const checks = new Checks();
+    const model = competitorAModel(pageA(), checks);
+    const primary = { kind: "catalog", currency: "EUR", minQuantity: 250, amount: "0.74", isPrimary: true, validUntil: null };
+    expect(model?.variants.map((variant) => variant.prices)).toEqual([[primary], [primary]]);
+    expect(model?.attributes).toMatchObject({
+      priceQuantity: 250, quantitySteps: [{ quantity: 25, discount_percent: null }, { quantity: 250, discount_percent: 22 }],
+    });
+    expect(JSON.stringify(model)).not.toMatch(/quantity_prices|unit_price|_total|estimated/);
+    expect(checks.counts).toEqual({ "photo links that are not https or repeat": 1 });
+    // A record the service kept from before the calculator's prices has no quantity_prices at all
+    expect(competitorAModel(pageA({ quantity_prices: undefined }), new Checks())).toEqual(model);
+  });
+
   it("leaves out a price whose quantity is blank, and counts it", () => {
     const checks = new Checks();
     const model = competitorAModel(pageA({ price_quantity: "" }), checks);

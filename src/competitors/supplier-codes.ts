@@ -20,8 +20,9 @@ export function envPrefix(code: CompetitorCode): string {
 }
 
 // What a competitor's primary price is (the collection service's description of its sources), for the screen to say
-// beside it: competitor-a's one exact price for the quantity its page opens with (whether with printing and VAT the site
-// does not say), competitor-b's smallest quantity of its scale, without printing and without VAT
+// beside it: competitor-a's "all-in" price per piece without VAT, the product with the printing its page opens with
+// (colour, technique, print colours, position), for the quantity the page opens with (decision 2026-12-01);
+// competitor-b's smallest quantity of its scale, without printing and without VAT
 export const PRICE_TERMS: Record<CompetitorCode, "page-quantity" | "unprinted-net"> = {
   "competitor-a": "page-quantity",
   "competitor-b": "unprinted-net",
