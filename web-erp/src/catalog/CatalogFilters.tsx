@@ -126,8 +126,11 @@ export function CatalogFilters({ scope, options, categories, value, onChange, on
           categories={categories}
           onChange={(sharedCategories) => onChange({ ...value, sharedCategories })}
         />
+        {/* A node picked in one supplier's tree and not added is no choice in another's, even under the same path: a move
+            in the history changes the supplier with the filters still on screen */}
         {onlySource ? (
           <SupplierCategoryPicker
+            key={onlySource.code}
             source={onlySource}
             options={options.categories}
             chosen={value.supplierCategories}

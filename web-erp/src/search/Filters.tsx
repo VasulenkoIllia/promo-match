@@ -169,8 +169,11 @@ export function Filters({ options, value, onChange, categories, isMinStockInvali
       <More count={moreCount} hasError={isMinStockInvalid} summaryRef={more}>
         <SettingsBlock choice={settings} />
         <MinStock options={options} value={value} onChange={onChange} isMinStockInvalid={isMinStockInvalid} />
+        {/* A node picked in one supplier's tree and not added is no choice in another's, even under the same path. The
+            search changes no supplier for another in one step today: the key stays so that a later way to do it brings none along */}
         {onlySource ? (
           <SupplierCategoryPicker
+            key={onlySource.code}
             source={onlySource}
             options={options.categories}
             chosen={value.supplierCategories}
