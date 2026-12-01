@@ -20,9 +20,9 @@ describe("supplierPageUrl", () => {
     expect(supplierPageUrl("midocean", "MO9268", { sku: "MO9268-37", externalId: null })).toBeNull();
   });
 
-  it("names a Makito page by the model's code, not the variant's", () => {
+  it("sends to the Makito eu search by the model's code, not the variant's", () => {
     expect(supplierPageUrl("makito", "21008", { sku: "21008000000", externalId: "21008" }))
-      .toBe("https://makito.es/epages/Makito.sf/en_GB/?ObjectPath=/Shops/Makito/Products/21008");
+      .toBe("https://www.makito.eu/es/catalogsearch/result/?q=21008");
   });
 
   it("names an Inspirion page by the variant's article", () => {
@@ -42,7 +42,7 @@ describe("supplierPageUrl", () => {
   it("escapes what a feed puts in a code", () => {
     expect(supplierPageUrl("axpol", "A B", { sku: "A B?x", externalId: null })).toBe("https://axpol.com/de/search/a%20b%3Fx.html");
     expect(supplierPageUrl("makito", "1/2&x", { sku: "1", externalId: null }))
-      .toBe("https://makito.es/epages/Makito.sf/en_GB/?ObjectPath=/Shops/Makito/Products/1%2F2%26x");
+      .toBe("https://www.makito.eu/es/catalogsearch/result/?q=1%2F2%26x");
     expect(supplierPageUrl("macma", "1", { sku: "1&a=b#c", externalId: null })).toBe("https://www.macma.de/en/search?search=1%26a%3Db%23c");
   });
 });

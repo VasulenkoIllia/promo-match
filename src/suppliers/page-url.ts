@@ -18,8 +18,11 @@ const PAGE_RULES = new Map<string, PageRule>([
   // Without a region the site picks one and adds the category path
   ["midocean", (_model, { sku, externalId }) => (externalId
     ? `https://www.midocean.com/${encodeURIComponent(sku.toLowerCase())}-zid${encodeURIComponent(externalId)}` : null)],
-  // The shop names a product by the model's code (web_reference); 15 of 15 opened on 2026-11-23
-  ["makito", (model) => `https://makito.es/epages/Makito.sf/en_GB/?ObjectPath=/Shops/Makito/Products/${encodeURIComponent(model)}`],
+  // The eu shop (owner's decision 2026-12-01) by a search for the model's code (web_reference): its product address is
+  // made of the name and differs per language, so none can be built from the code. The search sends to the page in the
+  // visitor's language (Spanish on a first visit); `___store` in the link ends at a 404. 23 of 31 models opened at once,
+  // 8 gave a short list with the model first.
+  ["makito", (model) => `https://www.makito.eu/es/catalogsearch/result/?q=${encodeURIComponent(model)}`],
   // A page per variant (article_id), the German region in English as the stock is the German one; 15 of 15 opened
   ["inspirion", (_model, { sku }) => `https://www.inspirion.eu/de-en/product/${encodeURIComponent(sku)}`],
   // No address of its own in the feed: the site's search by the variant's code sends to its page, 15 of 15
