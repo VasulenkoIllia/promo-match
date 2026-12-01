@@ -1,5 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 import { ConfigError } from "../config.js";
+import type { Spend } from "../costs/ledger.js";
+import { ProviderError } from "../embeddings/api.js";
 import { BudgetReached } from "../embeddings/batch.js";
 import type { EmbeddingProvider } from "../embeddings/provider.js";
 import { Prisma, type PrismaClient } from "../generated/prisma/client.js";
@@ -9,6 +11,7 @@ import type { QueryParse, QueryParser } from "./query-parse.js";
 import type { Conditions } from "./query-parse-contract.js";
 import { searchInput, type SearchInput } from "./request.js";
 import { canTellCloseness, createSearchService, DailyBudget, exactMaxRows, QueryEmbedder, type SearchResponse } from "./search.js";
+import type { VectorSpend } from "./spends.js";
 import { EXACT_MAX_ROWS } from "./store.js";
 
 // config.ts reads DATABASE_URL on import; the search itself does not need it here
@@ -82,11 +85,28 @@ describe("QueryEmbedder", () => {
     const budget = new DailyBudget(1);
     const reserve = vi.spyOn(budget, "reserve");
     const embedder = new QueryEmbedder(budget, () => provider);
-    const vectors = await embedder.embed("gemini-embedding-2/1536", [{ text: "red mug", images: [image] }], AbortSignal.timeout(1000));
-    expect(vectors).toEqual([{ images: [[1, 0]], text: [0, 1], priceUsd: reserve.mock.calls[0]?.[0] }]);
+    const paid: VectorSpend[] = [];
+    const vectors = await embedder.embed("gemini-embedding-2/1536", [{ text: "red mug", images: [image] }], AbortSignal.timeout(1000),
+      (spend) => paid.push(spend));
+    expect(vectors).toEqual([{ images: [[1, 0]], text: [0, 1] }]);
     expect(provider.calls.sort()).toEqual(["image query", "text query red mug"]);
     expect(reserve).toHaveBeenCalledTimes(1);
     expect(reserve.mock.calls[0]?.[0]).toBeCloseTo(0.000_107, 9);
+    expect(paid.sort((left, right) => left.photos - right.photos)).toEqual([
+      { photos: 0, textChars: 7, listUsd: expect.closeTo(0.000_007, 12) as number },
+      { photos: 1, textChars: 0, listUsd: expect.closeTo(0.0001, 12) as number },
+    ]);
+  });
+
+  it("counts a call that answered as paid when another fails", async () => {
+    const provider: EmbeddingProvider = {
+      ...fakeProvider("gemini-embedding-2/1536"),
+      embedImages: () => Promise.reject(new ProviderError("api.test: HTTP 500")),
+    };
+    const paid: VectorSpend[] = [];
+    await expect(new QueryEmbedder(new DailyBudget(1), () => provider).embed("gemini-embedding-2/1536",
+      [{ text: "red mug", images: [image] }], AbortSignal.timeout(1000), (spend) => paid.push(spend))).rejects.toThrow(ProviderError);
+    expect(paid).toEqual([{ photos: 0, textChars: 7, listUsd: expect.closeTo(0.000_007, 12) as number }]);
   });
 
   it("embeds each photo of several with a call of its own, all priced together", async () => {
@@ -379,11 +399,13 @@ describe("QueryEmbedder", () => {
       suggestedFilters: { sharedCategories: ["drinkware.mugs"], colors: ["red"], materials: ["ceramic"], price: null },
       dropped: [], usage: { inputTokens: 900, outputTokens: 40 },
     };
+    // Tells what it was billed, as the parser does when Claude answers
     const fakeParser = (answer: QueryParse) => {
       const texts: string[] = [];
       const parser: Pick<QueryParser, "parse"> = {
-        parse: (text) => {
+        parse: (text, _signal, options) => {
           texts.push(text);
+          if (answer.usage) options?.onPaid?.({ model: answer.model, usage: answer.usage });
           return Promise.resolve(answer);
         },
       };
@@ -406,6 +428,23 @@ describe("QueryEmbedder", () => {
       ]);
       const kept = fakeParser({ ...englishParse, usage: null }).parser;
       expect(usdByAction(await run(kept, { text: "чашка" }).response)).toEqual({ search_vectors: usd(vectorUsd) });
+    });
+
+    it("tells the reading it paid for when the vectors' call then fails", async () => {
+      const provider: EmbeddingProvider = {
+        ...fakeProvider("gemini-embedding-2/1536"),
+        embedTexts: () => Promise.reject(new ProviderError("api.test: HTTP 500")),
+      };
+      const service = createSearchService(categoryDb([]).db, new QueryEmbedder(new DailyBudget(1), () => provider),
+        fakeParser(englishParse).parser);
+      let paid: Spend[] = [];
+      await expect(service.search(searchInput({ text: "чашка", filters: {} }), AbortSignal.timeout(1000), (spends) => {
+        paid = spends;
+      })).rejects.toThrow(ProviderError);
+      expect(paid.filter((spend) => spend.listUsd > 0)).toEqual([
+        { action: "search_reading", provider: "claude", model: "claude-haiku-5-5", inputTokens: 900, outputTokens: 40,
+          listUsd: expect.closeTo((900 * 0.1 + 40 * 0.5) / 1_000_000, 12) as number },
+      ]);
     });
 
     it("counts every product's vector and the photo's", async () => {

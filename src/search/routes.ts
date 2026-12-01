@@ -7,8 +7,9 @@
 //                             category covers
 // An answer carries a searchId of its own: the grades of that search come back with it (src/grades), and the journal of
 // searches keeps the search under it (src/search/journal.ts), written after the answer is made, not waited for. Its paid
-// actions go into the ledger of AI costs under it (src/costs/ledger.ts) before the answer; the answer itself carries no
-// amounts and no tokens, from which the list price and the owner's markup could be read (owner's decision 2026-12-01).
+// actions go into the ledger of AI costs under it (src/costs/ledger.ts) before the answer, and so do those of a search
+// that failed after a paid call; no answer carries amounts or tokens, from which the list price and the owner's markup
+// could be read (owner's decision 2026-12-01).
 // Behind the login, registered in the signed-in scope of src/app.ts. A user's paid searches are limited per minute on top
 // of the daily budgets. The body and the reference photo are never logged: Fastify's request line has no body
 // (src/app.ts, requestLine), and an error's message is logged without long base64.
@@ -17,7 +18,7 @@ import type { FastifyInstance } from "fastify";
 import { RateLimiter } from "../auth/rate-limit.js";
 import { signedInUser } from "../auth/routes.js";
 import { InputRejected, ProviderError } from "../embeddings/api.js";
-import type { CostLedger } from "../costs/ledger.js";
+import type { CostLedger, Spend } from "../costs/ledger.js";
 import { BudgetReached } from "../embeddings/batch.js";
 import { ModelNotConfigured, SearchInputError, SearchTimedOut } from "./errors.js";
 import type { FeatureCheck } from "./feature-check.js";
@@ -132,7 +133,14 @@ export function registerSearchRoutes(app: FastifyInstance, service: SearchServic
     },
   }, async (request, reply) => {
     const signal = AbortSignal.timeout(SEARCH_TIMEOUT_MS);
+    const searchId = randomUUID();
+    // A failed write of the costs loses their rows, not the answer: the log keeps them (the server's, the owner's)
+    const recordCosts = (spends: Spend[]) => costs?.recordSearch(searchId, spends).catch((error: unknown) => {
+      request.log.error({ searchId, spends, error: journalErrorKind(error) }, "ai costs: the search's costs were not written");
+    });
     let input: SearchInput | undefined;
+    // What the search has paid so far, as it pays (src/search/spends.ts)
+    let paid: Spend[] = [];
     try {
       const { defaults } = settings ? await settings.read() : { defaults: CODE_DEFAULT_SETTINGS };
       const used = searchSettingsOf(request.body, defaults);
@@ -146,28 +154,36 @@ export function registerSearchRoutes(app: FastifyInstance, service: SearchServic
         return await reply.code(429).header("retry-after", waitSeconds).send({ error: "too many searches in a minute" });
       }
       const searched = input;
-      const response = await service.search(searched, signal);
-      const searchId = randomUUID();
+      const response = await service.search(searched, signal, (spends) => {
+        paid = spends;
+      });
       const { logged: loggedResponse, warnings, isParseRejected } = loggedSearch(response);
       // The settings a user changed for this search, by name and value: nothing of the query
       const logged = { ...loggedResponse, changedSettings: Object.fromEntries(changed.map((key) => [key, used[key]])) };
       if (isParseRejected) request.log.error({ searchId, ...logged }, `search: ${warnings.join("; ")}`);
       else if (warnings.length) request.log.warn({ searchId, ...logged }, `search: ${warnings.join("; ")}`);
       else request.log.info({ searchId, ...logged }, "search");
-      // A failed write of the costs loses their rows, not the paid answer: the log keeps them (the server's, the owner's)
-      await costs?.recordSearch(searchId, response.spends).catch((error: unknown) => {
-        request.log.error({ searchId, spends: response.spends, error: journalErrorKind(error) },
-          "ai costs: the search's costs were not written");
-      });
+      await recordCosts(response.spends);
       // A failed write loses the row, not the answer, and says so in the log
       void journal?.record(() => journalEntry(searchId, userId, searched, response, used)).catch((error: unknown) => {
         request.log.error(journalFailure(searchId, error), "search journal: the search was not written");
       });
       return { searchId, ...browserAnswer(response), settings: used, changedSettings: changed };
     } catch (error) {
+      // A search that failed after a paid call (Claude's reading before the provider's failure, the vectors before the
+      // timeout) is billed for what it had paid by then, as an answered one is; a call that answers later is not (the
+      // search's onPaid). Its searchId stays in the log and the ledger, never in the answer or the journal. An error after
+      // an answered search's write writes the same rows again, which adds nothing.
+      const spent = paid;
+      await recordCosts(spent);
+      const isPaid = spent.some((spend) => spend.listUsd > 0);
       const failure = searchFailure(error, signal);
-      if (!failure) throw error;
-      const logged = loggedFailure(error, input, failure.statusCode);
+      if (!failure) {
+        // Fastify logs the error itself under the same reqId
+        if (isPaid) request.log.error({ searchId }, "search failed after a paid call");
+        throw error;
+      }
+      const logged = { ...(isPaid ? { searchId } : {}), ...loggedFailure(error, input, failure.statusCode) };
       if (failure.statusCode === CLIENT_ERROR) request.log.warn(logged, "search refused");
       else request.log.error(logged, "search failed");
       return reply.code(failure.statusCode).send({ error: failure.message });

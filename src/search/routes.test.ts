@@ -1,9 +1,10 @@
 import { afterEach, describe, expect, it } from "vitest";
 import { buildApp } from "../app.js";
 import type { AuthOptions } from "../auth/routes.js";
-import type { CostLedger, Spend } from "../costs/ledger.js";
+import { type CostLedger, createCostLedger, type Spend } from "../costs/ledger.js";
 import { InputRejected, ProviderError } from "../embeddings/api.js";
 import { BudgetReached } from "../embeddings/batch.js";
+import type { PrismaClient } from "../generated/prisma/client.js";
 import { ModelNotConfigured, SearchTimedOut } from "./errors.js";
 import { createSearchJournal, type JournalEntry, type JournalWrite } from "./journal.js";
 import type { SearchInput } from "./request.js";
@@ -368,4 +369,69 @@ describe("the costs of a search", () => {
     expect(response.statusCode).toBe(200);
     expect(response.body).not.toMatch(/spends|usd|usage|tokens|markup/i);
   });
+
+  it.each([
+    [new SearchTimedOut("a nearest query ran past 4s"), 504],
+    [new ProviderError("api.test: HTTP 500"), 502],
+    [new InputRejected("api.test: HTTP 400: image too small"), 422],
+    [new Error("relation photo does not exist"), 500],
+  ])("writes the reading a search paid for before %s under a searchId of its own, and answers %i without amounts",
+    async (error, statusCode) => {
+      const { response, rows } = await searchIntoLedger(failingAfterReading(error));
+      expect(response.statusCode).toBe(statusCode);
+      expect(response.body).not.toMatch(/spends|usd|usage|tokens|markup|searchId/i);
+      expect(rows).toEqual([{
+        action: "search_reading", provider: "claude", model: "claude-haiku-5-5", ...usage, photos: 0, textChars: 0,
+        listUsd: 0.000_11, markup: 3, searchId: expect.stringMatching(UUID) as string,
+      }]);
+    });
+
+  it("writes nothing for a search that failed before it paid", async () => {
+    const { response, rows } = await searchIntoLedger(fakeSearch(() => Promise.reject(new ProviderError("api.test: HTTP 500"))));
+    expect(response.statusCode).toBe(502);
+    expect(rows).toEqual([]);
+  });
+
+  it("answers a failed search with its own status when the ledger fails too", async () => {
+    app = buildApp({
+      auth, search: failingAfterReading(new ProviderError("api.test: HTTP 500")),
+      costLedger: { recordSearch: () => Promise.reject(new Error("connection lost")) },
+    });
+    const response = await app.inject({ method: "POST", url: "/api/search", headers: SIGNED_IN, payload: { text: "red mug" } });
+    expect(response.statusCode).toBe(502);
+  });
 });
+
+// A search that fails after Claude's reading was paid for: its vectors never answered
+function failingAfterReading(error: Error): SearchService {
+  return {
+    search: (_input, _signal, onPaid) => {
+      onPaid?.([{ ...vectorsAtNothing }, { action: "search_reading", provider: "claude", model: "claude-haiku-5-5", inputTokens: 900,
+        outputTokens: 40, listUsd: 0.000_11 }]);
+      return Promise.reject(error);
+    },
+    options: () => Promise.resolve(options),
+  };
+}
+
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
+// The vectors of a search whose call never answered: the ledger writes no row for them
+const vectorsAtNothing: Spend = {
+  action: "search_vectors", provider: "gemini", model: "gemini-embedding-2/1536", photos: 0, textChars: 0, listUsd: 0,
+};
+
+// A search for "red mug" through the real ledger, whose database keeps the rows it is given
+async function searchIntoLedger(service: SearchService) {
+  const rows: Record<string, unknown>[] = [];
+  const db = {
+    aiCost: {
+      createMany: ({ data }: { data: Record<string, unknown>[] }) => {
+        rows.push(...data);
+        return Promise.resolve({ count: data.length });
+      },
+    },
+  } as unknown as PrismaClient;
+  app = buildApp({ auth, search: service, costLedger: createCostLedger(db, 3) });
+  const response = await app.inject({ method: "POST", url: "/api/search", headers: SIGNED_IN, payload: { text: "red mug" } });
+  return { response, rows };
+}

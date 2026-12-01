@@ -208,9 +208,11 @@ export async function readCandidateTexts(db: PrismaClient, modelIds: number[]): 
   return modelIds.flatMap((id) => byId.get(id) ?? []);
 }
 
-// Each product's ranking with its phrase checked; a product without a phrase (a photo alone, an unread text) as it is
+// Each product's ranking with its phrase checked; a product without a phrase (a photo alone, an unread text) as it is.
+// onCheck (which must not throw) gets each check as it ends, so one paid for before another product's step fails stays
+// counted; one still going then is told after the search has failed.
 export async function checkFeatures(db: PrismaClient, checker: FeatureChecker, rankings: FusedModel[][],
-  phrases: (string | undefined)[], unwanted: Unwanted[], signal: AbortSignal):
+  phrases: (string | undefined)[], unwanted: Unwanted[], signal: AbortSignal, onCheck: (check: FeatureCheck) => void = () => undefined):
   Promise<{ rankings: FusedModel[][]; checks: FeatureCheck[] }> {
   const checked = await Promise.all(rankings.map(async (fused, index) => {
     const phrase = phrases[index];
@@ -219,6 +221,7 @@ export async function checkFeatures(db: PrismaClient, checker: FeatureChecker, r
     // Every model deactivated since the lists read them: nothing to pay for
     if (!candidates.length) return { fused, check: undefined };
     const { verdicts, check } = await checker.check(phrase, candidates, signal, unwanted[index]);
+    onCheck(check);
     return { fused: verdicts.size ? orderByFeatures(fused, verdicts) : fused, check };
   }));
   return { rankings: checked.map(({ fused }) => fused), checks: checked.flatMap(({ check }) => (check ? [check] : [])) };

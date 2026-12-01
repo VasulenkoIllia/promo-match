@@ -5,7 +5,7 @@
 import type { Spend } from "../costs/ledger.js";
 import { checksUsd, type FeatureCheck } from "./feature-check.js";
 import { SEARCH_MODELS, type SearchModelName } from "./models.js";
-import { type QueryParse, readingUsd } from "./query-parse.js";
+import { type ReadingUsage, readingUsd } from "./query-parse.js";
 
 // The query's vectors: the photos and the characters of texts the provider was paid for
 export interface VectorSpend {
@@ -16,29 +16,18 @@ export interface VectorSpend {
 
 export const NO_VECTORS: Readonly<VectorSpend> = { photos: 0, textChars: 0, listUsd: 0 };
 
-// The photos and characters the query's calls were priced by (src/search/search.ts, QueryEmbedder.embed), with what
-// they cost: one set of calls per input
-export function vectorSpendOf(inputs: { text?: string; images?: readonly unknown[] }[], priced: { priceUsd: number }[]):
-  VectorSpend {
-  return {
-    photos: inputs.reduce((sum, { images = [] }) => sum + images.length, 0),
-    textChars: inputs.reduce((sum, { text }) => sum + (text?.length ?? 0), 0),
-    listUsd: priced.reduce((sum, { priceUsd }) => sum + priceUsd, 0),
-  };
-}
-
 function tokens(checks: FeatureCheck[], key: "inputTokens" | "outputTokens"): number {
   return checks.reduce((sum, check) => sum + (check.usage?.[key] ?? 0), 0);
 }
 
 // One spend per action; one that cost nothing (a kept reading, a search by codes alone) is left to the ledger to skip
-export function searchSpends(model: SearchModelName, vectors: VectorSpend, queryParse: QueryParse | null,
+export function searchSpends(model: SearchModelName, vectors: VectorSpend, reading: ReadingUsage | null,
   checks: FeatureCheck[]): Spend[] {
   const spends: Spend[] = [{ action: "search_vectors", provider: SEARCH_MODELS[model].provider, model, ...vectors }];
-  if (queryParse?.usage) {
+  if (reading?.usage) {
     spends.push({
-      action: "search_reading", provider: "claude", model: queryParse.model, inputTokens: queryParse.usage.inputTokens,
-      outputTokens: queryParse.usage.outputTokens, listUsd: readingUsd(queryParse),
+      action: "search_reading", provider: "claude", model: reading.model, inputTokens: reading.usage.inputTokens,
+      outputTokens: reading.usage.outputTokens, listUsd: readingUsd(reading),
     });
   }
   const [check] = checks;
@@ -49,4 +38,37 @@ export function searchSpends(model: SearchModelName, vectors: VectorSpend, query
     });
   }
   return spends;
+}
+
+// What one search has paid so far, added to as each paid call answers (src/search/search.ts): the answer's spends, and
+// through onChange (which must not throw) those of a search that fails after a paid call, which the route still writes
+// (src/search/routes.ts)
+export class SearchSpends {
+  #vectors: VectorSpend = { ...NO_VECTORS };
+  #reading: ReadingUsage | null = null;
+  #checks: FeatureCheck[] = [];
+
+  constructor(private readonly model: SearchModelName, private readonly onChange: (spends: Spend[]) => void = () => undefined) {}
+
+  // One call of the query's vectors that answered
+  addVectors({ photos, textChars, listUsd }: VectorSpend): void {
+    const sum = this.#vectors;
+    this.#vectors = { photos: sum.photos + photos, textChars: sum.textChars + textChars, listUsd: sum.listUsd + listUsd };
+    this.onChange(this.list());
+  }
+
+  // Claude's reading, as soon as it answered (src/search/query-parse.ts, ParseOptions.onPaid)
+  addReading(reading: ReadingUsage): void {
+    this.#reading = reading;
+    this.onChange(this.list());
+  }
+
+  addCheck(check: FeatureCheck): void {
+    this.#checks.push(check);
+    this.onChange(this.list());
+  }
+
+  list(): Spend[] {
+    return searchSpends(this.model, this.#vectors, this.#reading, this.#checks);
+  }
 }

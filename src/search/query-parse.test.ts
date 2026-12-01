@@ -224,6 +224,27 @@ describe("QueryParser", () => {
     await expect(reader.parse("чашка", signal())).rejects.toThrow("no database");
   });
 
+  it("tells what Claude billed once, as soon as it answers: a reading, a refusal, a cut or broken answer, one not kept", async () => {
+    const billed = { model: "claude-haiku-5-5", usage: { inputTokens: 2_100, outputTokens: 60 } };
+    const told: unknown[] = [];
+    const onPaid = (reading: unknown) => told.push(reading);
+    await parser(fakeCreate(answered({})).create).parse("чашка", signal(), { onPaid });
+    for (const turnedDown of [message("", "refusal", "cyber"), message('{"products": ["red', "max_tokens"), message("not json")]) {
+      expect(await parser(fakeCreate(turnedDown).create).parse("чашка", signal(), { onPaid })).toMatchObject({ status: "unavailable" });
+    }
+    const unkept = parser(fakeCreate(answered({})).create, undefined, undefined, {
+      find: () => Promise.resolve(undefined), keep: () => Promise.reject(new Error("connection lost")),
+    });
+    await expect(unkept.parse("чашка", signal(), { onPaid })).rejects.toThrow("connection lost");
+    expect(told).toEqual([billed, billed, billed, billed, billed]);
+    // A kept reading cost nothing
+    const readings = memoryReadings();
+    await parser(fakeCreate(answered({})).create, undefined, undefined, readings).parse("ручка", signal());
+    told.length = 0;
+    await parser(undefined, undefined, undefined, readings).parse("ручка", signal(), { onPaid });
+    expect(told).toEqual([]);
+  });
+
   it.each([
     ["a refusal", message("", "refusal", "cyber"), "refused", "the model refused (cyber)"],
     ["an answer cut at max_tokens", message('{"products": ["red', "max_tokens"), "bad-answer", "the answer stopped at max_tokens"],
@@ -414,8 +435,8 @@ describe("QueryParser", () => {
     const ok = { status: "ok", model: "claude-haiku-5-5", usage: { inputTokens: 7_346, outputTokens: 154 } } as QueryParse;
     expect(readingUsd(ok)).toBeCloseTo((7_346 * 0.1 + 154 * 0.5) / 1_000_000, 12);
     expect(readingUsd({ ...ok, model: "claude-opus-5-5" })).toBeCloseTo((7_346 * 4 + 154 * 20) / 1_000_000, 12);
-    expect(readingUsd({ ...ok, usage: null } as QueryParse)).toBe(0);
-    expect(readingUsd({ status: "unavailable", model: "claude-haiku-5-5", reason: "timed-out", message: "" })).toBe(0);
+    expect(readingUsd({ ...ok, usage: null })).toBe(0);
+    expect(readingUsd({ status: "unavailable", model: "claude-haiku-5-5", reason: "timed-out", message: "" } as QueryParse)).toBe(0);
     expect(readingUsd(null)).toBe(0);
   });
 

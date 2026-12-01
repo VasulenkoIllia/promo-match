@@ -83,10 +83,16 @@ export function withUsage(error: unknown, usage: Usage): unknown {
   return error instanceof ParseFailed && !(error instanceof PaidParseFailure) ? new PaidParseFailure(error, usage) : error;
 }
 
+// What a reading is billed by: its model and the tokens the API counted, none for a kept one or a call without an answer
+export interface ReadingUsage {
+  model: QueryParseModel;
+  usage?: Usage | null;
+}
+
 // A reading at list prices, by the tokens the API counted, a turned-down answer's too. A kept reading cost nothing. A
 // call that got no answer (a timeout, a network error) counts as nothing, though the API may have billed it: this can
 // fall short of the bill, unlike the budget, which counts every call in advance.
-export function readingUsd(parse: QueryParse | null): number {
+export function readingUsd(parse: ReadingUsage | null): number {
   return parse?.usage ? callUsd(parse.model, parse.usage) : 0;
 }
 
@@ -255,6 +261,9 @@ interface Prompt {
 
 export interface ParseOptions {
   isWithPhoto?: boolean;
+  // Told the tokens as soon as Claude has answered, before the answer is checked or kept: a reading paid for stays
+  // counted when what follows fails (the ledger of AI costs, src/search/spends.ts). It must not throw.
+  onPaid?: (reading: ReadingUsage) => void;
 }
 
 export class QueryParser {
@@ -327,7 +336,7 @@ export class QueryParser {
     return { status: "ok", model: this.model, ...readParsedQuery(answer, this.#codes), usage };
   }
 
-  // The answer comes back checked: one out of the contract is not kept
+  // The answer comes back checked: one out of the contract is not kept. Every answer billed is told to onPaid once.
   async #ask(text: string, signal: AbortSignal, options: ParseOptions) {
     if (!this.createMessage) throw new ParseFailed("not-configured", "ANTHROPIC_API_KEY is not set");
     signal.throwIfAborted();
@@ -336,7 +345,11 @@ export class QueryParser {
     const body: Anthropic.MessageCreateParamsNonStreaming = {
       model: this.model, ...this.#promptOf(options).request, messages: [{ role: "user", content: text }],
     };
-    const { json, usage } = await askModel(this.createMessage, body, signal, this.timeoutMs, reserve);
+    const { json, usage } = await askModel(this.createMessage, body, signal, this.timeoutMs, reserve).catch((error: unknown) => {
+      if (error instanceof PaidParseFailure) options.onPaid?.({ model: this.model, usage: error.usage });
+      throw error;
+    });
+    options.onPaid?.({ model: this.model, usage });
     try {
       readParsedQuery(json, this.#codes);
     } catch (error) {

@@ -33,7 +33,7 @@ import type { ColorGroup, Conditions } from "./query-parse-contract.js";
 import { type QueryImage, type SearchInput, searchedLists } from "./request.js";
 import { assembleResults, type SearchResult } from "./results.js";
 import { DEFAULT_SCOPE } from "./scope.js";
-import { NO_VECTORS, searchSpends, type VectorSpend, vectorSpendOf } from "./spends.js";
+import { SearchSpends, type VectorSpend } from "./spends.js";
 import {
   type CandidateQuery, countCandidates, EXACT_MAX_ROWS, type FilterOptions, type FreshRuns, type ListKind, type ListScan,
   type NearestQuery, readCodeMatches, readFreshRuns, readModelColors, readModelFacts, readModels, readModelsInCategories,
@@ -152,29 +152,38 @@ export class QueryEmbedder {
   // The calls of one search (each product of the query, each photo) are priced together before any goes, so a budget
   // that allows some of them makes none and no call is paid for an answer the budget then refuses; the first failure
   // stops all the others. A photo a call of its own: a provider's request holds a few photos of a few megabytes at most.
-  async embed(model: SearchModelName, inputs: QueryInput[], signal: AbortSignal):
-    Promise<(QueryVectors & { priceUsd: number })[]> {
+  // Each call that answers is paid: onPaid (which must not throw) gets it then, so a search that fails after it still
+  // counts it. A call cut short by the first failure or the search's deadline counts as nothing, though the provider
+  // may have billed it.
+  async embed(model: SearchModelName, inputs: QueryInput[], signal: AbortSignal,
+    onPaid: (spend: VectorSpend) => void = () => undefined): Promise<QueryVectors[]> {
     const provider = this.provider(model);
-    const prices = inputs.map(({ text, images = [] }) => provider.priceUsd({
-      imagePixels: images.map((image) => image.info.width * image.info.height), textChars: text?.length ?? 0,
-    }));
-    this.budget.reserve(prices.reduce((sum, price) => sum + price, 0));
+    const photoSpend = ({ info }: QueryImage): VectorSpend =>
+      ({ photos: 1, textChars: 0, listUsd: provider.priceUsd({ imagePixels: [info.width * info.height], textChars: 0 }) });
+    const textSpend = (text: string): VectorSpend =>
+      ({ photos: 0, textChars: text.length, listUsd: provider.priceUsd({ imagePixels: [], textChars: text.length }) });
+    this.budget.reserve(inputs.reduce((sum, { text, images = [] }) => sum + (text ? textSpend(text).listUsd : 0)
+      + images.reduce((photos, image) => photos + photoSpend(image).listUsd, 0), 0));
     const firstFailure = new AbortController();
     const callSignal = AbortSignal.any([signal, firstFailure.signal]);
+    const countPaid = (spend: VectorSpend) => (result: { vectors: number[][] }) => {
+      onPaid(spend);
+      return result.vectors[0];
+    };
     const stopOthersOnFailure = (error: unknown) => {
       firstFailure.abort(error);
       throw error;
     };
-    return Promise.all(inputs.map(async ({ text, images = [] }, index) => {
+    return Promise.all(inputs.map(async ({ text, images = [] }) => {
       const [imageVectors, textVector] = await Promise.all([
         Promise.all(images.map((image) => provider.embedImages([{ bytes: image.bytes, mimeType: image.info.mimeType }], "query", callSignal)
-          .then((result) => result.vectors[0], stopOthersOnFailure))),
+          .then(countPaid(photoSpend(image)), stopOthersOnFailure))),
         text ? provider.embedTexts([{ title: null, text }], "query", callSignal)
-          .then((result) => result.vectors[0], stopOthersOnFailure) : undefined,
+          .then(countPaid(textSpend(text)), stopOthersOnFailure) : undefined,
       ]);
       const vectors = imageVectors.filter((vector) => vector !== undefined);
       if (vectors.length < images.length) throw new Error(`${model} gave ${vectors.length} vectors for ${images.length} photos`);
-      return { ...(images.length ? { images: vectors } : {}), text: textVector, priceUsd: prices[index] ?? 0 };
+      return { ...(images.length ? { images: vectors } : {}), text: textVector };
     }));
   }
 }
@@ -215,7 +224,10 @@ export interface SearchOptions extends FilterOptions {
 }
 
 export interface SearchService {
-  search(input: SearchInput, signal: AbortSignal): Promise<SearchResponse>;
+  // onPaid (which must not throw): what the search has paid so far, each time a paid call answers, so a caller still has
+  // it when the search fails afterwards. A call still going when another step fails may answer after the search has
+  // failed: it is told then, too late for a caller that has written what it had.
+  search(input: SearchInput, signal: AbortSignal, onPaid?: (spends: Spend[]) => void): Promise<SearchResponse>;
   options(): Promise<SearchOptions>;
 }
 
@@ -325,7 +337,6 @@ async function resolveSharedCategories(db: PrismaClient, codes: string[]): Promi
 interface QueryReading {
   // One set per product of the text, the reference photo on the first; one set when the text names no products
   vectorSets: QueryVectors[];
-  vectors: VectorSpend;
   // What is asked of each of those products
   conditions: Conditions[];
   queryParse: QueryParse | null;
@@ -350,13 +361,14 @@ function categoriesOfText(input: SearchInput, text: string | undefined, queryPar
 // Only the inputs the lists use are read and embedded (and paid for); the text is embedded in English when Claude read
 // it, as it is otherwise. A model without its key is refused before Claude is paid for. Beside a code, words Claude finds
 // no product in ("Artikelnummer:") are not embedded: their nearest models would only follow the right one as noise.
+// What is paid goes into spends as it is paid.
 async function readQuery(embedder: QueryEmbedder, parser: TextParser | undefined, input: SearchInput, lists: ListName[],
-  hasCodeHits: boolean, categories: CategoryEntry[], signal: AbortSignal): Promise<QueryReading> {
+  hasCodeHits: boolean, categories: CategoryEntry[], signal: AbortSignal, spends: SearchSpends): Promise<QueryReading> {
   embedder.provider(input.model);
   const text = lists.some((name) => name.startsWith("text-")) ? input.text : undefined;
   const isRefined = Boolean(input.isPhotoRefine && input.image) && lists.some((name) => name.startsWith("image-"));
   const queryParse = text !== undefined && input.parseQuery && parser
-    ? await parser.parse(text, signal, { isWithPhoto: isRefined }) : null;
+    ? await parser.parse(text, signal, { isWithPhoto: isRefined, onPaid: (reading) => spends.addReading(reading) }) : null;
   const isRead = queryParse?.status === "ok";
   // Beside a photo whose details it gives, a text has the photo's product alone; with none read, the text goes as it is,
   // as it does without the setting: "300 ml" orders the photo's models by their texts
@@ -368,10 +380,10 @@ async function readQuery(embedder: QueryEmbedder, parser: TextParser | undefined
     { images: lists.some((name) => name.startsWith("image-")) ? queryImagesOf(input) : undefined, text: firstProduct },
     ...otherProducts.map((product) => ({ text: product })),
   ];
-  const vectorSets = await embedder.embed(input.model, inputs, signal);
+  const vectorSets = await embedder.embed(input.model, inputs, signal, (spend) => spends.addVectors(spend));
   const conditions = isRead && queryParse.conditions.length ? queryParse.conditions.slice(0, isRefined ? 1 : undefined) : [NO_CONDITIONS];
   return {
-    vectorSets, vectors: vectorSpendOf(inputs, vectorSets), conditions, queryParse, namedCategories,
+    vectorSets, conditions, queryParse, namedCategories,
     lists: isTextEmpty ? lists.filter((name) => !name.startsWith("text-")) : lists,
     phrases: isTextEmpty || !products.length ? [undefined] : products, isRefined,
   };
@@ -544,8 +556,9 @@ export function createSearchService(db: PrismaClient, embedder: QueryEmbedder, p
   { hubness, textVariant }: SearchCandidate = {}, checker?: FeatureChecker): SearchService {
   const categories = loadTaxonomy().entries;
   return {
-    async search(input, signal) {
+    async search(input, signal, onPaid) {
       const started = performance.now();
+      const spends = new SearchSpends(input.model, onPaid);
       const [freshRuns, filters] = await Promise.all([readFreshRuns(db), resolveFilters(db, input.filters)]);
       const { text, hits } = await readNamedCodes(db, input, filters, freshRuns);
       const searched: SearchInput = { ...input, text };
@@ -556,9 +569,9 @@ export function createSearchService(db: PrismaClient, embedder: QueryEmbedder, p
       };
       const listRows = input.isAllPhotos ? ALL_PHOTOS_LIST_ROWS : LIST_ROWS;
       // The candidates are counted while the query is read and embedded; codes alone leave nothing to read
-      const [{ vectorSets, vectors, conditions, queryParse, lists, namedCategories, phrases, isRefined }, scans] = await Promise.all([
-        inputLists.length ? readQuery(embedder, parser, searched, inputLists, hits.length > 0, categories, signal)
-          : { vectorSets: [{}], vectors: NO_VECTORS, conditions: [NO_CONDITIONS], queryParse: null, lists: inputLists, namedCategories: [],
+      const [{ vectorSets, conditions, queryParse, lists, namedCategories, phrases, isRefined }, scans] = await Promise.all([
+        inputLists.length ? readQuery(embedder, parser, searched, inputLists, hits.length > 0, categories, signal, spends)
+          : { vectorSets: [{}], conditions: [NO_CONDITIONS], queryParse: null, lists: inputLists, namedCategories: [],
             phrases: [undefined], isRefined: false },
         listScans(db, candidates, listRows, [...new Set(inputLists.map(kindOf))]),
       ]);
@@ -591,7 +604,8 @@ export function createSearchService(db: PrismaClient, embedder: QueryEmbedder, p
         applyTraits(db, ranking, colors, conditions[index] ?? NO_CONDITIONS, tuning).catch(keepRankingOnTimeout(ranking)))) : voted;
       const demoted = await applyConditions(db, traited, conditions, demotion, input.limit);
       const { rankings: checked, checks } = checker && input.isFeatureCheck
-        ? await checkFeatures(db, checker, demoted, phrases, unwantedOf(conditions, tuning), signal) : { rankings: demoted, checks: [] };
+        ? await checkFeatures(db, checker, demoted, phrases, unwantedOf(conditions, tuning), signal, (check) => spends.addCheck(check))
+        : { rankings: demoted, checks: [] };
       const fused = withCodeHits(interleave(checked, input.limit), hits, input.limit);
       const modelIds = fused.map((model) => model.modelId);
       // The facts come after the order is settled: they fill the cards and move nothing
@@ -608,7 +622,7 @@ export function createSearchService(db: PrismaClient, embedder: QueryEmbedder, p
         hasCloseMatch,
         queryParse,
         tookMs: Math.round(performance.now() - started),
-        spends: searchSpends(input.model, vectors, queryParse, checks),
+        spends: spends.list(),
         featureChecks: checks,
         results: assembleResults(fused, models, variants, photos, conditionMatches(fused, conditions, facts),
           measuredQuery(input.model, input.text, lists, queryParse, hasCloseMatch), { colors, photos: colorPhotos }),
