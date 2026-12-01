@@ -7,7 +7,7 @@ import { SearchInputError } from "./errors.js";
 import type { QueryParse, QueryParser } from "./query-parse.js";
 import type { Conditions } from "./query-parse-contract.js";
 import { FeatureChecker } from "./feature-check.js";
-import { searchInput, type SearchInput } from "./request.js";
+import { hasQueryText, searchInput, type SearchInput } from "./request.js";
 import { createSearchService, DailyBudget, QueryEmbedder } from "./search.js";
 import { CODE_DEFAULT_SETTINGS, type SearchSettings, settingsInput } from "./settings.js";
 
@@ -120,7 +120,9 @@ function run(catalogue: Catalogue, input: Pick<SearchInput, "text" | "image" | "
     },
   };
   const service = createSearchService(fakeDb(catalogue), new QueryEmbedder(new DailyBudget(1), () => provider), parser, {}, checker);
-  const searched = searchInput({ ...input, filters: {}, ...settingsInput({ ...CODE_DEFAULT_SETTINGS, ...settings }) });
+  const searched = searchInput({
+    ...input, filters: {}, ...settingsInput({ ...CODE_DEFAULT_SETTINGS, ...settings }, hasQueryText(input.text)),
+  });
   return { provider, texts, withPhoto, response: service.search(searched, AbortSignal.timeout(1000)) };
 }
 
@@ -154,6 +156,15 @@ describe("«Порядок, коли є фото»", () => {
     const catalogue = { lists: { imagePhoto: [1, 2], imageText: [3], textPhoto: [3], textText: [3] } };
     expect(await idsOf(run(catalogue, both))).toEqual([3, 1, 2]);
     expect(await idsOf(run(catalogue, both, { photoOrder: "photo-decides" }))).toEqual([1, 2, 3]);
+  });
+
+  it("decides by the photo alone on «Авто», and only weighs it more beside a text", async () => {
+    // Model 2 a place below model 1 in the photo list and first in every other: ×5 lets it pass, the photo deciding does not
+    const catalogue = { lists: { imagePhoto: [1, 2], imageText: [2], textPhoto: [2], textText: [2] } };
+    expect(await idsOf(run(catalogue, { image }, { photoOrder: "photo-heavier" }))).toEqual([2, 1]);
+    expect(await idsOf(run(catalogue, { image }, { photoOrder: "auto" }))).toEqual([1, 2]);
+    expect(await idsOf(run(catalogue, both, { photoOrder: "auto" }))).toEqual([2, 1]);
+    expect(await idsOf(run(catalogue, both, { photoOrder: "photo-decides" }))).toEqual([1, 2]);
   });
 });
 

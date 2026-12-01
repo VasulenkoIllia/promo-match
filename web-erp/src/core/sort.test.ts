@@ -1,7 +1,6 @@
 import { describe, expect, it } from "vitest";
-import type { QueryParse, ResultVariant, SearchResult } from "./api";
-import type { SearchSettings } from "./search-settings";
-import { colorFirstOrder, colorOrder, isResultOrder, orderColor, shownOrder, sortResults } from "./sort";
+import type { ResultVariant, SearchResult } from "./api";
+import { colorOrder, isResultOrder, orderColor, sortResults } from "./sort";
 
 function variant(overrides: Partial<ResultVariant>): ResultVariant {
   return { sku: "S1", color: null, colorGroups: [], size: null, inStock: null, nextArrival: null, price: null, offer: null, ...overrides };
@@ -76,46 +75,5 @@ describe("isResultOrder", () => {
   it("takes the picker's orders and a named colour, nothing else", () => {
     expect(["relevance", "price-asc", "stock-desc", "color-blue"].every(isResultOrder)).toBe(true);
     expect(["color-", "name-asc", ""].some(isResultOrder)).toBe(false);
-  });
-});
-
-describe("colorFirstOrder", () => {
-  const groups = ["black", "red", "blue"];
-  const colorFirst = { isColorFirst: true } as SearchSettings;
-  const parse = (colors: string[]): QueryParse => ({
-    status: "ok", englishText: "mug", conditions: [],
-    suggestedFilters: { sharedCategories: [], colors, materials: [], price: null },
-  });
-
-  it("starts an answer of «Спершу названий колір» with the first colour read in the query", () => {
-    expect(colorFirstOrder({ settings: colorFirst, queryParse: parse(["red", "blue"]) }, groups)).toBe(colorOrder("red"));
-  });
-
-  it("skips a colour the picker does not offer", () => {
-    expect(colorFirstOrder({ settings: colorFirst, queryParse: parse(["teal", "blue"]) }, groups)).toBe(colorOrder("blue"));
-    expect(colorFirstOrder({ settings: colorFirst, queryParse: parse(["teal"]) }, groups)).toBeNull();
-  });
-
-  it("gives nothing with the setting off, without a colour, or without a reading", () => {
-    const off = { isColorFirst: false } as SearchSettings;
-    expect(colorFirstOrder({ settings: off, queryParse: parse(["red"]) }, groups)).toBeNull();
-    expect(colorFirstOrder({ queryParse: parse(["red"]) }, groups)).toBeNull();
-    expect(colorFirstOrder({ settings: colorFirst, queryParse: parse([]) }, groups)).toBeNull();
-    expect(colorFirstOrder({ settings: colorFirst, queryParse: { status: "unavailable", reason: "timed-out" } }, groups)).toBeNull();
-    expect(colorFirstOrder({ settings: colorFirst, queryParse: null }, groups)).toBeNull();
-  });
-});
-
-describe("shownOrder", () => {
-  const red = colorOrder("red");
-
-  it("shows the answer's own order until the manager picks one on that answer", () => {
-    expect(shownOrder({ order: "price-asc", searchId: 1 }, 2, red)).toBe(red);
-    expect(shownOrder({ order: "price-asc", searchId: 2 }, 2, red)).toBe("price-asc");
-    expect(shownOrder({ order: "relevance", searchId: null }, 1, red)).toBe(red);
-  });
-
-  it("keeps the order picked last for an answer without its own", () => {
-    expect(shownOrder({ order: "stock-desc", searchId: 1 }, 2, null)).toBe("stock-desc");
   });
 });

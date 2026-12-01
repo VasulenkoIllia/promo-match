@@ -1,51 +1,31 @@
 import { useTranslation } from "react-i18next";
 import { LoadingFallback } from "@/components/erp/page-state";
 import { Button } from "@/components/ui/button";
-import { FieldDescription, FieldGroup } from "@/components/ui/field";
-import { SETTING_KEYS } from "@/core/search-settings";
+import { SCREEN_SETTING } from "@/core/search-settings";
 import { settingsText } from "@/core/settings-text";
 import type { SearchSettingsChoice } from "@/core/useSearchSettings";
 import { ErrorNote } from "@/app/ErrorNote";
 import { SettingField } from "@/app/SettingField";
 
-// The search screen's settings, folded: whoever searches may change them for their own searches on this page, the
-// admin's defaults hold for the rest
+// The search screen's own setting, in «Додатково» (Filters.tsx): changed for this page's searches over the admin's default
 export function SettingsBlock({ choice }: { choice: SearchSettingsChoice }) {
   const { t } = useTranslation();
   const { state, value, changed } = choice;
+  if (state.kind === "loading") return <LoadingFallback className="py-2" />;
+  if (state.kind === "error") {
+    return (
+      <ErrorNote error={{ ...state.error, message: `${settingsText.searchLoadFailed} ${state.error.message}` }}>
+        <Button variant="outline" size="sm" className="relative touch-target" onClick={choice.retry}>{t("common.retry")}</Button>
+      </ErrorNote>
+    );
+  }
+  if (!value) return null;
   return (
-    <details className="group/settings rounded-md border" data-slot="search-settings">
-      <summary className="min-h-touch cursor-pointer rounded-md px-3 py-2 text-sm font-medium outline-none select-none focus-visible:ring-2 focus-visible:ring-ring">
-        {state.kind === "error" ? settingsText.summaryFailed : settingsText.summary(changed.length)}
-      </summary>
-      <div className="space-y-4 border-t p-3">
-        {state.kind === "loading" ? <LoadingFallback className="py-6" /> : null}
-        {state.kind === "error" ? (
-          <ErrorNote error={{ ...state.error, message: `${settingsText.searchLoadFailed} ${state.error.message}` }}>
-            <Button variant="outline" size="sm" className="relative touch-target" onClick={choice.retry}>{t("common.retry")}</Button>
-          </ErrorNote>
-        ) : null}
-        {state.kind === "ok" && value ? (
-          <>
-            <FieldDescription>{settingsText.blockHint}</FieldDescription>
-            <FieldGroup>
-              {SETTING_KEYS.map((key) => (
-                <SettingField
-                  key={key}
-                  settingKey={key}
-                  value={value}
-                  mark={changed.includes(key) ? settingsText.changed : null}
-                  onChange={choice.change}
-                />
-              ))}
-            </FieldGroup>
-            {/* Focusable while off: a reset keeps the focus on its button */}
-            <Button type="button" variant="outline" disabled={!changed.length} focusableWhenDisabled onClick={choice.reset}>
-              {settingsText.reset}
-            </Button>
-          </>
-        ) : null}
-      </div>
-    </details>
+    <SettingField
+      settingKey={SCREEN_SETTING}
+      value={value}
+      mark={changed.includes(SCREEN_SETTING) ? settingsText.changed : null}
+      onChange={choice.change}
+    />
   );
 }

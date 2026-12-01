@@ -3,21 +3,32 @@ import { DEFAULT_CATEGORY_LIFT } from "./category-word.js";
 import { CONDITION_PASS } from "./condition-pass.js";
 import { fuseLists, type ListEntry, RRF_K } from "./rank.js";
 import {
-  changedSettings, CODE_DEFAULT_SETTINGS, mergeSettings, PHOTO_DECIDES_WEIGHT, PHOTO_HEAVIER_WEIGHT, type SearchSettings,
-  SETTING_KEYS, settingsInput, storedSettings,
+  changedSettings, CODE_DEFAULT_SETTINGS, mergeSettings, PHOTO_DECIDES_WEIGHT, PHOTO_HEAVIER_WEIGHT, photoWeightOf,
+  type SearchSettings, SETTING_KEYS, settingsInput, storedSettings,
 } from "./settings.js";
 import { DEFAULT_TUNING } from "./tuning.js";
 
-const changed = (settings: Partial<SearchSettings>) => settingsInput({ ...CODE_DEFAULT_SETTINGS, ...settings });
+const changed = (settings: Partial<SearchSettings>, hasText = true) => settingsInput({ ...CODE_DEFAULT_SETTINGS, ...settings }, hasText);
 
 describe("settingsInput", () => {
   it("gives the code's defaults the very input a search had before the switches", () => {
-    expect(settingsInput(CODE_DEFAULT_SETTINGS)).toEqual({ parseQuery: true, conditionPass: null });
+    for (const hasText of [false, true]) expect(settingsInput(CODE_DEFAULT_SETTINGS, hasText)).toEqual({ parseQuery: true, conditionPass: null });
   });
 
-  it("weighs the photo-to-photo list by the order asked", () => {
-    expect(changed({ photoOrder: "photo-heavier" }).listWeights).toEqual({ "image-photo": PHOTO_HEAVIER_WEIGHT });
-    expect(changed({ photoOrder: "photo-decides" }).listWeights).toEqual({ "image-photo": PHOTO_DECIDES_WEIGHT });
+  it("weighs the photo-to-photo list by the order asked, whether the query has a text or not", () => {
+    for (const hasText of [false, true]) {
+      expect(changed({ photoOrder: "photo-heavier" }, hasText).listWeights).toEqual({ "image-photo": PHOTO_HEAVIER_WEIGHT });
+      expect(changed({ photoOrder: "photo-decides" }, hasText).listWeights).toEqual({ "image-photo": PHOTO_DECIDES_WEIGHT });
+    }
+  });
+
+  it("lets a photo alone decide on «Авто», and weighs it more beside a text", () => {
+    expect(changed({ photoOrder: "auto" }, false).listWeights).toEqual({ "image-photo": PHOTO_DECIDES_WEIGHT });
+    expect(changed({ photoOrder: "auto" }, true).listWeights).toEqual({ "image-photo": PHOTO_HEAVIER_WEIGHT });
+    expect([false, true].map((hasText) => photoWeightOf("auto", hasText))).toEqual([PHOTO_DECIDES_WEIGHT, PHOTO_HEAVIER_WEIGHT]);
+    expect([false, true].map((hasText) => photoWeightOf("mixed", hasText))).toEqual([1, 1]);
+    // The code's default stays as it was: the admin saves «Авто» after the journal's numbers (docs/decisions.md)
+    expect(CODE_DEFAULT_SETTINGS.photoOrder).toBe("mixed");
   });
 
   it("turns off each list of its own", () => {
@@ -52,9 +63,7 @@ describe("settingsInput", () => {
     expect(changed({ photoText: "refine" })).toEqual({ parseQuery: true, conditionPass: null, isPhotoRefine: true });
     expect(changed({ isOtherTypeSink: true })).toEqual({ parseQuery: true, conditionPass: null, isOtherTypeSink: true });
     expect(changed({ isFeatureCheck: true })).toEqual({ parseQuery: true, conditionPass: null, isFeatureCheck: true });
-    // The screen's alone: the search gets the very input it gets without it
-    expect(changed({ isColorFirst: true })).toEqual(settingsInput(CODE_DEFAULT_SETTINGS));
-    expect(CODE_DEFAULT_SETTINGS).toMatchObject({ photoText: "separate", isOtherTypeSink: false, isFeatureCheck: false, isColorFirst: false });
+    expect(CODE_DEFAULT_SETTINGS).toMatchObject({ photoText: "separate", isOtherTypeSink: false, isFeatureCheck: false });
   });
 
   it("turns the sinking of what the query rules out off", () => {
@@ -101,6 +110,11 @@ describe("mergeSettings", () => {
     });
     expect(mergeSettings(CODE_DEFAULT_SETTINGS)).toEqual(CODE_DEFAULT_SETTINGS);
   });
+
+  it("leaves out a key that is no setting, as a retired one a search body took", () => {
+    const retired = { isColorFirst: true, photoOrder: "auto" } as Partial<SearchSettings>;
+    expect(mergeSettings(CODE_DEFAULT_SETTINGS, retired)).toEqual({ ...CODE_DEFAULT_SETTINGS, photoOrder: "auto" });
+  });
 });
 
 describe("storedSettings", () => {
@@ -110,13 +124,19 @@ describe("storedSettings", () => {
     });
   });
 
+  it("leaves a retired setting out without naming it, so a row saved before its release reads as it was", () => {
+    expect(storedSettings({ photoOrder: "auto", isColorFirst: true })).toEqual({ settings: { photoOrder: "auto" }, dropped: [] });
+    expect(storedSettings({ isColorFirst: "maybe" })).toEqual({ settings: {}, dropped: [] });
+  });
+
   it("holds nothing of what is not an object", () => {
     for (const json of [null, [], "mixed", 3]) expect(storedSettings(json)).toEqual({ settings: {}, dropped: [] });
   });
 
   it("reads every setting of the code's defaults back as it is", () => {
     expect(storedSettings(JSON.parse(JSON.stringify(CODE_DEFAULT_SETTINGS)))).toEqual({ settings: CODE_DEFAULT_SETTINGS, dropped: [] });
-    expect(SETTING_KEYS).toHaveLength(14);
+    expect(SETTING_KEYS).toHaveLength(13);
+    expect(SETTING_KEYS).not.toContain("isColorFirst");
   });
 });
 

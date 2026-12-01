@@ -1,17 +1,19 @@
-import { type RefObject, useId, useRef } from "react";
+import { type ReactNode, type RefObject, useId, useRef } from "react";
 import { useTranslation } from "react-i18next";
 import { Checkbox } from "@/components/ui/checkbox";
 import {
   Field, FieldDescription, FieldError, FieldGroup, FieldLabel, FieldLegend, FieldSet,
 } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import type { SearchOptions } from "@/core/api";
-import { factKeysOf, type FilterState, isFactKey, type SharedCategoryEntry, withoutFact } from "@/core/format";
+import { factKeysOf, type FilterState, isFactKey, parseMinStock, type SharedCategoryEntry, withoutFact } from "@/core/format";
+import { SCREEN_SETTING } from "@/core/search-settings";
 import { withSources } from "@/core/supplier-categories";
 import { factText, text } from "@/core/text";
+import type { SearchSettingsChoice } from "@/core/useSearchSettings";
 import { CategoryPicker, SupplierCategoryPicker } from "./CategoryPickers";
 import { Chips } from "./Chips";
+import { SettingsBlock } from "./SettingsBlock";
 
 interface FiltersProps {
   options: SearchOptions;
@@ -19,6 +21,7 @@ interface FiltersProps {
   onChange: (next: FilterState) => void;
   categories: Map<string, SharedCategoryEntry>;
   isMinStockInvalid: boolean;
+  settings: SearchSettingsChoice;
 }
 
 type Change = (next: FilterState) => void;
@@ -86,13 +89,12 @@ function AppliedFacts({ value, onChange, fallbackFocus }: AppliedFactsProps) {
 }
 
 export function MinStock<Value extends Pick<FilterState, "minStock">>({
-  options, value, onChange, isMinStockInvalid, inputRef,
+  options, value, onChange, isMinStockInvalid,
 }: {
   options: SearchOptions;
   value: Value;
   onChange: (next: Value) => void;
   isMinStockInvalid: boolean;
-  inputRef?: RefObject<HTMLInputElement | null>;
 }) {
   const id = useId();
   // A server without the field says nothing of stock, rather than that no one has it
@@ -103,7 +105,6 @@ export function MinStock<Value extends Pick<FilterState, "minStock">>({
       <FieldLabel htmlFor={id}>{text.filters.minStock}</FieldLabel>
       {/* Text, not number: a number field reports "" for "-" or "1e", and the filter would drop silently */}
       <Input
-        ref={inputRef}
         id={id}
         type="text"
         inputMode="numeric"
@@ -120,39 +121,39 @@ export function MinStock<Value extends Pick<FilterState, "minStock">>({
   );
 }
 
-function ModelPicker({ options, value, onChange }: Pick<FiltersProps, "options" | "value" | "onChange">) {
-  const id = useId();
-  const labelOf = (model: SearchOptions["models"][number]) =>
-    [model.name, model.isDefault && text.filters.modelDefault, !model.isConfigured && text.filters.modelNoKey]
-      .filter(Boolean).join(", ");
-  const items = options.models.map((model) => ({ value: model.name, label: labelOf(model) }));
+interface MoreProps {
+  // How many of its fields hold a choice, and whether one of them is wrong, said on its folded line: a filter at work or
+  // in error is never hidden unsaid
+  count: number;
+  hasError: boolean;
+  summaryRef: RefObject<HTMLElement | null>;
+  children: ReactNode;
+}
+
+// «Додатково», folded (owner's decision 2026-12-01): what a manager seldom needs, on the native disclosure, as the kit has none
+function More({ count, hasError, summaryRef, children }: MoreProps) {
   return (
-    <Field>
-      <FieldLabel htmlFor={id}>{text.filters.model}</FieldLabel>
-      <Select
-        items={items}
-        value={value.model || null}
-        onValueChange={(next) => {
-          if (typeof next === "string") onChange({ ...value, model: next });
-        }}
+    <details className="rounded-md border" data-slot="search-more">
+      <summary
+        ref={summaryRef}
+        className="min-h-touch cursor-pointer rounded-md px-3 py-2 text-sm font-medium outline-none select-none focus-visible:ring-2 focus-visible:ring-ring"
       >
-        <SelectTrigger id={id} className="w-full"><SelectValue /></SelectTrigger>
-        <SelectContent>
-          {options.models.map((model) => (
-            <SelectItem key={model.name} value={model.name} disabled={!model.isConfigured}>{labelOf(model)}</SelectItem>
-          ))}
-        </SelectContent>
-      </Select>
-    </Field>
+        {text.filters.more(count, hasError)}
+      </summary>
+      <FieldGroup className="border-t p-3">{children}</FieldGroup>
+    </details>
   );
 }
 
-// The search's filters on the kit's fields, in the words of core/text.ts
-export function Filters({ options, value, onChange, categories, isMinStockInvalid }: FiltersProps) {
+// The search's filters on the kit's fields, in the words of core/text.ts: the scope's sources, the shared category and the
+// exact conditions open, the rest in «Додатково»
+export function Filters({ options, value, onChange, categories, isMinStockInvalid, settings }: FiltersProps) {
   const { t } = useTranslation();
   // The one supplier chosen, whose own tree is shown
   const onlySource = value.sources.length === 1 ? options.sources.find((source) => source.code === value.sources[0]) : undefined;
-  const minStock = useRef<HTMLInputElement>(null);
+  const more = useRef<HTMLElement>(null);
+  const moreCount = Number(parseMinStock(value.minStock) !== undefined) + Number(value.supplierCategories.length > 0)
+    + Number(settings.changed.includes(SCREEN_SETTING));
   return (
     <FieldGroup>
       <Sources options={options} value={value} onChange={onChange} legend={t(`catalog.sourcesOf.${value.scope ?? "suppliers"}`)} />
@@ -164,17 +165,19 @@ export function Filters({ options, value, onChange, categories, isMinStockInvali
         categories={categories}
         onChange={(sharedCategories) => onChange({ ...value, sharedCategories })}
       />
-      {onlySource ? (
-        <SupplierCategoryPicker
-          source={onlySource}
-          options={options.categories}
-          chosen={value.supplierCategories}
-          onChange={(supplierCategories) => onChange({ ...value, supplierCategories })}
-        />
-      ) : null}
-      <AppliedFacts value={value} onChange={onChange} fallbackFocus={minStock} />
-      <MinStock options={options} value={value} onChange={onChange} isMinStockInvalid={isMinStockInvalid} inputRef={minStock} />
-      <ModelPicker options={options} value={value} onChange={onChange} />
+      <AppliedFacts value={value} onChange={onChange} fallbackFocus={more} />
+      <More count={moreCount} hasError={isMinStockInvalid} summaryRef={more}>
+        <SettingsBlock choice={settings} />
+        <MinStock options={options} value={value} onChange={onChange} isMinStockInvalid={isMinStockInvalid} />
+        {onlySource ? (
+          <SupplierCategoryPicker
+            source={onlySource}
+            options={options.categories}
+            chosen={value.supplierCategories}
+            onChange={(supplierCategories) => onChange({ ...value, supplierCategories })}
+          />
+        ) : null}
+      </More>
     </FieldGroup>
   );
 }

@@ -9,9 +9,7 @@ import type { ChosenPhoto } from "@/lib/photo-choice";
 import type { FactFilters, Grade, ModelLink, SearchResult } from "@/core/api";
 import { countChoices, DEFAULT_RESULT_COUNT, gradeBody, type SharedCategoryEntry, withGrade } from "@/core/format";
 import { settingsText } from "@/core/settings-text";
-import {
-  colorFirstOrder, colorOrder, DEFAULT_ORDER, isResultOrder, type PickedOrder, PLAIN_ORDERS, type ResultOrder, shownOrder, sortResults,
-} from "@/core/sort";
+import { colorOrder, DEFAULT_ORDER, isResultOrder, PLAIN_ORDERS, type ResultOrder, sortResults } from "@/core/sort";
 import { colorGroupNames, text } from "@/core/text";
 import { removeGrade, setGrade } from "@/app/api";
 import { ErrorNote } from "@/app/ErrorNote";
@@ -26,7 +24,6 @@ const NO_LINKS: ModelLink[] = [];
 const keyOf = (item: CardItem) => item.result.modelId;
 // The colours the order picker offers
 const COLOR_NAMES = colorGroupNames();
-const COLOR_GROUPS = COLOR_NAMES.map(([group]) => group);
 const ORDER_ITEMS = [
   ...PLAIN_ORDERS.map((order) => ({ value: order, label: text.results.orders[order] })),
   ...COLOR_NAMES.map(([group, name]) => ({ value: colorOrder(group), label: text.results.colorFirst(name) })),
@@ -142,9 +139,8 @@ export function SearchResults({ state, categories, query, photos, isBusy, onAppl
   const { hasMarksFailed } = useOwnProducts();
   // Both stay from one search to the next: a manager picks them once
   const [count, setCount] = useState(DEFAULT_RESULT_COUNT);
-  const [picked, setPicked] = useState<PickedOrder>({ order: DEFAULT_ORDER, searchId: null });
+  const [order, setOrder] = useState<ResultOrder>(DEFAULT_ORDER);
   const shown = useMemo(() => shownOf(state), [state]);
-  const order = shown ? shownOrder(picked, shown.id, colorFirstOrder(shown.response, COLOR_GROUPS)) : picked.order;
   const found = shown ? shown.response.results : NO_RESULTS;
   // The count picked may be past what this search has, or between its choices
   const visibleCount = countChoices(found.length).find((choice) => choice >= count) ?? found.length;
@@ -165,7 +161,7 @@ export function SearchResults({ state, categories, query, photos, isBusy, onAppl
         </p>
         <Controls
           order={order}
-          onOrder={(next) => setPicked({ order: next, searchId: shown?.id ?? null })}
+          onOrder={setOrder}
           found={found.length}
           count={visibleCount}
           onCount={setCount}

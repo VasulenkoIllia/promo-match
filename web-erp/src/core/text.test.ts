@@ -145,6 +145,12 @@ describe("the filters' words", () => {
     expect(text.filters.minStockNoData(["Easy Gifts", "Macma"]))
       .toBe("Без даних про залишок: Easy Gifts, Macma. З цим фільтром їхніх товарів не буде.");
   });
+
+  it("says on the folded «Додатково» how many of its fields hold a choice and whether one is wrong", () => {
+    expect(text.filters.more(0, false)).toBe("Додатково");
+    expect(text.filters.more(2, false)).toBe("Додатково (задано: 2)");
+    expect(text.filters.more(1, true)).toBe("Додатково (задано: 1, є помилка)");
+  });
 });
 
 describe("ownProductErrorText", () => {

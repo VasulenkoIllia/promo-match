@@ -5,7 +5,7 @@ import type { SessionUser } from "../auth/store.js";
 import { createSearchJournal, type JournalEntry } from "./journal.js";
 import type { SearchInput } from "./request.js";
 import type { SearchResponse, SearchService } from "./search.js";
-import { CODE_DEFAULT_SETTINGS, PHOTO_DECIDES_WEIGHT, type SearchSettings } from "./settings.js";
+import { CODE_DEFAULT_SETTINGS, PHOTO_DECIDES_WEIGHT, PHOTO_HEAVIER_WEIGHT, type SearchSettings } from "./settings.js";
 import type { SearchDefaults, SearchSettingsService } from "./settings-store.js";
 
 const SESSIONS = new Map<string, SessionUser>([
@@ -106,6 +106,8 @@ describe("PUT /api/admin/search-settings", () => {
     ["an unknown order", { settings: { ...every, photoOrder: "photo-only" } }],
     ["a boolean as a string", { settings: { ...every, isParseQuery: "false" } }],
     ["a setting left out", { settings: { ...every, isExclusionSink: undefined } }],
+    // A page loaded before the release: it asks to be reloaded
+    ["a retired setting", { settings: { ...every, isColorFirst: false } }],
     ["the settings without their key", every],
   ])("answers 400 to %s and saves nothing", async (_title, payload) => {
     const { service, saved } = fakeSettings();
@@ -145,6 +147,19 @@ describe("POST /api/search with settings", () => {
     expect(answer.json()).toMatchObject({ settings: CODE_DEFAULT_SETTINGS, changedSettings: [] });
     expect(search.inputs[0]).toMatchObject({ parseQuery: true, conditionPass: null });
     expect(search.inputs[0]?.tuning).toBeUndefined();
+  });
+
+  it("takes a retired setting from a screen loaded before its release and neither uses nor keeps it", async () => {
+    const search = fakeSearch();
+    const { written, journal, response } = post(search, { text: "mug", settings: { isColorFirst: true, photoOrder: "auto" } });
+    const answer = await response;
+    await journal.settle();
+    const used = { ...ADMIN_DEFAULTS, photoOrder: "auto" };
+    expect(answer.statusCode).toBe(200);
+    expect(answer.json()).toMatchObject({ settings: used, changedSettings: ["photoOrder"] });
+    expect(answer.json<{ settings: object }>().settings).not.toHaveProperty("isColorFirst");
+    expect(search.inputs[0]).toMatchObject({ listWeights: { "image-photo": PHOTO_HEAVIER_WEIGHT } });
+    expect(written[0]?.settings).toEqual(used);
   });
 
   it("takes the flags of before the settings as the settings of them", async () => {

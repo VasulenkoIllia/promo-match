@@ -1,7 +1,7 @@
 // The search settings (src/search/settings.ts, docs/integrations.md, «Налаштування пошуку»): the shapes copied rather
 // than imported, as in api.ts, and what the screens make of them. Pure.
 
-export type PhotoOrder = "mixed" | "photo-heavier" | "photo-decides";
+export type PhotoOrder = "auto" | "mixed" | "photo-heavier" | "photo-decides";
 export type PhotoText = "separate" | "refine";
 export type LiftLevel = "off" | "weak" | "strong";
 
@@ -16,8 +16,6 @@ export interface SearchSettings {
   isConditionPass: boolean;
   isFeatureCheck: boolean;
   colorLift: LiftLevel;
-  // The screen's «Порядок показаних» starts with the colour the query names (sort.ts, colorFirstOrder)
-  isColorFirst: boolean;
   categoryLift: LiftLevel;
   isOtherTypeSink: boolean;
   isExclusionSink: boolean;
@@ -27,7 +25,7 @@ export type SettingKey = keyof SearchSettings;
 
 // The settings in the order of the screens, with the values a choice offers; a switch has none
 export const SETTING_CHOICES: { [Key in SettingKey]: SearchSettings[Key] extends boolean ? null : SearchSettings[Key][] } = {
-  photoOrder: ["mixed", "photo-heavier", "photo-decides"],
+  photoOrder: ["auto", "mixed", "photo-heavier", "photo-decides"],
   photoText: ["separate", "refine"],
   isAllModelPhotos: null,
   hasImageTextList: null,
@@ -37,13 +35,16 @@ export const SETTING_CHOICES: { [Key in SettingKey]: SearchSettings[Key] extends
   isConditionPass: null,
   isFeatureCheck: null,
   colorLift: ["off", "weak", "strong"],
-  isColorFirst: null,
   categoryLift: ["off", "weak", "strong"],
   isOtherTypeSink: null,
   isExclusionSink: null,
 };
 
 export const SETTING_KEYS = Object.keys(SETTING_CHOICES) as SettingKey[];
+
+// The one setting the search screen lets a search change for itself (owner's decision 2026-12-01): a product its 3 photos
+// do not find may be found by all of them. Every other is the admin's page's alone.
+export const SCREEN_SETTING: SettingKey = "isAllModelPhotos";
 
 // GET /api/search/settings, and the answer of a save
 export interface SettingsAnswer {

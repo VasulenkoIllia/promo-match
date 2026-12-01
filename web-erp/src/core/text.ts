@@ -267,9 +267,8 @@ export const text = {
     minStockHint: "Хоч один варіант має стільки на складі.",
     minStockInvalid: `Мінімальний залишок: ціле число від 1 до ${formatNumber(MAX_MIN_STOCK)}.`,
     minStockNoData: (names: string[]) => `Без даних про залишок: ${names.join(", ")}. З цим фільтром їхніх товарів не буде.`,
-    model: "Модель ембедінгів",
-    modelDefault: "за замовчуванням",
-    modelNoKey: "немає ключа",
+    more: (count: number, hasError: boolean) =>
+      (count ? `Додатково (задано: ${count}${hasError ? ", є помилка" : ""})` : "Додатково"),
   },
   search: {
     button: "Шукати",

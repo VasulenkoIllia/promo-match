@@ -1,7 +1,7 @@
 // The order of the results on screen (owner's decision 2026-11-23, managers' test item 5): the models shown, the 12, 24
 // or 48 most similar, by price, stock or a colour first. Ties and models with no such data keep the search's order, a
 // model with no price or stock goes last, and nothing is asked of the server. Pure.
-import type { SearchResponse, SearchResult } from "./api";
+import type { SearchResult } from "./api";
 import { variantSummary } from "./format";
 
 // The orders besides a colour first, in the picker's order
@@ -57,28 +57,6 @@ export function orderColor(order: ResultOrder): string | null {
 
 export function colorOrder(group: string): ResultOrder {
   return `${COLOR_PREFIX}${group}`;
-}
-
-// The order an answer starts with when it ran with «Спершу названий колір» (isColorFirst) and Claude read a colour in
-// the query: the first colour the picker offers. null: the order the manager picked holds.
-export function colorFirstOrder(
-  response: Pick<SearchResponse, "settings" | "queryParse">, groups: readonly string[],
-): ResultOrder | null {
-  if (!response.settings?.isColorFirst || response.queryParse?.status !== "ok") return null;
-  const color = response.queryParse.suggestedFilters.colors.find((group) => groups.includes(group));
-  return color === undefined ? null : colorOrder(color);
-}
-
-export interface PickedOrder {
-  order: ResultOrder;
-  // The search it was picked on (ShownSearch.id); null: none picked yet
-  searchId: number | null;
-}
-
-// The order on screen: an answer's own (colorFirstOrder) until the manager picks one on that answer, else the one picked
-// last, which stays from one search to the next
-export function shownOrder(picked: PickedOrder, searchId: number, answerOrder: ResultOrder | null): ResultOrder {
-  return answerOrder !== null && picked.searchId !== searchId ? answerOrder : picked.order;
 }
 
 // A picker's value as an order; anything else keeps the order shown

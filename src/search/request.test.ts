@@ -3,6 +3,7 @@ import { CONDITION_PASS } from "./condition-pass.js";
 import { DEFAULT_SEARCH_MODEL } from "./models.js";
 import { SearchInputError } from "./errors.js";
 import { listsFor, MAX_QUERY_IMAGE_BYTES, parseSearchBody, queryImage, searchedLists } from "./request.js";
+import { CODE_DEFAULT_SETTINGS, PHOTO_DECIDES_WEIGHT, PHOTO_HEAVIER_WEIGHT } from "./settings.js";
 
 // The signature and the IHDR chunk with the size: all inspectImage reads of a PNG
 function png(width: number, height: number): Buffer {
@@ -26,6 +27,17 @@ describe("parseSearchBody", () => {
     expect(parseSearchBody({ text: "mug" }).conditionPass).toBeNull();
     expect(parseSearchBody({ text: "mug", conditionPass: false }).conditionPass).toBeNull();
     expect(parseSearchBody({ text: "mug", conditionPass: true }).conditionPass).toEqual(CONDITION_PASS);
+  });
+
+  it("lets «Авто» weigh the photo by whether the query has a text: blanks are none, a code alone is one", () => {
+    const image = png(640, 480).toString("base64");
+    const auto = { ...CODE_DEFAULT_SETTINGS, photoOrder: "auto" } as const;
+    const weightOf = (text?: string) => parseSearchBody({ image, ...(text === undefined ? {} : { text }) }, auto).listWeights;
+    expect(weightOf()).toEqual({ "image-photo": PHOTO_DECIDES_WEIGHT });
+    expect(weightOf("  \n ")).toEqual({ "image-photo": PHOTO_DECIDES_WEIGHT });
+    expect(weightOf("red mug")).toEqual({ "image-photo": PHOTO_HEAVIER_WEIGHT });
+    // The owner's rule is by the query as given: a text of codes alone still makes it a photo with a text
+    expect(weightOf("IT3787-09")).toEqual({ "image-photo": PHOTO_HEAVIER_WEIGHT });
   });
 
   it("reads an image as base64 or as a data URL, by its bytes", () => {

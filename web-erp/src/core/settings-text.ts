@@ -7,7 +7,7 @@ import { defaultStatusText, momentText, statusErrorText } from "./users-text";
 
 // The values of every choice: no two settings share a value
 const CHOICE_NAMES: Record<PhotoOrder | PhotoText | LiftLevel, string> = {
-  mixed: "Змішаний", "photo-heavier": "Фото важливіше", "photo-decides": "Фото вирішує",
+  auto: "Авто", mixed: "Змішаний", "photo-heavier": "Фото важливіше", "photo-decides": "Фото вирішує",
   separate: "Окремий запит", refine: "Уточнює фото",
   off: "Вимкнено", weak: "Слабко", strong: "Сильно",
 };
@@ -16,7 +16,7 @@ const CHOICE_NAMES: Record<PhotoOrder | PhotoText | LiftLevel, string> = {
 const SETTINGS: Record<SettingKey, { name: string; hint: string }> = {
   photoOrder: {
     name: "Порядок, коли є фото",
-    hint: "Скільки важить схожість фото поруч з описами й текстом запиту: однаково, у 5 разів більше чи лише вона.",
+    hint: "Скільки важить схожість фото поруч з описами й текстом запиту: однаково, у 5 разів більше чи лише вона. Авто: коли в запиті лише фото, вирішує фото; коли є ще й текст, фото важливіше.",
   },
   photoText: {
     name: "Текст поруч із фото",
@@ -42,10 +42,6 @@ const SETTINGS: Record<SettingKey, { name: string; hint: string }> = {
     hint: "Claude читає перші 48 результатів і ставить першими ті, що мають усі ознаки з запиту. Пошук з текстом триває на кілька секунд довше, і кожен такий пошук робить невеликий платний запит до Claude.",
   },
   colorLift: { name: "Піднімати названий колір", hint: "Товари, що мають варіант кольору з запиту, стоять вище." },
-  isColorFirst: {
-    name: "Спершу названий колір",
-    hint: "Коли запит називає колір, показані результати починаються з цього кольору («Порядок показаних»). Порядок можна змінити.",
-  },
   categoryLift: {
     name: "Піднімати названу категорію",
     hint: "Товари категорії з запиту стоять вище. Слово категорії поруч із фото не змішується з фото.",
@@ -95,13 +91,9 @@ export const settingsText = {
   updatedAt: (iso: string | null) => (iso ? `Востаннє збережено ${momentText(iso)}.` : "Ще не зберігались: діє те, що було до перемикачів."),
   beforeSwitches: (value: SearchSettings[SettingKey]) => `До перемикачів: ${valueName(value).toLowerCase()}`,
   changed: "змінено",
-  // The search screen's block
-  summary: (changed: number) => (changed ? `Налаштування пошуку (змінено: ${changed})` : "Налаштування пошуку"),
-  summaryFailed: "Налаштування пошуку (не завантажено)",
-  blockHint: "Змінене тут діє лише для ваших пошуків на цій сторінці.",
-  reset: "Скинути до типових",
+  // The search screen's own setting, in «Додатково»
   searchLoadFailed: "Не можу завантажити налаштування: пошук іде з типовими.",
-  noList: "Пошук лише за текстом не пішов: у налаштуваннях пошуку вимкнено обидва пошуки за текстом. Увімкніть хоч один.",
+  noList: "Пошук лише за текстом не пішов: у налаштуваннях пошуку вимкнено обидва пошуки за текстом. Попросіть адміністратора увімкнути хоч один.",
   changedNote: (keys: SettingKey[], settings: SearchSettings) =>
     `Пошук ішов зі зміненими налаштуваннями: ${keys.map((key) => `${settingName(key).toLowerCase()} (${valueName(settings[key]).toLowerCase()})`).join(", ")}.`,
 };

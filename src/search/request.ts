@@ -217,9 +217,19 @@ export function listsFor(input: Pick<SearchInput, "text" | "image" | "lists">): 
   return LIST_NAMES.filter((name) => input.lists?.includes(name));
 }
 
+// The text as the search reads it: blanks squeezed, and only blanks is no text
+function queryText(text: string | undefined): string | undefined {
+  return text?.replaceAll(/\s+/g, " ").trim() || undefined;
+}
+
+// Whether a query has a text, for «Авто» (src/search/settings.ts, photoWeightOf)
+export function hasQueryText(text: string | undefined): boolean {
+  return queryText(text) !== undefined;
+}
+
 export function searchInput(input: Omit<SearchInput, "model" | "limit" | "parseQuery" | "matchCodes"> & Partial<SearchInput>):
   SearchInput {
-  const text = input.text?.replaceAll(/\s+/g, " ").trim() || undefined;
+  const text = queryText(input.text);
   if (!text && !input.image) throw new SearchInputError("give a text, an image or both");
   const result: SearchInput = {
     ...input, text, model: input.model ?? DEFAULT_SEARCH_MODEL, limit: input.limit ?? DEFAULT_LIMIT,
@@ -263,7 +273,7 @@ export function parseSearchBody(body: SearchBody, settings = searchSettingsOf(bo
     ...(moreImages.length ? { moreImages } : {}),
     model: body.model,
     limit: body.limit,
-    ...settingsInput(settings),
+    ...settingsInput(settings, hasQueryText(body.text)),
     filters: body.filters ?? {},
   });
 }

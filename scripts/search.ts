@@ -33,7 +33,7 @@ import {
   queryParserFromEnv,
 } from "../src/search/query-parse.js";
 import { postgresReadings } from "../src/search/query-readings.js";
-import { MAX_QUERY_IMAGES, queryImage, searchInput, type SearchInput } from "../src/search/request.js";
+import { hasQueryText, MAX_QUERY_IMAGES, queryImage, searchInput, type SearchInput } from "../src/search/request.js";
 import {
   CODE_DEFAULT_SETTINGS, mergeSettings, type SearchSettings, settingsInput, storedSettings,
 } from "../src/search/settings.js";
@@ -140,7 +140,7 @@ async function parseOptions(argv: string[]): Promise<Options> {
     { isParseQuery: values["parse-query"], isConditionPass: values["condition-pass"] });
   const inputs = models.map((model) => searchInput({
     text: values.text, image, ...(moreImages.length ? { moreImages } : {}), model, filters, limit: positiveInteger("limit", values.limit),
-    lists: lists as ListName[] | undefined, ...settingsInput(settings),
+    lists: lists as ListName[] | undefined, ...settingsInput(settings, hasQueryText(values.text)),
   }));
   return { inputs, parseModel, isJson: values.json };
 }

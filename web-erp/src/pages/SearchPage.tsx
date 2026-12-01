@@ -17,7 +17,7 @@ import { type PhotoSearchState, useSearchRun, useSettingsSource } from "@/search
 
 // Back on the search from another page (the shell keeps it mounted): the focus goes to its heading, as the kit's hook does
 // on a move (WCAG 2.4.3), but without scrolling to it, so the page stays where the results were left (Shell.tsx). The
-// defaults are read again: an admin may have saved new ones meanwhile, and the block must show what a search runs with.
+// defaults are read again: an admin may have saved new ones meanwhile, and «Додатково» must show what a search runs with.
 // So they are when the browser tab comes back into view.
 function useReturn(isActive: boolean, heading: RefObject<HTMLHeadingElement | null>, refresh: () => Promise<void>) {
   const wasActive = useRef(isActive);
@@ -69,8 +69,8 @@ export function SearchPage({ isActive }: { isActive: boolean }) {
 
   const loaded = options.state.kind === "ok" ? options.state.value : null;
   const categories = useMemo(() => sharedCategoryIndex(loaded?.sharedCategories ?? []), [loaded]);
-  // The model picked, or the default one with a key until the manager picks another
-  const filters = { ...form, model: form.model || (loaded ? initialModel(loaded) : "") };
+  // The screen picks no model (owner's decision 2026-12-01): the default one with a key, or the first with a key
+  const filters = { ...form, model: loaded ? initialModel(loaded) : "" };
 
   const searchWith = (next: FilterState) => {
     setForm(next);

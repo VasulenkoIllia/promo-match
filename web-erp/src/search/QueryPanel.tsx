@@ -14,7 +14,6 @@ import { ScopeSwitch } from "@/app/ScopeSwitch";
 import { isSearchKey, MAX_TEXT_CHARS } from "@/app/search-form";
 import type { LoadState } from "@/app/use-load";
 import { Filters } from "./Filters";
-import { SettingsBlock } from "./SettingsBlock";
 
 interface QueryPanelProps {
   photos: PhotoChoiceState;
@@ -38,7 +37,7 @@ function optionsError(error: unknown): ErrorText {
   return { ...failed, message: `${text.options.failed} ${failed.message}` };
 }
 
-// The query of a search: photos, the text, the filters and this page's own settings
+// The query of a search: photos, the text, the filters and this page's own setting (Filters.tsx, «Додатково»)
 export function QueryPanel(props: QueryPanelProps) {
   const { t } = useTranslation();
   const { photos, maxPhotos, query, onQuery, options, filters, onFilters, settings, isPending, formError, onSearch } = props;
@@ -96,10 +95,10 @@ export function QueryPanel(props: QueryPanelProps) {
             onChange={onFilters}
             categories={props.categories}
             isMinStockInvalid={parseMinStock(filters.minStock) === "invalid"}
+            settings={settings}
           />
         </>
       ) : null}
-      <SettingsBlock choice={settings} />
       <div className="space-y-2">
         <Button type="submit" disabled={isPending || options.kind !== "ok"} focusableWhenDisabled>
           {isPending ? text.search.pending : text.search.button}

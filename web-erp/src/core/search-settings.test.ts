@@ -5,7 +5,7 @@ import { settingHint, settingName, settingsText, valueName } from "./settings-te
 const defaults: SearchSettings = {
   photoOrder: "mixed", photoText: "separate", isAllModelPhotos: false, hasImageTextList: true, hasTextPhotoList: true,
   hasTextTextList: true, isParseQuery: true, isConditionPass: false, isFeatureCheck: false, colorLift: "weak",
-  isColorFirst: false, categoryLift: "weak", isOtherTypeSink: false, isExclusionSink: true,
+  categoryLift: "weak", isOtherTypeSink: false, isExclusionSink: true,
 };
 
 describe("overridesOf", () => {
@@ -31,11 +31,14 @@ describe("the words of the settings", () => {
     const words = [
       ...SETTING_KEYS.map(settingName),
       ...SETTING_KEYS.map(settingHint),
-      ...(["mixed", "photo-heavier", "photo-decides", "separate", "refine", "off", "weak", "strong", true, false] as const)
+      ...(["auto", "mixed", "photo-heavier", "photo-decides", "separate", "refine", "off", "weak", "strong", true, false] as const)
         .map(valueName),
     ];
     expect(words.every((word) => word.length > 0 && !/[—–]/.test(word))).toBe(true);
     expect(valueName("photo-heavier")).toBe("Фото важливіше");
+    expect(valueName("auto")).toBe("Авто");
+    expect(settingHint("photoOrder")).toContain("Авто");
+    expect(SETTING_KEYS).not.toContain("isColorFirst");
     expect(valueName("strong")).toBe("Сильно");
     expect(valueName("refine")).toBe("Уточнює фото");
   });
