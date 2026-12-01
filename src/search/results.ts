@@ -136,7 +136,7 @@ function pageOf(model: ModelRow, paged: VariantRow | undefined): Pick<SearchResu
       priceTerms: isCompetitorCode(model.sourceCode) ? PRICE_TERMS[model.sourceCode] : null,
     };
   }
-  return { pageUrl: paged ? supplierPageUrl(model.sourceCode, model.code, paged) : null, collectedAt: null, priceTerms: null };
+  return { pageUrl: paged ? supplierPageUrl(model.sourceCode, model, paged) : null, collectedAt: null, priceTerms: null };
 }
 
 // A model an import deactivated between the reads is left out (src/search/store.ts, readModels)

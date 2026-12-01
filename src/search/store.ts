@@ -375,6 +375,8 @@ export interface ModelRow {
   ownPageUrl: string | null;
   seenAt: string | null;
   code: string;
+  // The feed's own id of the model, for its supplier page (src/suppliers/page-url.ts)
+  externalId: string | null;
   name: string | null;
   category: unknown;
   coverPhotoUrl: string | null;
@@ -414,7 +416,7 @@ export async function readModels(db: PrismaClient, modelIds: number[]): Promise<
   if (!modelIds.length) return [];
   return db.$queryRaw<ModelRow[]>`
     SELECT m.id, s.code AS "sourceCode", s.name AS "sourceName", s.kind::text AS "sourceKind",
-      m.attributes->>'pageUrl' AS "ownPageUrl", m.attributes->>'seenAt' AS "seenAt", m.code,
+      m.attributes->>'pageUrl' AS "ownPageUrl", m.attributes->>'seenAt' AS "seenAt", m.code, m.external_id AS "externalId",
       coalesce(m.name->>'en', m.name->>'de') AS name, coalesce(m.category->'en', m.category->'de') AS category,
       cover.url AS "coverPhotoUrl", cover.thumb_sha256 AS "coverThumbSha256"
     FROM product_model m JOIN source s ON s.id = m.source_id

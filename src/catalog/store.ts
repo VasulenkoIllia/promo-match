@@ -245,6 +245,8 @@ interface ModelRow {
   ownPageUrl: string | null;
   seenAt: string | null;
   code: string;
+  // The feed's own id of the model, for its supplier page only (src/suppliers/page-url.ts)
+  externalId: string | null;
   name: string | null;
   description: string | null;
   material: string | null;
@@ -263,7 +265,7 @@ async function readModel(db: PrismaClient, modelId: number): Promise<CatalogMode
   const [models, photos, freshRuns] = await Promise.all([
     db.$queryRaw<ModelRow[]>`
       SELECT m.id AS "modelId", s.code AS "sourceCode", s.name AS "sourceName", s.kind::text AS "sourceKind", m.code,
-        ${NAME} AS name, coalesce(m.description->>'en', m.description->>'de') AS description,
+        m.external_id AS "externalId", ${NAME} AS name, coalesce(m.description->>'en', m.description->>'de') AS description,
         coalesce(m.material->>'en', m.material->>'de') AS material, m.brand, m.dimensions,
         m.weight_grams::text AS "weightGrams", m.country_of_origin AS "countryOfOrigin", ${CATEGORY} AS category,
         m.attributes->>'pageUrl' AS "ownPageUrl", m.attributes->>'seenAt' AS "seenAt",
@@ -283,14 +285,14 @@ async function readModel(db: PrismaClient, modelId: number): Promise<CatalogMode
   if (!model) return null;
   const variants = await readVariants(db, [modelId], freshRuns);
   const paged = pagedVariant(variants, undefined);
-  const { sourceCode, sourceName, sourceKind, ownPageUrl, seenAt, category, firstSeenAt, deactivatedAt, ...rest } = model;
+  const { sourceCode, sourceName, sourceKind, ownPageUrl, seenAt, externalId, category, firstSeenAt, deactivatedAt, ...rest } = model;
   return {
     ...rest,
     source: { code: sourceCode, name: sourceName, kind: sourceKind },
     category: categoryOf(category),
     firstSeenAt: firstSeenAt.toISOString(),
     deactivatedAt: deactivatedAt?.toISOString() ?? null,
-    pageUrl: sourceKind === "competitor" ? ownPageUrl : paged ? supplierPageUrl(sourceCode, model.code, paged) : null,
+    pageUrl: sourceKind === "competitor" ? ownPageUrl : paged ? supplierPageUrl(sourceCode, { code: model.code, externalId }, paged) : null,
     collectedAt: sourceKind === "competitor" ? seenAt : null,
     photos: shownPhotos(sourceKind, photos.map((photo) => resultPhoto(photo, null))),
     variants: variants.map(variantOf),

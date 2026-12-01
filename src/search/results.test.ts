@@ -5,7 +5,7 @@ import type { ModelRow, VariantRow } from "./store.js";
 
 const model = (id: number, coverPhotoUrl: string | null = null, coverThumbSha256: string | null = null): ModelRow => ({
   id, sourceCode: "axpol", sourceName: "Axpol", sourceKind: "supplier", ownPageUrl: null, seenAt: null, code: `M${id}`,
-  name: `Mug ${id}`, category: ["DRINKWARE", "mugs"], coverPhotoUrl, coverThumbSha256,
+  externalId: null, name: `Mug ${id}`, category: ["DRINKWARE", "mugs"], coverPhotoUrl, coverThumbSha256,
 });
 const SHA = "ab".repeat(32);
 
@@ -96,6 +96,13 @@ describe("assembleResults", () => {
     it("is the first variant's when none is in stock, and none without variants", () => {
       expect(pageOf([runOut])).toBe("https://axpol.com/de/search/m1-02.html");
       expect(pageOf([])).toBeNull();
+    });
+
+    it("is a Makito search by the model's ERP number, which stays out of the result", () => {
+      const makito: ModelRow = { ...model(1), sourceCode: "makito", sourceName: "Makito", code: "1011", externalId: "11011" };
+      const [found] = assembleResults([{ modelId: 1, score: 0.02, lists: {}, photos: [] }], [makito], [variant], [], new Map(), query);
+      expect(found?.pageUrl).toBe("https://www.makito.eu/es/catalogsearch/result/?q=11011");
+      expect(found).not.toHaveProperty("externalId");
     });
   });
 });
