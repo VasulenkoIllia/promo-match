@@ -41,8 +41,12 @@ const PAGE_RULES = new Map<string, PageRule>([
   ["makito", (model) => `https://www.makito.eu/es/catalogsearch/result/?q=${encodeURIComponent(makitoSearchTerm(model))}`],
   // A page per variant (article_id), the German region in English as the stock is the German one; 15 of 15 opened
   ["inspirion", (_model, { sku }) => `https://www.inspirion.eu/de-en/product/${encodeURIComponent(sku)}`],
-  // No address of its own in the feed: the site's search by the variant's code sends to its page, 15 of 15
-  ["macma", (_model, { sku }) => `https://www.macma.de/en/search?search=${encodeURIComponent(sku)}`],
+  // Macma and Easy Gifts, one shop system (owner's decision 2026-12-02): a product's address is the site's own number,
+  // which no feed gives, so the English site's search by the variant's code. It gives a list, not the page: one card of
+  // the product for 197 of 199 Macma variants and 193 of 199 Easy Gifts ones, the rest mostly gone from the site (German
+  // sites; the English ones the same on 40 of each)
+  ["macma", (_model, { sku }) => `https://en.macma.de/search.php?dosearch=1&query=${encodeURIComponent(sku)}`],
+  ["easygifts", (_model, { sku }) => `https://en.easygifts.de/search.php?dosearch=1&query=${encodeURIComponent(sku)}`],
 ]);
 
 // null: a source with no such rule, or a variant the rule cannot name

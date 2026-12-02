@@ -46,12 +46,14 @@ describe("supplierPageUrl", () => {
       .toBe("https://www.inspirion.eu/de-en/product/56-0603190");
   });
 
-  it("sends to the Macma search by the variant's code", () => {
-    expect(supplierPageUrl("macma", model("14469"), { sku: "1446903", externalId: null }))
-      .toBe("https://www.macma.de/en/search?search=1446903");
+  it.each([
+    ["macma", "14469", "1446903", "https://en.macma.de/search.php?dosearch=1&query=1446903"],
+    ["easygifts", "3330", "333005", "https://en.easygifts.de/search.php?dosearch=1&query=333005"],
+  ])("sends to the %s search by the variant's code", (source, code, sku, url) => {
+    expect(supplierPageUrl(source, model(code), { sku, externalId: null })).toBe(url);
   });
 
-  it.each(["bluecollection", "easygifts", "anda", "competitor"])("has no page for %s, a source without a rule", (source) => {
+  it.each(["bluecollection", "anda", "competitor"])("has no page for %s, a source without a rule", (source) => {
     expect(supplierPageUrl(source, model("A1", "1"), { sku: "A1", externalId: "1" })).toBeNull();
   });
 
@@ -59,6 +61,7 @@ describe("supplierPageUrl", () => {
     expect(supplierPageUrl("axpol", model("A B"), { sku: "A B?x", externalId: null })).toBe("https://axpol.com/de/search/a%20b%3Fx.html");
     expect(supplierPageUrl("makito", model("1/2&x"), { sku: "1", externalId: null }))
       .toBe("https://www.makito.eu/es/catalogsearch/result/?q=1%2F2%26x");
-    expect(supplierPageUrl("macma", model("1"), { sku: "1&a=b#c", externalId: null })).toBe("https://www.macma.de/en/search?search=1%26a%3Db%23c");
+    expect(supplierPageUrl("macma", model("1"), { sku: "1&a=b#c", externalId: null }))
+      .toBe("https://en.macma.de/search.php?dosearch=1&query=1%26a%3Db%23c");
   });
 });
