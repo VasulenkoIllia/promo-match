@@ -73,6 +73,18 @@ export function isSearchKey({ key, shiftKey, isComposing, keyCode }: QueryKey): 
   return key === "Enter" && !shiftKey && !isComposing && keyCode !== IME_KEY_CODE;
 }
 
+interface PageKey extends QueryKey {
+  repeat: boolean;
+  defaultPrevented: boolean;
+}
+
+// Enter away from the text searches too, as the button: managers mostly search by photos alone and had to scroll down to
+// the button (owner's request 2026-12-02). Where the focus may be is the page's (SearchPage.tsx); here, not a held Enter,
+// nor one a component has already taken (the text field's own handler, a list).
+export function isPageSearchKey(key: PageKey): boolean {
+  return isSearchKey(key) && !key.repeat && !key.defaultPrevented;
+}
+
 // The body of a search from the form, or what is missing from it. encode: a photo in its frame as a data URL of a JPEG.
 export async function searchBody<Photo>(
   form: SearchForm<Photo>, encode: (photo: Photo) => Promise<string>,

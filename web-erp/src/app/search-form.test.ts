@@ -4,7 +4,7 @@ import type { SearchSettings } from "@/core/search-settings";
 import { settingsText } from "@/core/settings-text";
 import { text } from "@/core/text";
 import {
-  createSingleFlight, EMPTY_FILTERS, initialModel, isSearchKey, type SearchForm, searchBody, searchFailure, type SearchState,
+  createSingleFlight, EMPTY_FILTERS, initialModel, isPageSearchKey, isSearchKey, type SearchForm, searchBody, searchFailure, type SearchState,
   type ShownSearch, shownOf,
 } from "./search-form";
 
@@ -77,6 +77,22 @@ describe("isSearchKey", () => {
     expect(isSearchKey(key({ isComposing: true }))).toBe(false);
     expect(isSearchKey(key({ keyCode: 229 }))).toBe(false);
     expect(isSearchKey(key({ key: "a" }))).toBe(false);
+  });
+});
+
+describe("isPageSearchKey", () => {
+  const key = (overrides: Partial<Parameters<typeof isPageSearchKey>[0]> = {}) => ({
+    key: "Enter", shiftKey: false, isComposing: false, keyCode: 13, repeat: false, defaultPrevented: false, ...overrides,
+  });
+
+  it("searches once on Enter, as in the text, unless a component took the key", () => {
+    expect(isPageSearchKey(key())).toBe(true);
+    // A held Enter would send a paid search on every repeat
+    expect(isPageSearchKey(key({ repeat: true }))).toBe(false);
+    expect(isPageSearchKey(key({ defaultPrevented: true }))).toBe(false);
+    expect(isPageSearchKey(key({ shiftKey: true }))).toBe(false);
+    expect(isPageSearchKey(key({ isComposing: true }))).toBe(false);
+    expect(isPageSearchKey(key({ key: " " }))).toBe(false);
   });
 });
 

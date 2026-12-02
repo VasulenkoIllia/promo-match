@@ -9,7 +9,7 @@ import { type FilterState, sharedCategoryIndex } from "@/core/format";
 import { text } from "@/core/text";
 import { useSearchSettings } from "@/core/useSearchSettings";
 import { fetchSearchOptions, fetchSearchSettings } from "@/app/api";
-import { EMPTY_FILTERS, initialModel, MAX_PHOTOS } from "@/app/search-form";
+import { EMPTY_FILTERS, initialModel, isPageSearchKey, MAX_PHOTOS } from "@/app/search-form";
 import { useLoad } from "@/app/use-load";
 import { QueryPanel } from "@/search/QueryPanel";
 import { SearchResults } from "@/search/SearchResults";
@@ -47,14 +47,44 @@ function useAnnounceHidden(state: PhotoSearchState, isActive: boolean) {
   useEffect(() => onSettled(state), [state]);
 }
 
+// Where Enter has a job of its own: a control, a field, a list or a menu
+const OWNS_ENTER = [
+  "a[href]", "button", "input", "select", "textarea", "summary", "[contenteditable]", "[role=button]", "[role=link]",
+  "[role=checkbox]", "[role=radio]", "[role=switch]", "[role=tab]", "[role=option]", "[role=combobox]", "[role=listbox]",
+  "[role=menu]", "[role=menuitem]",
+].join(", ");
+
+// Enter away from the text searches as the button does (isPageSearchKey), the kit's useShortcut being for keys of the
+// whole app: with the focus anywhere on the page off its controls. That is the shell's main after a click on the page,
+// its heading after a move (a pasted or dropped photo leaves the focus where it was), the photo in its frame after a
+// crop. Not while another page is open: the shell keeps this one mounted, only hidden.
+function useSearchEnter(isActive: boolean, heading: RefObject<HTMLElement | null>, form: RefObject<HTMLFormElement | null>) {
+  useEffect(() => {
+    if (!isActive) return;
+    const onKeyDown = (event: KeyboardEvent) => {
+      const { target } = event;
+      const page = heading.current?.closest("main");
+      const isPage = target === document.body
+        || (target instanceof Element && Boolean(page?.contains(target)) && !target.closest(OWNS_ENTER));
+      if (!isPage || !isPageSearchKey(event)) return;
+      event.preventDefault();
+      form.current?.requestSubmit();
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [isActive, heading, form]);
+}
+
 // The search: photos, text, filters and settings on the left, the cards of the models found on the right. The shell keeps
 // this page mounted while another one is open (src/app/Shell.tsx): the form and the paid results outlive a move in the
 // menu, as on the old screen's tabs. isActive: it is the page on screen.
 export function SearchPage({ isActive }: { isActive: boolean }) {
   const { t } = useTranslation();
   const heading = useRef<HTMLHeadingElement>(null);
+  const formRef = useRef<HTMLFormElement>(null);
   // The first opening is a move like any other; the returns are useReturn's
   useFocusHeadingOnNavigation(heading, "search");
+  useSearchEnter(isActive, heading, formRef);
   const resultsHeadingId = useId();
 
   const options = useLoad(fetchSearchOptions);
@@ -86,6 +116,7 @@ export function SearchPage({ isActive }: { isActive: boolean }) {
       <PageHeader title={t("search.title")} headingRef={heading} />
       <div className="grid gap-6 @4xl:grid-cols-3">
         <QueryPanel
+          formRef={formRef}
           photos={photos}
           maxPhotos={MAX_PHOTOS}
           query={query}
@@ -105,7 +136,7 @@ export function SearchPage({ isActive }: { isActive: boolean }) {
           isPending={search.isBusy}
           formError={search.formError}
           onSearch={() => {
-            // Enter in the text submits the form before the options come: as the button, it sends nothing then
+            // Enter submits the form before the options come: as the button, it sends nothing then
             if (loaded) void search.run(filters);
           }}
         />
