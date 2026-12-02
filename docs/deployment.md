@@ -362,9 +362,9 @@ cd /var/www/projects/promo-match && sed -i '/^<НАЗВА>=/d' .env && grep -c '
 Очікується `0`.
 
 ### Фаза 2. Синхронізація й огляд (без платних викликів)
-**1. На сервері після ssh: стан джерела в сервісі збору (лише читає).** Очікується в джерела конкурента останній запуск `succeeded`, повний. Інакше зупинитись: прохід у сервісі збору ще не закінчено.
+**1. На сервері після ssh: останні запуски сервісу збору (лише читає, транзакція READ ONLY; команда з docs/deploy.md сервісу збору).** Очікується в джерела конкурента останній запуск `succeeded` з `is_complete` `t`. Інакше зупинитись: прохід у сервісі збору ще не закінчено, причину збою видно в `error`. `sc source list` показує лише розклад джерел, без запусків.
 ```bash
-sc source list
+cd /var/www/projects/scraper-service && IMAGE_TAG=$(cat current_tag) docker compose --project-name scraper-service --env-file .env --file release/compose.yml exec -T postgres psql --username scraper --dbname scraper --command "BEGIN TRANSACTION READ ONLY" --command "SELECT id, source, status, trigger, is_complete, queued_at, finished_at, left(error, 80) AS error FROM scrape_runs ORDER BY id DESC LIMIT 10" --command "ROLLBACK"
 ```
 
 **2. На сервері після ssh: ключі сервісу збору (лише читає, самих ключів не показує).** Видно, чи є активний ключ проєкту `promo_match`. Ключ, значення якого вже немає в `.env` promo-match (крок 4), відкликати після кроку 6: `sc api-key revoke <KEY_ID>`.
@@ -426,6 +426,8 @@ pm run --rm --no-deps -e WORKER=import -e TRANSLATE_BUDGET_USD= worker node dist
 **11. Огляд (власник, у браузері).** Каталог, область «Конкуренти»: назви й описи німецькою, ціни з підписом умов, дата збору, посилання на сторінку конкурента; на картці моделі постачальника «У конкурентів» зіставлені за кодом. Фото ще немає: на екрані лише копії, а вони з'являються з векторами. Підсумок: «формат влаштовує» або список правок адаптера.
 
 - Відтепер щоночі імпорт читає конкурента безплатно, ембедінги пропускають його з рядком `<COMPETITOR>: COMPETITOR_<X>_NIGHTLY_EMBED is not on, no vectors without --only <COMPETITOR>`, а `competitor-categories` ставить спільні категорії за кодом (безплатно).
+
+Огляд формату до повного проходу, коли в сервісі збору є лише частина записів конкурента: кроки 2-5 як вище, на кроці 6 лише `SCRAPER_API_KEY` і `SCRAPER_API_URL`, а в командах кроків 7 і 8 після `-e WORKER=import` ще `-e COMPETITOR_<X>_SOURCE=<SOURCE>`. Без джерела в `.env` нічний імпорт конкурента не читає (`<COMPETITOR>: COMPETITOR_<X>_SOURCE is not set, not read`), тож у БД нічого не потрапляє. `complete: yes` у звіті кроку 8 означає лише, що адаптер розібрав живі записи сервісу, а не що прохід сервісу повний: останній запуск `failed` чи `cancelled` дає рядок `WARNING the service's last run of the source <статус>`, неповний `succeeded` не дає нічого, і жоден імпорту не зупиняє. Стан проходу дивитись кроком 1. Після повного проходу: крок 1, на кроці 6 джерело й назва, далі кроки 7-11.
 
 ### Фаза 3. Переклад і вектори (платне, по кроку)
 Ліміти разового запуску за прайсом (рішення 2026-12-01): переклад $4 на обох конкурентів разом, вектори competitor-a $7, competitor-b $8. Кожен запуск пише оплачене у «Витрати» клієнта з націнкою, як усі дії.
