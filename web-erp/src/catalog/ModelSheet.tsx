@@ -15,6 +15,7 @@ import { fetchCatalogModel } from "@/app/api";
 import { ErrorNote } from "@/app/ErrorNote";
 import { useLoad } from "@/app/use-load";
 import { VARIANT_COLUMNS } from "@/search/variant-columns";
+import { CatalogModelLinks } from "./CatalogModelLinks";
 import { CompetitorBadge, galleryPhoto, textLang } from "./CatalogItemCard";
 import { ModelMatches } from "./ModelMatches";
 
@@ -90,6 +91,7 @@ function ModelCard({ model, hrefOf }: { model: CatalogModel; hrefOf?: (modelId: 
             </a>
           ) : null}
         </div>
+        <CatalogModelLinks modelId={model.modelId} modelName={name} />
         <ModelMatches modelId={model.modelId} hrefOf={hrefOf} />
         <section className="space-y-2">
           <h3 className="font-medium">{t("catalog.model.facts")}</h3>

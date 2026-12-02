@@ -153,7 +153,7 @@ describe("the filters' words", () => {
 describe("ownProductErrorText", () => {
   it("explains a taken name in its own words and keeps the server's detail apart", () => {
     expect(ownProductErrorText({ kind: "status", status: 409, detail: "another own product has this name or code" })).toEqual({
-      message: "Свій товар з такою назвою чи артикулом уже є.", detail: "another own product has this name or code",
+      message: "Свій товар з такою назвою чи артикулом уже є, можливо, в архіві.", detail: "another own product has this name or code",
     });
     expect(ownProductErrorText({ kind: "status", status: 404, detail: "x" }).message).toBe("Не знайшов цей товар чи модель.");
     expect(ownProductErrorText({ kind: "status", status: 418, detail: null }).message).toContain("418");

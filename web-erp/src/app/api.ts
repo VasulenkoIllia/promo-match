@@ -22,6 +22,10 @@ import {
 } from "@/core/suppliers-api";
 import { fetchAiCosts as fetchAiCostsCall } from "@/core/costs-api";
 import {
+  changeOwnProduct as changeOwnProductCall, fetchOwnProductCard as fetchOwnProductCardCall,
+  fetchOwnProductsPage as fetchOwnProductsPageCall, type OwnProductChange, type OwnProductsQuery,
+} from "@/core/assortment-api";
+import {
   type CreatedLink, createInvite as createInviteCall, createReset as createResetCall, fetchUsers as fetchUsersCall,
   type LinkKind, setUserActive as setUserActiveCall,
 } from "@/core/users-api";
@@ -165,6 +169,10 @@ export const linkModel = (ownProductId: number, modelId: number, type: LinkType)
   guarded(() => linkModelCall(ownProductId, modelId, type));
 export const fetchModelLinks = (modelIds: number[], signal: AbortSignal) =>
   guarded(() => fetchModelLinksCall(modelIds, signal));
+export const fetchOwnProductsPage = (query: OwnProductsQuery, signal: AbortSignal) =>
+  guarded(() => fetchOwnProductsPageCall(query, signal));
+export const fetchOwnProductCard = (id: number, signal: AbortSignal) => guarded(() => fetchOwnProductCardCall(id, signal));
+export const changeOwnProduct = (id: number, change: OwnProductChange) => guarded(() => changeOwnProductCall(id, change));
 export const fetchSearchOptions = (signal: AbortSignal) => guarded(() => fetchOptionsCall(signal));
 // Each search is paid: the screen sends it once and never retries it
 export const search = (body: SearchBody) => guarded(() => checkedSearch(searchCall(body)));

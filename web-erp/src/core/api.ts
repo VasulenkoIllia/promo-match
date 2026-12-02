@@ -1,5 +1,5 @@
 // The search API of the server (src/search/routes.ts, docs/integrations.md, «Пошук»), its grades (src/grades/routes.ts,
-// «Оцінки»), its own products API (src/own-products/routes.ts, «Свої товари») and its sign-in (src/auth/routes.ts,
+// «Оцінки»), its own products API (src/own-products/routes.ts, «Наш склад») and its sign-in (src/auth/routes.ts,
 // «Логін»; the users API is users-api.ts): the shapes the UI reads, copied from src/search/search.ts, results.ts, query-parse.ts, store.ts,
 // src/grades/request.ts and src/own-products/store.ts rather than imported, since those modules load Node's types.
 // Fields the UI does not show are left out.

@@ -51,7 +51,11 @@ export function useLoad<T>(load: (signal: AbortSignal) => Promise<T>): Loaded<T>
     setState({ kind: "loading" });
     void refresh();
   }, [refresh]);
-  const replace = useCallback((value: T) => setState({ kind: "ok", value, readAt: Date.now() }), []);
+  // A read started before the save would bring back what was there before it
+  const replace = useCallback((value: T) => {
+    reading.current?.abort();
+    setState({ kind: "ok", value, readAt: Date.now() });
+  }, []);
 
   return { state, reload, refresh, replace };
 }

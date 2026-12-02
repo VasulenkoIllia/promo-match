@@ -1,7 +1,10 @@
 import { describe, expect, it, vi } from "vitest";
 import { Prisma, type PrismaClient } from "../generated/prisma/client.js";
-import { OwnProductExists, OwnProductNotFound } from "./errors.js";
+import { OwnProductExists, OwnProductInputError, OwnProductNotFound } from "./errors.js";
 import { assembleOwnProducts, createOwnProductsService, type LinkedModelRow, type OwnProduct } from "./store.js";
+
+// config.ts reads DATABASE_URL on import, through the catalogue's reads of the card (assortment.ts)
+vi.mock("../config.js", () => ({ ConfigError: class extends Error {}, required: () => "" }));
 
 const row = (ownProductId: number, modelId: number): LinkedModelRow => ({
   ownProductId, modelId, type: "same", sourceCode: "axpol", sourceName: "Axpol", sourceKind: "supplier", code: `V${modelId}`, name: "Mug",
@@ -54,6 +57,7 @@ describe("the service", () => {
     const queryRaw = vi.fn(() => Promise.resolve([row(1, 7)]));
     const findMany = vi.fn(() => Promise.resolve(Array.from({ length: 501 }, (_item, index) => product(501 - index))));
     const list = await createOwnProductsService(dbWith({ ownProduct: { findMany }, $queryRaw: queryRaw })).list();
+    expect(findMany).toHaveBeenCalledWith(expect.objectContaining({ where: { isArchived: false } }));
     expect(queryRaw).toHaveBeenCalledOnce();
     const ids = (queryRaw.mock.calls[0] as unknown[])[1] as number[];
     expect(ids).toHaveLength(500);
@@ -87,17 +91,78 @@ describe("the service", () => {
     await expect(createOwnProductsService(broken).link(1, 7, "same")).rejects.toBe(failure);
   });
 
-  it("tells whether an unlink removed a row", async () => {
-    const removed = dbWith({ ownProductLink: { deleteMany: () => Promise.resolve({ count: 1 }) } });
-    await expect(createOwnProductsService(removed).unlink(1, 7)).resolves.toBe(true);
-    const nothing = dbWith({ ownProductLink: { deleteMany: () => Promise.resolve({ count: 0 }) } });
-    await expect(createOwnProductsService(nothing).unlink(1, 7)).resolves.toBe(false);
+  it("tells whether an unlink removed a row, and takes the model off the cover in the same transaction", async () => {
+    const unlinkWith = async (count: number) => {
+      const deleteMany = vi.fn(() => ({ count }));
+      const updateMany = vi.fn(() => ({ count: 0 }));
+      const transaction = vi.fn((steps: unknown[]) => Promise.resolve(steps));
+      const db = dbWith({ ownProductLink: { deleteMany }, ownProduct: { updateMany }, $transaction: transaction });
+      const isRemoved = await createOwnProductsService(db).unlink(1, 7);
+      expect(transaction).toHaveBeenCalledOnce();
+      expect(updateMany).toHaveBeenCalledWith({ where: { id: 1, coverModelId: 7 }, data: { coverModelId: null } });
+      return isRemoved;
+    };
+    await expect(unlinkWith(1)).resolves.toBe(true);
+    await expect(unlinkWith(0)).resolves.toBe(false);
   });
 
   it("gives the links of models with the own product's name", async () => {
     const findMany = vi.fn(() => Promise.resolve([{ modelId: 7, ownProductId: 1, type: "same", ownProduct: { name: "Кружка" } }]));
     const links = await createOwnProductsService(dbWith({ ownProductLink: { findMany } })).linksOfModels([7, 9]);
     expect(links).toEqual([{ modelId: 7, ownProductId: 1, type: "same", ownProductName: "Кружка" }]);
-    expect(findMany).toHaveBeenCalledWith(expect.objectContaining({ where: { modelId: { in: [7, 9] } }, take: 1000 }));
+    expect(findMany).toHaveBeenCalledWith(expect.objectContaining({
+      where: { modelId: { in: [7, 9] }, ownProduct: { isArchived: false } }, take: 1000,
+    }));
+  });
+});
+
+describe("a change", () => {
+  const dbWith = (tables: Record<string, unknown>) => tables as unknown as PrismaClient;
+  const changing = (overrides: Record<string, unknown> = {}) => {
+    const update = vi.fn(() => Promise.resolve({ id: 1 }));
+    const tables = {
+      ownProduct: { update, findUnique: vi.fn(() => Promise.resolve({ id: 1 })) },
+      ownProductLink: { findUnique: vi.fn(() => Promise.resolve({ modelId: 7 })) },
+      category: { findFirst: vi.fn(() => Promise.resolve({ id: 12 })) },
+      ...overrides,
+    };
+    return { service: createOwnProductsService(dbWith(tables)), update, tables };
+  };
+
+  it("writes the fields given, a category by its id, and a cover linked to the product", async () => {
+    const { service, update, tables } = changing();
+    await service.change(1, { name: "Кружка", category: "drinkware.mugs", coverModelId: 7, isArchived: true });
+    expect(tables.category.findFirst).toHaveBeenCalledWith({
+      where: { code: "drinkware.mugs", isActive: true, parentId: { not: null } }, select: { id: true },
+    });
+    expect(update).toHaveBeenCalledWith({
+      where: { id: 1 }, data: { name: "Кружка", categoryId: 12, coverModelId: 7, isArchived: true }, select: { id: true },
+    });
+  });
+
+  it("clears the category and the cover without reading them", async () => {
+    const { service, update, tables } = changing();
+    await service.change(1, { category: null, coverModelId: null });
+    expect(tables.category.findFirst).not.toHaveBeenCalled();
+    expect(tables.ownProductLink.findUnique).not.toHaveBeenCalled();
+    expect(update).toHaveBeenCalledWith(expect.objectContaining({ data: { categoryId: null, coverModelId: null } }));
+  });
+
+  it("refuses a group or a category not on the list, and a cover not linked, without writing", async () => {
+    const noCategory = changing({ category: { findFirst: () => Promise.resolve(null) } });
+    await expect(noCategory.service.change(1, { category: "drinkware" })).rejects.toThrow(OwnProductInputError);
+    expect(noCategory.update).not.toHaveBeenCalled();
+    const notLinked = changing({ ownProductLink: { findUnique: () => Promise.resolve(null) } });
+    await expect(notLinked.service.change(1, { coverModelId: 9 })).rejects.toThrow(OwnProductInputError);
+    expect(notLinked.update).not.toHaveBeenCalled();
+  });
+
+  it("answers OwnProductNotFound to a product not there, OwnProductExists to a name taken", async () => {
+    const noProduct = changing({ ownProduct: { findUnique: () => Promise.resolve(null), update: vi.fn() } });
+    await expect(noProduct.service.change(1, { coverModelId: 7 })).rejects.toThrow(OwnProductNotFound);
+    const gone = changing({ ownProduct: { update: () => Promise.reject(prismaError("P2025")) } });
+    await expect(gone.service.change(1, { name: "Кружка" })).rejects.toThrow(OwnProductNotFound);
+    const taken = changing({ ownProduct: { update: () => Promise.reject(prismaError("P2002")) } });
+    await expect(taken.service.change(1, { code: "K-1" })).rejects.toThrow(OwnProductExists);
   });
 });

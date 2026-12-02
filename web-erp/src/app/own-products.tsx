@@ -1,11 +1,12 @@
 import { createContext, type ReactNode, useCallback, useContext, useMemo, useRef, useState } from "react";
 import type { LinkType, ModelLink, NewOwnProduct, OwnProduct, OwnProductList } from "@/core/api";
+import type { OwnProductCard, OwnProductChange } from "@/core/assortment-api";
 import { keptLinks, linksByModel } from "@/core/format";
-import { createOwnProduct, fetchModelLinks, fetchOwnProducts, linkModel, unlinkModel } from "./api";
+import { changeOwnProduct, createOwnProduct, fetchModelLinks, fetchOwnProducts, linkModel, unlinkModel } from "./api";
 import { isUnauthorized } from "./session-guard";
 import { type Loaded, useLoad } from "./use-load";
 
-// The API's bounds (src/own-products/request.ts), for the page of own products and the link form of a search card
+// The API's bounds (src/own-products/request.ts), for «Наш склад» and the link form of a search or catalogue card
 export const MAX_NAME_CHARS = 200;
 export const MAX_CODE_CHARS = 60;
 
@@ -17,10 +18,12 @@ interface OwnProducts extends Pick<Loaded<OwnProductList>, "state" | "reload"> {
   hasMarksFailed: boolean;
   // The models a new search shows
   showModels: (modelIds: number[]) => void;
-  // These three throw the call's error: the form that called shows it
+  // These four throw the call's error: the form that called shows it
   create: (input: NewOwnProduct) => Promise<OwnProduct>;
   link: (ownProductId: number, modelId: number, type: LinkType) => Promise<void>;
   unlink: (ownProductId: number, modelId: number) => Promise<void>;
+  // The card after the change: a new name or the archive changes the list of the link form and the menu's count
+  change: (id: number, change: OwnProductChange) => Promise<OwnProductCard>;
 }
 
 interface Marks {
@@ -85,10 +88,20 @@ export function OwnProductsProvider({ children }: { children: ReactNode }) {
     await Promise.all([refresh(), readMarks()]);
   }, [refresh, readMarks]);
 
+  // The menu and the marks are read again after a failure too: the server answers after its write, so a card it could
+  // not read back (504) still has the change stored
+  const change = useCallback(async (id: number, input: OwnProductChange) => {
+    try {
+      return await changeOwnProduct(id, input);
+    } finally {
+      await Promise.all([refresh(), readMarks()]);
+    }
+  }, [refresh, readMarks]);
+
   // The same object until something changes: the search's cards are memoized on it
   const value = useMemo(() => ({
-    state, reload, linksOfModels: marks.byModel, hasMarksFailed: marks.hasFailed, showModels, create, link, unlink,
-  }), [state, reload, marks, showModels, create, link, unlink]);
+    state, reload, linksOfModels: marks.byModel, hasMarksFailed: marks.hasFailed, showModels, create, link, unlink, change,
+  }), [state, reload, marks, showModels, create, link, unlink, change]);
   return <OwnProductsContext value={value}>{children}</OwnProductsContext>;
 }
 

@@ -1,8 +1,11 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { Prisma, type PrismaClient } from "../generated/prisma/client.js";
 import { GradedModelNotFound } from "./errors.js";
 import type { GradeBody } from "./request.js";
 import { createGradesService } from "./store.js";
+
+// config.ts reads DATABASE_URL on import, through prismaCode's module: the own products' card reads the catalogue
+vi.mock("../config.js", () => ({ ConfigError: class extends Error {}, required: () => "" }));
 
 const SEARCH_ID = "3f2b1c9e-7a46-4e0b-9d11-2c5a8f6e1b70";
 const BODY: GradeBody = {

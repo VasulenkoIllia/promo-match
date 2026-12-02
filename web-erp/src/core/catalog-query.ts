@@ -56,7 +56,7 @@ const KEYS = {
   offer: "offer", inactive: "inactive", order: "order", page: "page", view: "view", model: "model",
 } as const;
 
-function wholeIn(value: string | null, min: number, max: number): number | null {
+export function wholeIn(value: string | null, min: number, max: number): number | null {
   if (value === null || !WHOLE.test(value)) return null;
   const number = Number(value);
   return number >= min && number <= max ? number : null;
@@ -141,7 +141,7 @@ export function parsePrice(value: string): number | undefined | "invalid" {
 export type CatalogField = "text" | "minStock" | "priceMin" | "priceMax";
 
 // The words of the text field, as the API counts them
-function wordsOf(text: string): string[] {
+export function wordsOf(text: string): string[] {
   return [...new Set(text.toLowerCase().split(/\s+/).filter(Boolean))];
 }
 

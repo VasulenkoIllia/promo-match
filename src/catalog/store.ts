@@ -25,8 +25,9 @@ const STATEMENT_TIMEOUT = "4s";
 const NAME = Prisma.sql`coalesce(m.name->>'en', m.name->>'de')`;
 const CATEGORY = Prisma.sql`coalesce(m.category->'en', m.category->'de')`;
 // Of photo p of a model of source s: a competitor's photo only as our reduced copy, so the screen never loads it from
-// the competitor's site (decision 2026-11-30); the copies come with its vectors in stage 8b
-const SHOWN_PHOTO = Prisma.sql`(s.kind = 'supplier' OR p.thumb_sha256 IS NOT NULL)`;
+// the competitor's site (decision 2026-11-30); the copies come with its vectors in stage 8b. The own products' covers
+// keep to it too (src/own-products/assortment.ts)
+export const SHOWN_PHOTO = Prisma.sql`(s.kind = 'supplier' OR p.thumb_sha256 IS NOT NULL)`;
 
 export interface CatalogSource {
   code: string;
@@ -166,8 +167,10 @@ interface ItemRow {
 
 const isOffer = (value: string): value is OfferKind => value === "promotion" || value === "sale";
 
-// A competitor's cover as our copy's address, as shownPhotos gives its photos (src/search/results.ts)
-function coverOf({ sourceKind, photoUrl, thumbSha256 }: ItemRow): CatalogItem["photo"] {
+// A competitor's cover as our copy's address, as shownPhotos gives its photos (src/search/results.ts); an own product's
+// cover too
+export function coverOf({ sourceKind, photoUrl, thumbSha256 }: Pick<ItemRow, "sourceKind" | "photoUrl" | "thumbSha256">):
+  CatalogItem["photo"] {
   const thumb = thumbUrl(thumbSha256);
   if (photoUrl === null) return null;
   if (sourceKind === "supplier") return { url: photoUrl, thumbUrl: thumb };
@@ -207,12 +210,23 @@ async function readPage(db: PrismaClient, query: CatalogQuery): Promise<CatalogP
       ORDER BY ${catalogOrderBy(query.order, freshRuns)} LIMIT ${CATALOG_PAGE_SIZE} OFFSET ${offset}`),
   ]);
   const modelIds = ids.map((row) => row.id);
-  const rows = modelIds.length ? await readInTransaction<ItemRow>(db, timeout, itemsSql(modelIds, freshRuns)) : [];
-  const byId = new Map(rows.map((row) => [row.modelId, catalogItem(row)]));
+  const byId = await readItems(db, modelIds, freshRuns);
   return {
     total: counted[0]?.total ?? 0, page: query.page, pageSize: CATALOG_PAGE_SIZE,
     items: modelIds.flatMap((id) => byId.get(id) ?? []),
   };
+}
+
+// One read whatever the number of models; a model not in the database is not in the map
+async function readItems(db: PrismaClient, modelIds: number[], freshRuns: FreshRuns): Promise<Map<number, CatalogItem>> {
+  if (!modelIds.length) return new Map();
+  const rows = await readInTransaction<ItemRow>(db, timeoutSettings(STATEMENT_TIMEOUT), itemsSql(modelIds, freshRuns));
+  return new Map(rows.map((row) => [row.modelId, catalogItem(row)]));
+}
+
+// These models as a catalogue page shows them, by id: the own products' card lists its linked models so (stage 9)
+export async function readCatalogItems(db: PrismaClient, modelIds: number[]): Promise<Map<number, CatalogItem>> {
+  return modelIds.length ? readItems(db, modelIds, await readFreshRuns(db)) : new Map();
 }
 
 function itemsSql(modelIds: number[], freshRuns: FreshRuns): Prisma.Sql {

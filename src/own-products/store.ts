@@ -1,12 +1,14 @@
-// The own products of stage 6 and their links to the models of sources (docs/integrations.md, «Свої товари»). No
-// purchase prices here: a linked model is shown by its name and photo.
+// The own products of stages 6 and 9 and their links to the models of sources (docs/integrations.md, «Наш склад»). The
+// list and the marks hold no purchase prices: a linked model is shown by its name and photo; the card of stage 9 does
+// (src/own-products/assortment.ts).
 import { Prisma, type PrismaClient } from "../generated/prisma/client.js";
 import type { OwnProductLinkType } from "../generated/prisma/enums.js";
 import { thumbUrl } from "../photos/thumbs.js";
 import { categoryOf } from "../search/results.js";
 import type { SourceKind } from "../suppliers/types.js";
-import { OwnProductExists, OwnProductNotFound } from "./errors.js";
-import type { NewOwnProduct } from "./request.js";
+import { type OwnProductCard, type OwnProductsPage, readOwnProductCard, readOwnProductsPage } from "./assortment.js";
+import { OwnProductExists, OwnProductInputError, OwnProductNotFound } from "./errors.js";
+import type { NewOwnProduct, OwnProductChange, OwnProductsQuery } from "./request.js";
 
 // The list is read whole, with no pages: past these bounds the oldest products and links are left out, and it says it
 // is not complete
@@ -16,6 +18,7 @@ const MAX_LISTED_LINKS = 5_000;
 const MAX_MODEL_LINKS = 1_000;
 const UNIQUE_VIOLATION = "P2002";
 const FOREIGN_KEY_VIOLATION = "P2003";
+const RECORD_NOT_FOUND = "P2025";
 
 export interface OwnProduct {
   id: number;
@@ -56,13 +59,22 @@ export interface ModelLink {
 }
 
 export interface OwnProductsService {
+  // The products not archived, for the link form and the menu's count
   list(): Promise<OwnProductList>;
   create(input: NewOwnProduct): Promise<OwnProduct>;
+  // Links to the products not archived
   linksOfModels(modelIds: number[]): Promise<ModelLink[]>;
   // A repeat of the pair sets its type: there is one row per pair
   link(ownProductId: number, modelId: number, type: OwnProductLinkType): Promise<void>;
-  // false: the pair was not linked
+  // false: the pair was not linked. The model stops being the product's cover
   unlink(ownProductId: number, modelId: number): Promise<boolean>;
+  // «Наш склад» (stage 9)
+  page(query: OwnProductsQuery): Promise<OwnProductsPage>;
+  // null: no such product
+  card(id: number): Promise<OwnProductCard | null>;
+  // OwnProductNotFound, OwnProductExists for a name or code taken, OwnProductInputError for a category not of the
+  // shared list or a cover not linked
+  change(id: number, change: OwnProductChange): Promise<void>;
 }
 
 export interface LinkedModelRow {
@@ -137,7 +149,8 @@ export function createOwnProductsService(db: PrismaClient): OwnProductsService {
     async list() {
       // The newest first: while models are linked to a product just made, the form offers it at the top
       const products = await db.ownProduct.findMany({
-        select: { id: true, name: true, code: true }, orderBy: { id: "desc" }, take: MAX_LISTED_PRODUCTS + 1,
+        where: { isArchived: false }, select: { id: true, name: true, code: true }, orderBy: { id: "desc" },
+        take: MAX_LISTED_PRODUCTS + 1,
       });
       const listed = products.slice(0, MAX_LISTED_PRODUCTS).map((product) => product.id);
       return assembleOwnProducts(products, await readLinkedModels(db, listed));
@@ -156,7 +169,7 @@ export function createOwnProductsService(db: PrismaClient): OwnProductsService {
 
     async linksOfModels(modelIds) {
       const rows = await db.ownProductLink.findMany({
-        where: { modelId: { in: modelIds } },
+        where: { modelId: { in: modelIds }, ownProduct: { isArchived: false } },
         select: { modelId: true, ownProductId: true, type: true, ownProduct: { select: { name: true } } },
         orderBy: [{ createdAt: "asc" }, { ownProductId: "asc" }],
         take: MAX_MODEL_LINKS,
@@ -180,8 +193,50 @@ export function createOwnProductsService(db: PrismaClient): OwnProductsService {
     },
 
     async unlink(ownProductId, modelId) {
-      const { count } = await db.ownProductLink.deleteMany({ where: { ownProductId, modelId } });
+      const [{ count }] = await db.$transaction([
+        db.ownProductLink.deleteMany({ where: { ownProductId, modelId } }),
+        db.ownProduct.updateMany({ where: { id: ownProductId, coverModelId: modelId }, data: { coverModelId: null } }),
+      ]);
       return count > 0;
     },
+
+    page: (query) => readOwnProductsPage(db, query),
+    card: (id) => readOwnProductCard(db, id),
+
+    async change(id, change) {
+      const { category, coverModelId, ...fields } = change;
+      const data: Prisma.OwnProductUncheckedUpdateInput = { ...fields };
+      if (category !== undefined) data.categoryId = category === null ? null : await categoryIdOf(db, category);
+      if (coverModelId !== undefined) {
+        if (coverModelId !== null) await checkCover(db, id, coverModelId);
+        data.coverModelId = coverModelId;
+      }
+      try {
+        await db.ownProduct.update({ where: { id }, data, select: { id: true } });
+      } catch (error) {
+        if (prismaCode(error) === RECORD_NOT_FOUND) throw new OwnProductNotFound("no such own product");
+        if (prismaCode(error) === UNIQUE_VIOLATION) throw new OwnProductExists("another own product has this name or code");
+        throw error;
+      }
+    },
   };
+}
+
+// A category of the shared list, not a group: an own product is one thing
+async function categoryIdOf(db: PrismaClient, code: string): Promise<number> {
+  const category = await db.category.findFirst({
+    where: { code, isActive: true, parentId: { not: null } }, select: { id: true },
+  });
+  if (!category) throw new OwnProductInputError(`not a category of the shared list: ${code}`);
+  return category.id;
+}
+
+// A model unlinked just after this check stays the chosen cover in the row, which the reads skip (assortment.ts)
+async function checkCover(db: PrismaClient, id: number, modelId: number): Promise<void> {
+  const [link, product] = await Promise.all([
+    db.ownProductLink.findUnique({ where: { ownProductId_modelId: { ownProductId: id, modelId } }, select: { modelId: true } }),
+    db.ownProduct.findUnique({ where: { id }, select: { id: true } }),
+  ]);
+  if (!product) throw new OwnProductNotFound("no such own product");
+  if (!link) throw new OwnProductInputError("the cover is not a model linked to the product");
 }

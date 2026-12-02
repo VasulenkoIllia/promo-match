@@ -22,10 +22,12 @@ interface LinkFormProps {
   isPending: boolean;
   onPending: (isPending: boolean) => void;
   onClose: () => void;
+  // After the link: a card that reads its marks itself (the catalogue's) reads them again
+  onLinked?: () => void;
 }
 
 // The model linked to an own product, or to a new one made here
-function LinkForm({ id, modelId, modelName, links, isPending, onPending, onClose }: LinkFormProps) {
+function LinkForm({ id, modelId, modelName, links, isPending, onPending, onClose, onLinked }: LinkFormProps) {
   const own = useOwnProducts();
   const list = own.state;
   const products = list.kind === "ok" ? list.value.products : [];
@@ -61,6 +63,7 @@ function LinkForm({ id, modelId, modelName, links, isPending, onPending, onClose
       // A link that fails next must not make the product a second time
       setPicked(String(ownProductId));
       await own.link(ownProductId, modelId, type);
+      onLinked?.();
       onClose();
     } catch (caught) {
       setError(ownProductErrorOf(caught).message);
@@ -139,10 +142,11 @@ interface ModelLinksProps {
   modelId: number;
   modelName: string;
   links: ModelLink[];
+  onLinked?: () => void;
 }
 
-// On a result card: the own products the model is linked to, and the form that links it to one more
-export function ModelLinks({ modelId, modelName, links }: ModelLinksProps) {
+// On a result card and a catalogue card: the own products the model is linked to, and the form that links it to one more
+export function ModelLinks({ modelId, modelName, links, onLinked }: ModelLinksProps) {
   const [isOpen, setIsOpen] = useState(false);
   // A product being made and linked: closing and opening the form then would show it empty while the call goes on, and
   // let the same product be made twice
@@ -194,6 +198,7 @@ export function ModelLinks({ modelId, modelName, links }: ModelLinksProps) {
           isPending={isPending}
           onPending={setIsPending}
           onClose={close}
+          onLinked={onLinked}
         />
       ) : null}
     </div>

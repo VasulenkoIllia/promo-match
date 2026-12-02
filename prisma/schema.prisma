@@ -137,6 +137,7 @@ model Category {
   children         Category[]       @relation("CategoryChildren")
   sourceCategories SourceCategory[]
   modelCategories  ModelCategory[]
+  ownProducts      OwnProduct[]
 
   @@index([parentId])
   @@map("category")
@@ -483,17 +484,30 @@ model ModelCategory {
   @@map("model_category")
 }
 
-// Our own product (stage 6, docs/integrations.md, «Свої товари»): what the models of suppliers, later of competitors,
-// are linked to
+// Our own product (stage 6, docs/integrations.md, «Наш склад»): what the models of suppliers and competitors are linked
+// to. Stage 9 (owner's decision 2026-12-02): our assortment, typed on the screen, with no stock and no selling price
 model OwnProduct {
-  id        Int      @id @default(autoincrement())
-  name      String   @unique
+  id          Int      @id @default(autoincrement())
+  name        String   @unique
   // Our own article; several products may have none
-  code      String?  @unique
-  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz
+  code        String?  @unique
+  description String?
+  // A category of the shared list, not a group (stage 9)
+  categoryId  Int?     @map("category_id")
+  // The linked model whose photo is the product's; null, or a model no longer linked: the first linked «same» with a
+  // photo, then any. No foreign key: one to product_model would lock that table during an import, and the API takes
+  // only a linked model (src/own-products/store.ts)
+  coverModelId Int?    @map("cover_model_id")
+  // Out of the assortment: off the link form and the marks, back by a change; a product is never deleted, as a
+  // commercial offer of stage 10 may name it
+  isArchived  Boolean  @default(false) @map("is_archived")
+  createdAt   DateTime @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt   DateTime @default(now()) @updatedAt @map("updated_at") @db.Timestamptz
 
-  links OwnProductLink[]
+  category Category?        @relation(fields: [categoryId], references: [id], onDelete: Restrict)
+  links    OwnProductLink[]
 
+  @@index([categoryId])
   @@map("own_product")
 }
 

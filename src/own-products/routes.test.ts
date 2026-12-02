@@ -1,8 +1,10 @@
 import { afterEach, describe, expect, it } from "vitest";
 import { buildApp } from "../app.js";
 import type { AuthOptions } from "../auth/routes.js";
-import { OwnProductExists, OwnProductNotFound } from "./errors.js";
-import type { NewOwnProduct } from "./request.js";
+import { SearchTimedOut } from "../search/errors.js";
+import type { OwnProductCard, OwnProductsPage } from "./assortment.js";
+import { OwnProductExists, OwnProductInputError, OwnProductNotFound } from "./errors.js";
+import type { NewOwnProduct, OwnProductChange, OwnProductsQuery } from "./request.js";
 import type { ModelLink, OwnProductList, OwnProductsService } from "./store.js";
 
 const LIST: OwnProductList = {
@@ -15,11 +17,23 @@ const LIST: OwnProductList = {
   isComplete: true,
 };
 const LINKS: ModelLink[] = [{ modelId: 7, ownProductId: 1, ownProductName: "Кружка", type: "same" }];
+const PAGE: OwnProductsPage = {
+  total: 1, page: 1, pageSize: 48, items: [{
+    id: 1, name: "Кружка", code: "K-1", category: null, isArchived: false, cover: null,
+    links: { same: 1, analog: 0, suppliers: 1, competitors: 0 },
+  }],
+};
+const CARD: OwnProductCard = {
+  id: 1, name: "Кружка", code: "K-1", description: null, category: null, isArchived: false,
+  createdAt: "2026-12-02T10:00:00.000Z", updatedAt: "2026-12-02T10:00:00.000Z", coverModelId: null, chosenCoverModelId: null,
+  links: [], suggestions: [], isComplete: true,
+};
 
 // Records what it was asked; a test overrides what it needs to fail
 function fakeService(overrides: Partial<OwnProductsService> = {}) {
   const calls = {
     created: [] as NewOwnProduct[], linked: [] as unknown[][], unlinked: [] as number[][], modelIds: [] as number[][],
+    pages: [] as OwnProductsQuery[], cards: [] as number[], changed: [] as [number, OwnProductChange][],
   };
   const service: OwnProductsService = {
     list: () => Promise.resolve(LIST),
@@ -38,6 +52,18 @@ function fakeService(overrides: Partial<OwnProductsService> = {}) {
     unlink: (...args) => {
       calls.unlinked.push(args);
       return Promise.resolve(true);
+    },
+    page: (query) => {
+      calls.pages.push(query);
+      return Promise.resolve(PAGE);
+    },
+    card: (id) => {
+      calls.cards.push(id);
+      return Promise.resolve(id === 1 ? CARD : null);
+    },
+    change: (...args) => {
+      calls.changed.push(args);
+      return Promise.resolve();
     },
     ...overrides,
   };
@@ -211,6 +237,124 @@ describe("DELETE /api/own-products/:ownProductId/links/:modelId", () => {
   });
 });
 
+describe("GET /api/own-products/page", () => {
+  const get = (service: OwnProductsService, query: string) =>
+    appWith(service).inject({ method: "GET", url: `/api/own-products/page${query}`, headers: SIGNED_IN });
+
+  it("reads a page with the filters given, and the defaults for the rest", async () => {
+    const { service, calls } = fakeService();
+    const response = await get(service, "?text=%20Кружка%20БІЛА%20кружка&category=drinkware&links=with&isArchivedShown=true&order=name&page=2");
+    expect(response.statusCode).toBe(200);
+    expect(response.json()).toEqual(PAGE);
+    await app?.close();
+    await get(service, "");
+    expect(calls.pages).toEqual([
+      { words: ["кружка", "біла"], category: "drinkware", links: "with", isArchivedShown: true, order: "name", page: 2 },
+      { words: [], category: null, links: null, isArchivedShown: false, order: "newest", page: 1 },
+    ]);
+  });
+
+  it.each([
+    ["more than five words", "?text=a%20b%20c%20d%20e%20f"],
+    ["an unknown links filter", "?links=some"],
+    ["an unknown order", "?order=price"],
+    ["page 0", "?page=0"],
+    ["a page past the bound", "?page=1001"],
+    ["a field the API does not take", "?scope=all"],
+  ])("answers 400 to %s", async (_title, query) => {
+    const response = await get(fakeService().service, query);
+    expect(response.statusCode).toBe(400);
+  });
+
+  it("answers 400 to a category the shared list does not have", async () => {
+    const { service } = fakeService({ page: () => Promise.reject(new OwnProductInputError("unknown shared category: x")) });
+    const response = await get(service, "?category=x");
+    expect(response.statusCode).toBe(400);
+    expect(response.json()).toEqual({ error: "unknown shared category: x" });
+  });
+});
+
+describe("GET /api/own-products/:ownProductId", () => {
+  const get = (service: OwnProductsService, id: string) =>
+    appWith(service).inject({ method: "GET", url: `/api/own-products/${id}`, headers: SIGNED_IN });
+
+  it("reads the card, and 404 for a product not there", async () => {
+    const { service, calls } = fakeService();
+    const found = await get(service, "1");
+    expect(found.statusCode).toBe(200);
+    expect(found.json()).toEqual(CARD);
+    await app?.close();
+    const missing = await get(service, "2");
+    expect(missing.statusCode).toBe(404);
+    expect(calls.cards).toEqual([1, 2]);
+  });
+
+  it.each(["abc", "0", "2147483648"])("answers 400 to the id %s", async (id) => {
+    const { service, calls } = fakeService();
+    expect((await get(service, id)).statusCode).toBe(400);
+    expect(calls.cards).toEqual([]);
+  });
+
+  it("answers 504 when the linked models' read takes too long", async () => {
+    const { service } = fakeService({ card: () => Promise.reject(new SearchTimedOut("canceling statement")) });
+    const response = await get(service, "1");
+    expect(response.statusCode).toBe(504);
+    expect(response.body).not.toContain("canceling");
+  });
+});
+
+describe("PATCH /api/own-products/:ownProductId", () => {
+  const patch = (service: OwnProductsService, id: string, payload: Record<string, unknown>) =>
+    appWith(service).inject({ method: "PATCH", url: `/api/own-products/${id}`, headers: SIGNED_IN, payload });
+
+  it("changes what is given, tidied, and answers the card after it", async () => {
+    const { service, calls } = fakeService();
+    const response = await patch(service, "1", {
+      name: " Кружка  біла ", code: " ", description: "  Перший рядок  \r\n\r\n\r\n  другий ", category: "drinkware.mugs",
+      coverModelId: 7, isArchived: true,
+    });
+    expect(response.statusCode).toBe(200);
+    expect(response.json()).toEqual(CARD);
+    expect(calls.changed).toEqual([[1, {
+      name: "Кружка біла", code: null, description: "Перший рядок\n\nдругий", category: "drinkware.mugs", coverModelId: 7,
+      isArchived: true,
+    }]]);
+  });
+
+  it("clears the category, the cover and the description", async () => {
+    const { service, calls } = fakeService();
+    await patch(service, "1", { category: null, coverModelId: null, description: " \n " });
+    expect(calls.changed).toEqual([[1, { category: null, coverModelId: null, description: null }]]);
+  });
+
+  it.each([
+    ["nothing to change", {}],
+    ["a blank name", { name: "  " }],
+    ["a name over the bound", { name: "к".repeat(201) }],
+    ["a description over the bound", { description: "к".repeat(2001) }],
+    ["a NUL in the description", { description: "a\u0000b" }],
+    ["a cover id of 0", { coverModelId: 0 }],
+    ["an archive mark that is not a boolean", { isArchived: "yes" }],
+    ["a field the API does not take", { price: 5 }],
+  ])("answers 400 to %s, without changing anything", async (_title, payload) => {
+    const { service, calls } = fakeService();
+    const response = await patch(service, "1", payload);
+    expect(response.statusCode).toBe(400);
+    expect(calls.changed).toEqual([]);
+  });
+
+  it.each([
+    [new OwnProductInputError("the cover is not a model linked to the product"), 400],
+    [new OwnProductNotFound("no such own product"), 404],
+    [new OwnProductExists("another own product has this name or code"), 409],
+  ])("answers %s with %i", async (error, status) => {
+    const { service } = fakeService({ change: () => Promise.reject(error) });
+    const response = await patch(service, "1", { name: "Кружка" });
+    expect(response.statusCode).toBe(status);
+    expect(response.json()).toEqual({ error: error.message });
+  });
+});
+
 describe("the login", () => {
   const requests = [
     { method: "GET", url: "/api/own-products" },
@@ -218,20 +362,24 @@ describe("the login", () => {
     { method: "GET", url: "/api/own-products/links?modelIds=7" },
     { method: "PUT", url: "/api/own-products/1/links/7", payload: { type: "same" } },
     { method: "DELETE", url: "/api/own-products/1/links/7" },
+    { method: "GET", url: "/api/own-products/page" },
+    { method: "GET", url: "/api/own-products/1" },
+    { method: "PATCH", url: "/api/own-products/1", payload: { isArchived: true } },
   ] as const;
+  const NO_CALLS = { created: [], linked: [], unlinked: [], modelIds: [], pages: [], cards: [], changed: [] };
 
   it.each(requests)("answers 401 to $method $url without a session", async (request) => {
     const { service, calls } = fakeService();
     const response = await appWith(service).inject(request);
     expect(response.statusCode).toBe(401);
-    expect(calls).toEqual({ created: [], linked: [], unlinked: [], modelIds: [] });
+    expect(calls).toEqual(NO_CALLS);
   });
 
   it.each(requests)("refuses $method $url from another site, even with the cookie", async (request) => {
     const { service, calls } = fakeService();
     const response = await appWith(service).inject({ ...request, headers: { ...SIGNED_IN, "sec-fetch-site": "same-site" } });
     expect(response.statusCode).toBe(403);
-    expect(calls).toEqual({ created: [], linked: [], unlinked: [], modelIds: [] });
+    expect(calls).toEqual(NO_CALLS);
   });
 
   it.each(requests)("takes $method $url from a signed-in page", async (request) => {

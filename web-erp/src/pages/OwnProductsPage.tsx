@@ -1,23 +1,32 @@
-import { type SubmitEvent, useId, useRef, useState } from "react";
+import { type SubmitEvent, useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
+import { flushSync } from "react-dom";
 import { useTranslation } from "react-i18next";
+import { useLocation, useNavigate, useSearchParams } from "react-router";
+import { FormSelect } from "@/components/erp/form-select";
 import { PageHeader } from "@/components/erp/page-header";
-import { LoadingFallback, PageState } from "@/components/erp/page-state";
-import { Alert, AlertDescription } from "@/components/ui/alert";
-import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Field, FieldDescription, FieldError, FieldGroup, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
-import { announce } from "@/lib/announce";
-import { MODULE_ICONS, STATUS_ICONS } from "@/lib/icons";
-import type { LinkedModel, OwnProductEntry } from "@/core/api";
-import { CatalogPhoto } from "@/core/CatalogPhoto";
-import { type ErrorText, linkTypeName, ownProductErrorOf } from "@/core/text";
+import { ACTION_ICONS } from "@/lib/icons";
+import { OWN_PRODUCT_ORDERS, type OwnProductOrder, type OwnProductsQuery } from "@/core/assortment-api";
+import {
+  type AssortmentForm, type AssortmentState, assortmentParamsOf, assortmentQueryOf, assortmentStateOf, EMPTY_ASSORTMENT_FORM,
+  hasAssortmentFilters, withProduct,
+} from "@/core/assortment-query";
+import { type ErrorText, errorTextFor, ownProductErrorOf, searchErrorText, text } from "@/core/text";
+import { fetchOwnProductsPage, fetchSearchOptions } from "@/app/api";
 import { ErrorNote } from "@/app/ErrorNote";
 import { MAX_CODE_CHARS, MAX_NAME_CHARS, useOwnProducts } from "@/app/own-products";
 import { usePageHeading } from "@/app/page-heading";
+import { useLoad } from "@/app/use-load";
+import { isFromList } from "@/catalog/model-link";
+import { AssortmentFilters } from "@/own-products/AssortmentFilters";
+import { AssortmentResults } from "@/own-products/AssortmentResults";
+import { ProductSheet } from "@/own-products/ProductSheet";
 
-function CreateCard() {
+// A product just made opens in its card, where the rest of its fields are filled
+function CreateCard({ onCreated }: { onCreated: (productId: number) => void }) {
   const { t } = useTranslation();
   const own = useOwnProducts();
   const [name, setName] = useState("");
@@ -45,6 +54,7 @@ function CreateCard() {
       setName("");
       setCode("");
       setCreated(product.name);
+      onCreated(product.id);
     } catch (caught) {
       setError(ownProductErrorOf(caught));
     } finally {
@@ -101,141 +111,163 @@ function CreateCard() {
   );
 }
 
-function LinkedModelRow({ ownProductId, model, onUnlinked }: { ownProductId: number; model: LinkedModel; onUnlinked: () => void }) {
-  const { t } = useTranslation();
-  const own = useOwnProducts();
-  const [isPending, setIsPending] = useState(false);
-  const [error, setError] = useState<ErrorText | null>(null);
-  const title = model.name ?? t("own.noName");
-  const Warn = STATUS_ICONS.warning;
 
-  // On success the row goes with the list read after it, and the focus with it: the card's heading takes it
-  const unlink = async () => {
-    setIsPending(true);
-    setError(null);
-    try {
-      await own.unlink(ownProductId, model.modelId);
-      announce(t("own.unlinked", { name: title }));
-      onUnlinked();
-    } catch (caught) {
-      setError(ownProductErrorOf(caught));
-    } finally {
-      setIsPending(false);
-    }
+// One page of own products, read again whenever the address asks for another; the page shown stays until the next comes
+function useAssortmentPage(query: OwnProductsQuery) {
+  const key = JSON.stringify(query);
+  const load = useCallback(
+    (signal: AbortSignal) => fetchOwnProductsPage(JSON.parse(key) as OwnProductsQuery, signal).then((page) => ({ key, page })),
+    [key],
+  );
+  const loaded = useLoad(load);
+  return { ...loaded, isRefreshing: loaded.state.kind === "ok" && loaded.state.value.key !== key };
+}
+
+// The page's state in the address, and the moves in it, as the catalogue's (CatalogPage.tsx)
+function useAssortmentAddress() {
+  const [params, setParams] = useSearchParams();
+  const location = useLocation();
+  const navigate = useNavigate();
+  const state = useMemo(() => assortmentStateOf(params), [params]);
+  const go = useCallback((next: AssortmentState, isReplace = false) => {
+    const nextParams = assortmentParamsOf(next);
+    setParams(nextParams, { replace: isReplace || nextParams.toString() === params.toString() });
+  }, [params, setParams]);
+  const listSearch = assortmentParamsOf({ ...state, productId: null }).toString();
+  const hrefOf = useCallback((productId: number) => withProduct(listSearch, productId), [listSearch]);
+  const closeProduct = () => {
+    if (isFromList(location.state)) void navigate(-1);
+    else go({ ...state, productId: null }, true);
+  };
+  return { state, go, hrefOf, closeProduct };
+}
+
+// The form as typed; the address holds what was applied, and a move in the history puts that back in the form
+function useDraft(applied: AssortmentForm) {
+  const appliedKey = JSON.stringify(applied);
+  const [draft, setDraft] = useState(applied);
+  const [draftFor, setDraftFor] = useState(appliedKey);
+  if (draftFor !== appliedKey) {
+    setDraftFor(appliedKey);
+    setDraft(applied);
+  }
+  return [draft, setDraft] as const;
+}
+
+function OrderField({ state, go }: { state: AssortmentState; go: (next: AssortmentState) => void }) {
+  const { t } = useTranslation();
+  const id = useId();
+  return (
+    <Field className="w-auto min-w-56">
+      <FieldLabel htmlFor={id}>{t("own.order")}</FieldLabel>
+      <FormSelect<OwnProductOrder>
+        id={id}
+        items={OWN_PRODUCT_ORDERS.map((order) => ({ value: order, label: t(`own.orders.${order}`) }))}
+        value={state.order}
+        onValueChange={(order) => go({ ...state, order, page: 1 })}
+      />
+    </Field>
+  );
+}
+
+// «Наш склад» (stage 9, owner's decision 2026-12-02): our own products as cards, filtered, a page of 48 at a time, each
+// one's card in a side panel with its fields, its linked models and the competitors to link; a new one made beside the
+// filters. The filters, the order, the page and the card open live in the address.
+export function OwnProductsPage() {
+  const { t } = useTranslation();
+  const { state, go, hrefOf, closeProduct } = useAssortmentAddress();
+  const [draft, setDraft] = useDraft(state.form);
+  const [isFiltersOpen, setIsFiltersOpen] = useState(false);
+  const filtersId = useId();
+  const list = useRef<HTMLElement>(null);
+  const options = useLoad(fetchSearchOptions);
+  const groups = options.state.kind === "ok" ? options.state.value.sharedCategories : null;
+  const assortment = useAssortmentPage(useMemo(() => assortmentQueryOf(state), [state]));
+  const heading = usePageHeading(assortment.state.kind !== "loading");
+  const { refresh } = assortment;
+  const refreshList = useCallback(() => void refresh(), [refresh]);
+  const shown = assortment.state.kind === "ok" && !assortment.isRefreshing ? assortment.state.value.page : null;
+  const lastPage = shown ? Math.max(1, Math.ceil(shown.total / shown.pageSize)) : 1;
+  const isPastEnd = Boolean(shown && !shown.items.length && shown.total > 0);
+  useEffect(() => {
+    if (isPastEnd && state.page > lastPage) go({ ...state, page: lastPage }, true);
+  }, [isPastEnd, lastPage, state, go]);
+
+  // After «Показати», a reset or another page the focus and the view go to the list; on a phone the filters fold first
+  const showList = () => {
+    flushSync(() => setIsFiltersOpen(false));
+    list.current?.focus({ preventScroll: true });
+    list.current?.scrollIntoView({ block: "start" });
+  };
+  const resetFilters = () => {
+    setDraft(EMPTY_ASSORTMENT_FORM);
+    go({ ...state, form: EMPTY_ASSORTMENT_FORM, page: 1, productId: null });
   };
 
   return (
-    <li className="flex flex-wrap items-start gap-3 py-3">
-      <div className="flex size-16 shrink-0 items-center justify-center overflow-hidden rounded-md bg-muted *:size-full *:object-contain">
-        {model.photoUrl
-          ? <CatalogPhoto url={model.photoUrl} thumbUrl={model.photoThumbUrl} alt="" />
-          : <span className="text-xs text-muted-foreground">{t("own.noPhoto")}</span>}
-      </div>
-      {/* The name keeps a width of its own: on a phone the type and the button go to the next line */}
-      <div className="min-w-40 flex-1 space-y-1">
-        <p className="text-sm text-muted-foreground">{model.source.name} · {model.code}</p>
-        <p className="font-medium break-words">{title}</p>
-        {model.isActive ? null : (
-          <p className="flex items-center gap-1.5 text-sm text-warning-foreground">
-            <Warn aria-hidden className="size-3.5 shrink-0" />
-            {t("own.notInCatalog")}
-          </p>
-        )}
-        {error ? <ErrorNote error={error} /> : null}
-      </div>
-      <div className="ml-auto flex items-center gap-2">
-        <Badge variant="secondary">{linkTypeName(model.type)}</Badge>
-        <Button
-          variant="outline"
-          size="sm"
-          className="relative touch-target"
-          disabled={isPending}
-          focusableWhenDisabled
-          aria-label={t("own.unlinkModel", { name: title })}
-          onClick={() => void unlink()}
-        >
-          {t("own.unlink")}
-        </Button>
-      </div>
-    </li>
-  );
-}
-
-function ProductCard({ product }: { product: OwnProductEntry }) {
-  const { t } = useTranslation();
-  const heading = useRef<HTMLHeadingElement>(null);
-  return (
-    <Card>
-      <CardHeader>
-        <CardTitle className="flex flex-wrap items-baseline gap-2">
-          <h3 ref={heading} tabIndex={-1} className="break-words focus-visible:outline-none">{product.name}</h3>
-          {product.code ? <Badge variant="outline">{product.code}</Badge> : null}
-        </CardTitle>
-      </CardHeader>
-      <CardContent>
-        {product.links.length ? (
-          <ul className="divide-y">
-            {product.links.map((model) => (
-              <LinkedModelRow
-                key={model.modelId}
-                ownProductId={product.id}
-                model={model}
-                onUnlinked={() => heading.current?.focus()}
-              />
-            ))}
-          </ul>
-        ) : (
-          <p className="text-sm text-muted-foreground">{t("own.noLinks")}</p>
-        )}
-      </CardContent>
-    </Card>
-  );
-}
-
-function ProductList() {
-  const { t } = useTranslation();
-  const { state, reload } = useOwnProducts();
-  const Warn = STATUS_ICONS.warning;
-  if (state.kind === "loading") return <LoadingFallback className="py-12" />;
-  if (state.kind === "error") {
-    return (
-      <ErrorNote error={ownProductErrorOf(state.error)}>
-        <Button variant="outline" size="sm" className="relative touch-target" onClick={reload}>{t("common.retry")}</Button>
-      </ErrorNote>
-    );
-  }
-  const { products, isComplete } = state.value;
-  if (!products.length) {
-    return <PageState kind="empty" icon={MODULE_ICONS.F1} title={t("own.empty")} description={t("own.emptyHint")} />;
-  }
-  return (
-    <div className="space-y-4">
-      {isComplete ? null : (
-        <Alert variant="warning">
-          <Warn aria-hidden />
-          <AlertDescription>{t("own.incomplete")}</AlertDescription>
-        </Alert>
-      )}
-      {products.map((product) => <ProductCard key={product.id} product={product} />)}
-    </div>
-  );
-}
-
-// The list is the shell's (src/app/own-products.tsx): its menu item counts it, and it is not read again on each opening
-export function OwnProductsPage() {
-  const { t } = useTranslation();
-  const headingId = useId();
-  const heading = usePageHeading(useOwnProducts().state.kind !== "loading");
-  return (
     <div className="space-y-6">
       <PageHeader title={t("own.title")} description={t("own.description")} headingRef={heading} />
-      <div className="grid items-start gap-6 lg:grid-cols-3">
-        <CreateCard />
-        <section aria-labelledby={headingId} className="space-y-4 lg:col-span-2">
-          <h2 id={headingId} className="sr-only">{t("own.listLabel")}</h2>
-          <ProductList />
+      <div className="grid gap-6 @4xl:grid-cols-3">
+        <div className="space-y-6">
+          <Button
+            variant="outline"
+            className="w-full @4xl:hidden"
+            aria-expanded={isFiltersOpen}
+            aria-controls={filtersId}
+            onClick={() => setIsFiltersOpen((isOpen) => !isOpen)}
+          >
+            <ACTION_ICONS.filter aria-hidden />
+            {t("own.filters")}
+          </Button>
+          <div id={filtersId} className={isFiltersOpen ? "space-y-3" : "hidden space-y-3 @4xl:block"}>
+            {options.state.kind === "loading" ? <p className="text-sm text-muted-foreground">{text.options.loading}</p> : null}
+            {options.state.kind === "error" ? (
+              <ErrorNote error={errorTextFor(options.state.error, searchErrorText)}>
+                <Button variant="outline" size="sm" className="relative touch-target" onClick={options.reload}>{t("common.retry")}</Button>
+              </ErrorNote>
+            ) : null}
+            <AssortmentFilters
+              groups={groups}
+              value={draft}
+              onChange={setDraft}
+              onApply={() => {
+                go({ ...state, form: draft, page: 1, productId: null });
+                showList();
+              }}
+              onReset={resetFilters}
+            />
+          </div>
+          <CreateCard onCreated={(productId) => {
+            refreshList();
+            go({ ...state, productId });
+          }} />
+        </div>
+        <section
+          ref={list}
+          tabIndex={-1}
+          className="min-w-0 scroll-mt-4 space-y-4 outline-none @4xl:col-span-2"
+          aria-label={t("own.listLabel")}
+        >
+          <OrderField state={state} go={go} />
+          <AssortmentResults
+            state={assortment.state}
+            isRefreshing={assortment.isRefreshing}
+            isFiltered={hasAssortmentFilters(state.form)}
+            onResetFilters={() => {
+              resetFilters();
+              showList();
+            }}
+            onRetry={assortment.reload}
+            onPageChange={(page) => {
+              go({ ...state, page }, isPastEnd);
+              if (!isPastEnd) showList();
+            }}
+            hrefOf={hrefOf}
+          />
         </section>
       </div>
+      <ProductSheet productId={state.productId} groups={groups} onClose={closeProduct} onListChanged={refreshList}
+        fallbackFocus={list} />
     </div>
   );
 }
