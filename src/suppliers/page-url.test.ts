@@ -47,8 +47,8 @@ describe("supplierPageUrl", () => {
   });
 
   it.each([
-    ["macma", "14469", "1446903", "https://en.macma.de/search.php?dosearch=1&query=1446903"],
-    ["easygifts", "3330", "333005", "https://en.easygifts.de/search.php?dosearch=1&query=333005"],
+    ["macma", "14469", "1446903", "https://macma.de/search.php?dosearch=1&query=1446903"],
+    ["easygifts", "3330", "333005", "https://easygifts.de/search.php?dosearch=1&query=333005"],
   ])("sends to the %s search by the variant's code", (source, code, sku, url) => {
     expect(supplierPageUrl(source, model(code), { sku, externalId: null })).toBe(url);
   });
@@ -62,6 +62,6 @@ describe("supplierPageUrl", () => {
     expect(supplierPageUrl("makito", model("1/2&x"), { sku: "1", externalId: null }))
       .toBe("https://www.makito.eu/es/catalogsearch/result/?q=1%2F2%26x");
     expect(supplierPageUrl("macma", model("1"), { sku: "1&a=b#c", externalId: null }))
-      .toBe("https://en.macma.de/search.php?dosearch=1&query=1%26a%3Db%23c");
+      .toBe("https://macma.de/search.php?dosearch=1&query=1%26a%3Db%23c");
   });
 });
