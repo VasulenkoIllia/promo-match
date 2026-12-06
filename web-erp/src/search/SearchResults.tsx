@@ -4,6 +4,7 @@ import { ProductGrid } from "@/components/erp/product-grid";
 import { LoadingFallback } from "@/components/erp/page-state";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Select, SelectContent, SelectGroup, SelectItem, SelectLabel, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { Spinner } from "@/components/ui/spinner";
 import { STATUS_ICONS } from "@/lib/icons";
 import type { ChosenPhoto } from "@/lib/photo-choice";
 import type { FactFilters, Grade, ModelLink, SearchResult } from "@/core/api";
@@ -14,7 +15,7 @@ import { colorGroupNames, text } from "@/core/text";
 import { removeGrade, setGrade } from "@/app/api";
 import { ErrorNote } from "@/app/ErrorNote";
 import { useOwnProducts } from "@/app/own-products";
-import { type ShownSearch, shownOf } from "@/app/search-form";
+import { resultsViewOf, type ShownSearch, shownOf } from "@/app/search-form";
 import { FeatureCheckNote, QueryParseNote } from "./QueryParseNote";
 import { type CardItem, ResultCard } from "./ResultCard";
 import type { PhotoSearchState } from "./use-search";
@@ -129,7 +130,7 @@ interface SearchResultsProps {
   // The form as it is now, to tell whether the search shown still matches it
   query: string;
   photos: readonly ChosenPhoto[];
-  // A search is on its way, its photos still encoded too: the suggestions wait for it
+  // A search is on its way, its photos still encoded too: the status line says so and the suggestions wait for it
   isBusy: boolean;
   onApplyCategory: (code: string) => void;
   onApplyFact: (facts: FactFilters) => void;
@@ -146,17 +147,19 @@ export function SearchResults({ state, categories, query, photos, isBusy, onAppl
   const visibleCount = countChoices(found.length).find((choice) => choice >= count) ?? found.length;
   const sorted = useMemo(() => sortResults(found.slice(0, visibleCount), order), [found, visibleCount, order]);
 
-  if (state.kind === "idle") return <p className="text-sm text-muted-foreground">{text.search.idle}</p>;
-  if (state.kind === "error" && !shown) return <ErrorNote error={state.error} />;
-  const isPending = state.kind === "pending";
-  // While a search runs, the section says it is busy (SearchPage.tsx) and the line below says so: the cards keep their
-  // full contrast, as the kit's lists do
+  const view = resultsViewOf(state, isBusy);
+  if (view === "idle") return <p className="text-sm text-muted-foreground">{text.search.idle}</p>;
+  if (view === "error" && state.kind === "error") return <ErrorNote error={state.error} />;
+  // While a search runs, the line below says so with a spinner over the results of the last one, which say they are busy:
+  // the cards keep their full contrast, as the kit's lists do
   return (
     <div className="space-y-4">
-      {state.kind === "error" ? <ErrorNote error={{ ...state.error, message: `${state.error.message} ${text.search.previousShown}` }} /> : null}
+      {/* The failure goes from the press of the next search on, as it does with no results under it */}
+      {state.kind === "error" && shown && !isBusy ? <ErrorNote error={{ ...state.error, message: `${state.error.message} ${text.search.previousShown}` }} /> : null}
       <div className="flex flex-wrap items-end justify-between gap-3">
-        <p className="text-sm" role="status">
-          {isPending ? text.search.pending
+        <p className="flex items-center gap-2 text-sm" role="status">
+          {isBusy && shown ? <Spinner aria-hidden /> : null}
+          {isBusy ? text.search.pending
             : shown ? text.results.summary(visibleCount, shown.response.tookMs, shown.response.model) : null}
         </p>
         <Controls
@@ -167,38 +170,41 @@ export function SearchResults({ state, categories, query, photos, isBusy, onAppl
           onCount={setCount}
         />
       </div>
-      {isPending && !shown ? <LoadingFallback className="py-12" /> : null}
+      {view === "loading" ? <LoadingFallback label={text.search.pending} className="py-12" /> : null}
       {shown ? (
-        // A note or a card that fails to draw takes the results with it, not the form, which keeps the query and photos
-        <ErrorBoundary key={shown.id} headingLevel={3}>
-          {shown.response.queryParse ? (
-            <QueryParseNote
-              parse={shown.response.queryParse}
-              categories={categories}
-              appliedCategories={shown.categories}
-              appliedFacts={shown.facts}
-              hasCodeHit={shown.response.results.some((result) => result.matchedCode !== null)}
-              isPending={isBusy}
-              isStale={shown.query !== query.trim() || shown.photos !== photos}
-              onApplyCategory={onApplyCategory}
-              onApplyFact={onApplyFact}
-            />
-          ) : null}
-          {shown.response.featureChecks ? <FeatureCheckNote checks={shown.response.featureChecks} /> : null}
-          {shown.response.settings && shown.response.changedSettings?.length ? (
-            <p className="text-sm text-muted-foreground">{settingsText.changedNote(shown.response.changedSettings, shown.response.settings)}</p>
-          ) : null}
-          {!shown.response.isComplete ? <Warning>{text.results.incomplete}</Warning> : null}
-          {shown.response.hasCloseMatch === false ? <Warning>{text.results.noCloseMatch}</Warning> : null}
-          {hasMarksFailed ? <Warning>{text.own.marksFailed}</Warning> : null}
-          {found.some((result) => result.confidence) ? (
-            <p className="text-sm text-muted-foreground">
-              {text.results.confidenceNote}
-              {shown.photos.length > 0 ? ` ${text.results.confidenceNotePhoto}` : ""}
-            </p>
-          ) : null}
-          <ResultCards results={sorted} search={shown} />
-        </ErrorBoundary>
+        // Busy while the next search runs, apart from the status line above: a busy parent may keep it from being said.
+        // A note or a card that fails to draw takes the results with it, not the form, which keeps the query and photos.
+        <div className="space-y-4" aria-busy={isBusy}>
+          <ErrorBoundary key={shown.id} headingLevel={3}>
+            {shown.response.queryParse ? (
+              <QueryParseNote
+                parse={shown.response.queryParse}
+                categories={categories}
+                appliedCategories={shown.categories}
+                appliedFacts={shown.facts}
+                hasCodeHit={shown.response.results.some((result) => result.matchedCode !== null)}
+                isPending={isBusy}
+                isStale={shown.query !== query.trim() || shown.photos !== photos}
+                onApplyCategory={onApplyCategory}
+                onApplyFact={onApplyFact}
+              />
+            ) : null}
+            {shown.response.featureChecks ? <FeatureCheckNote checks={shown.response.featureChecks} /> : null}
+            {shown.response.settings && shown.response.changedSettings?.length ? (
+              <p className="text-sm text-muted-foreground">{settingsText.changedNote(shown.response.changedSettings, shown.response.settings)}</p>
+            ) : null}
+            {!shown.response.isComplete ? <Warning>{text.results.incomplete}</Warning> : null}
+            {shown.response.hasCloseMatch === false ? <Warning>{text.results.noCloseMatch}</Warning> : null}
+            {hasMarksFailed ? <Warning>{text.own.marksFailed}</Warning> : null}
+            {found.some((result) => result.confidence) ? (
+              <p className="text-sm text-muted-foreground">
+                {text.results.confidenceNote}
+                {shown.photos.length > 0 ? ` ${text.results.confidenceNotePhoto}` : ""}
+              </p>
+            ) : null}
+            <ResultCards results={sorted} search={shown} />
+          </ErrorBoundary>
+        </div>
       ) : null}
     </div>
   );

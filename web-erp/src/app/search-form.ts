@@ -46,6 +46,17 @@ export function shownOf<Photo>(state: SearchState<Photo>): ShownSearch<Photo> | 
   return state.kind === "idle" ? null : state.previous;
 }
 
+// What the results area shows. A search is busy from the press on, its photos still being prepared too, while the state
+// turns pending only once it is sent: from the press, a first search shows the loading rather than the hint or an old
+// failure, and the results shown say on their status line that a new search runs (feedback 2026-12-02, item 7).
+export type ResultsView = "idle" | "error" | "loading" | "results";
+
+export function resultsViewOf<Photo>(state: SearchState<Photo>, isBusy: boolean): ResultsView {
+  if (shownOf(state)) return "results";
+  if (isBusy || state.kind === "pending") return "loading";
+  return state.kind === "idle" ? "idle" : "error";
+}
+
 export interface SearchForm<Photo> {
   query: string;
   photos: readonly Photo[];
@@ -85,14 +96,23 @@ export function isPageSearchKey(key: PageKey): boolean {
   return isSearchKey(key) && !key.repeat && !key.defaultPrevented;
 }
 
+// What the form lacks for a search, if anything: said at the press, before its photos are encoded, so a search that sends
+// nothing shows no busy spinner over the results either
+export function formIssue<Photo>(form: Pick<SearchForm<Photo>, "query" | "photos" | "filters">): string | null {
+  if (!form.query.trim() && !form.photos.length) return text.search.needInput;
+  if (!form.filters.model) return text.search.noModel;
+  return parseMinStock(form.filters.minStock) === "invalid" ? text.filters.minStockInvalid : null;
+}
+
 // The body of a search from the form, or what is missing from it. encode: a photo in its frame as a data URL of a JPEG.
 export async function searchBody<Photo>(
   form: SearchForm<Photo>, encode: (photo: Photo) => Promise<string>,
 ): Promise<SearchBody | string> {
+  const issue = formIssue(form);
+  if (issue) return issue;
   const trimmed = form.query.trim();
-  if (!trimmed && !form.photos.length) return text.search.needInput;
-  if (!form.filters.model) return text.search.noModel;
   const minStock = parseMinStock(form.filters.minStock);
+  // Said by formIssue already: this narrows the type only
   if (minStock === "invalid") return text.filters.minStockInvalid;
   let images: string[];
   try {

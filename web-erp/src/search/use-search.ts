@@ -11,7 +11,7 @@ import type { SearchSettingsChoice } from "@/core/useSearchSettings";
 import type { SettingsSource } from "@/core/useSettingsAnswer";
 import { search } from "@/app/api";
 import { useOwnProducts } from "@/app/own-products";
-import { createSingleFlight, searchBody, searchFailure, type SearchState, shownOf } from "@/app/search-form";
+import { createSingleFlight, formIssue, searchBody, searchFailure, type SearchState, shownOf } from "@/app/search-form";
 import type { Loaded } from "@/app/use-load";
 
 export type PhotoSearchState = SearchState<ChosenPhoto>;
@@ -52,6 +52,8 @@ export interface SearchRun {
   formError: string | null;
   clearFormError: () => void;
   run: (filters: FilterState) => Promise<void>;
+  // No search on screen: «Очистити», offered only while none is busy, since one on its way would show its results after
+  clear: () => void;
 }
 
 // One search at a time (createSingleFlight): a second Enter or click before the answer sends nothing. Photos still being
@@ -91,7 +93,17 @@ export function useSearchRun({ query, photos, settings, onSettingsStale }: Searc
     if (response.settings && settings.value && changedKeys(response.settings, settings.value).length) onSettingsStale();
   };
 
+  const isBusy = isRunning || state.kind === "pending";
   const run = async (filters: FilterState) => {
+    // With no photo still being read, what the form lacks is known at the press: said at once, with no busy spinner over
+    // the results for a search that sends nothing. A press while one runs is dropped below, as before.
+    if (!isBusy && !photos.loading) {
+      const issue = formIssue({ query, photos: photos.value.photos, filters });
+      if (issue) {
+        setFormError({ message: issue, photos: photos.value.photos });
+        return;
+      }
+    }
     await once(async () => {
       setIsRunning(true);
       try {
@@ -105,6 +117,12 @@ export function useSearchRun({ query, photos, settings, onSettingsStale }: Searc
 
   const shownError = formError && formError.photos === photos.value.photos ? formError.message : null;
   return {
-    state, isBusy: isRunning || state.kind === "pending", formError: shownError, clearFormError: () => setFormError(null), run,
+    state, isBusy, formError: shownError, clearFormError: () => setFormError(null), run,
+    clear: () => {
+      setState({ kind: "idle" });
+      setFormError(null);
+      // No cards, no marks to read again after a link elsewhere, and no failed read left to warn about
+      own.showModels([]);
+    },
   };
 }

@@ -235,7 +235,8 @@ export const text = {
   },
   photo: {
     heading: "Фото-референс",
-    several: (count: number) => `Можна додати до ${count} фото одного товару, наприклад чашку з різних боків. Кожне фото обрізається окремо.`,
+    // One line: the kit's own line under it says the limit, and its buttons come after both (feedback 2026-12-02, item 3)
+    hint: "Кілька фото одного товару, наприклад чашка з різних боків.",
   },
   query: {
     heading: "Опис",
@@ -272,6 +273,8 @@ export const text = {
     imageFailed: "Не вдалося підготувати фото. Спробуйте інше.",
     failed: "Щось пішло не так у браузері, подробиці в консолі.",
     idle: "Додайте фото, опис чи обидва й натисніть «Шукати».",
+    clear: "Очистити",
+    cleared: "Сторінку пошуку очищено.",
     previousShown: "Нижче результати попереднього пошуку.",
     // Said on another page, where the search's own status line is hidden
     doneElsewhere: "Пошук завершено, результати в розділі «Пошук».",

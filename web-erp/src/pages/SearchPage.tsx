@@ -1,6 +1,7 @@
 import { type RefObject, useEffect, useEffectEvent, useId, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { PageHeader } from "@/components/erp/page-header";
+import { Button } from "@/components/ui/button";
 import { useFocusHeadingOnNavigation } from "@/hooks/use-focus-heading";
 import { usePhotoChoice } from "@/hooks/use-photo-choice";
 import { announce } from "@/lib/announce";
@@ -106,6 +107,27 @@ export function SearchPage({ isActive }: { isActive: boolean }) {
     setForm(next);
     void search.run(next);
   };
+  // «Очистити» (feedback 2026-12-02, item 5): photos, text, filters, «Додатково» and the results; the order and the
+  // count of the cards stay, as from one search to the next. The form mounts anew, so the photo field's own notes and an
+  // unadded category pick go too. The menu keeps the search as it was (Shell.tsx).
+  const [formKey, setFormKey] = useState(0);
+  const clear = () => {
+    photos.clear();
+    setQuery("");
+    setForm(EMPTY_FILTERS);
+    settings.reset();
+    search.clear();
+    setFormKey((current) => current + 1);
+    announce(text.search.cleared);
+  };
+  const clearAction = {
+    id: "clear",
+    node: (
+      <Button variant="outline" className="relative touch-target" disabled={search.isBusy} focusableWhenDisabled onClick={clear}>
+        {text.search.clear}
+      </Button>
+    ),
+  };
   // The manager may have added the suggested one by hand meanwhile
   const applyCategory = (code: string) => searchWith({
     ...filters, sharedCategories: filters.sharedCategories.includes(code) ? filters.sharedCategories : [...filters.sharedCategories, code],
@@ -113,12 +135,12 @@ export function SearchPage({ isActive }: { isActive: boolean }) {
 
   return (
     <div className="space-y-6">
-      <PageHeader title={t("search.title")} headingRef={heading} />
+      <PageHeader title={t("search.title")} headingRef={heading} actions={[clearAction]} />
       <div className="grid gap-6 @4xl:grid-cols-3">
         <QueryPanel
+          key={formKey}
           formRef={formRef}
           photos={photos}
-          maxPhotos={MAX_PHOTOS}
           query={query}
           onQuery={(next) => {
             setQuery(next);
@@ -140,7 +162,7 @@ export function SearchPage({ isActive }: { isActive: boolean }) {
             if (loaded) void search.run(filters);
           }}
         />
-        <section className="min-w-0 @4xl:col-span-2" aria-labelledby={resultsHeadingId} aria-busy={search.state.kind === "pending"}>
+        <section className="min-w-0 @4xl:col-span-2" aria-labelledby={resultsHeadingId}>
           <h2 id={resultsHeadingId} className="sr-only">{text.results.heading}</h2>
           <SearchResults
             state={search.state}

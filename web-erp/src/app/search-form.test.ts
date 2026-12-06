@@ -4,14 +4,24 @@ import type { SearchSettings } from "@/core/search-settings";
 import { settingsText } from "@/core/settings-text";
 import { text } from "@/core/text";
 import {
-  createSingleFlight, EMPTY_FILTERS, initialModel, isPageSearchKey, isSearchKey, type SearchForm, searchBody, searchFailure, type SearchState,
-  type ShownSearch, shownOf,
+  createSingleFlight, EMPTY_FILTERS, formIssue, initialModel, isPageSearchKey, isSearchKey, resultsViewOf, type ResultsView, type SearchForm, searchBody,
+  searchFailure, type SearchState, type ShownSearch, shownOf,
 } from "./search-form";
 
 const form = (overrides: Partial<SearchForm<string>> = {}): SearchForm<string> => ({
   query: "", photos: [], filters: { ...EMPTY_FILTERS, model: "gemini" }, overrides: {}, ...overrides,
 });
 const encode = (photo: string) => Promise.resolve(`data:image/jpeg;base64,${photo}`);
+
+describe("formIssue", () => {
+  it("says what the form lacks before any photo is encoded, and nothing for a form that can search", () => {
+    expect(formIssue(form({ query: "  " }))).toBe(text.search.needInput);
+    expect(formIssue(form({ query: "mug", filters: EMPTY_FILTERS }))).toBe(text.search.noModel);
+    expect(formIssue(form({ query: "mug", filters: { ...EMPTY_FILTERS, model: "gemini", minStock: "1e3" } }))).toBe(text.filters.minStockInvalid);
+    expect(formIssue(form({ photos: ["a"] }))).toBeNull();
+    expect(formIssue(form({ query: "mug" }))).toBeNull();
+  });
+});
 
 describe("searchBody", () => {
   it("asks for a photo or a text", async () => {
@@ -146,5 +156,25 @@ describe("shownOf", () => {
       [{ kind: "error", error, previous: null }, null],
     ];
     for (const [state, expected] of states) expect(shownOf(state)).toBe(expected);
+  });
+});
+
+describe("resultsViewOf", () => {
+  const shown = { id: 1, query: "mug" } as unknown as ShownSearch<string>;
+  const error = { message: "down", detail: null };
+
+  it("shows the loading from the press on, while the photos are prepared too, unless results are on screen", () => {
+    const cases: [SearchState<string>, boolean, ResultsView][] = [
+      [{ kind: "idle" }, false, "idle"],
+      [{ kind: "idle" }, true, "loading"],
+      [{ kind: "pending", previous: null }, true, "loading"],
+      [{ kind: "pending", previous: shown }, true, "results"],
+      [{ kind: "done", shown }, false, "results"],
+      [{ kind: "done", shown }, true, "results"],
+      [{ kind: "error", error, previous: null }, false, "error"],
+      [{ kind: "error", error, previous: null }, true, "loading"],
+      [{ kind: "error", error, previous: shown }, false, "results"],
+    ];
+    for (const [state, isBusy, expected] of cases) expect(resultsViewOf(state, isBusy)).toBe(expected);
   });
 });

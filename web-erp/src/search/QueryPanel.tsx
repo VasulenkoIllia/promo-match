@@ -3,6 +3,7 @@ import { useTranslation } from "react-i18next";
 import { PhotoInput } from "@/components/erp/photo-input";
 import { Button } from "@/components/ui/button";
 import { Field, FieldDescription, FieldError, FieldLabel } from "@/components/ui/field";
+import { Spinner } from "@/components/ui/spinner";
 import { Textarea } from "@/components/ui/textarea";
 import type { PhotoChoiceState } from "@/hooks/use-photo-choice";
 import { optionsOfKinds, SCOPE_KINDS, type SearchOptions } from "@/core/api";
@@ -19,7 +20,6 @@ interface QueryPanelProps {
   // Enter away from the text submits it too (SearchPage.tsx, useSearchEnter)
   formRef: RefObject<HTMLFormElement | null>;
   photos: PhotoChoiceState;
-  maxPhotos: number;
   query: string;
   onQuery: (query: string) => void;
   options: LoadState<SearchOptions>;
@@ -42,7 +42,7 @@ function optionsError(error: unknown): ErrorText {
 // The query of a search: photos, the text, the filters and this page's own setting (Filters.tsx, «Додатково»)
 export function QueryPanel(props: QueryPanelProps) {
   const { t } = useTranslation();
-  const { formRef, photos, maxPhotos, query, onQuery, options, filters, onFilters, settings, isPending, formError, onSearch } = props;
+  const { formRef, photos, query, onQuery, options, filters, onFilters, settings, isPending, formError, onSearch } = props;
   const queryId = useId();
   const scope = filters.scope ?? "suppliers";
   // The sources of the scope, and the shared categories counting its models
@@ -63,7 +63,7 @@ export function QueryPanel(props: QueryPanelProps) {
 
   return (
     <form ref={formRef} className="space-y-6" aria-label={t("search.formLabel")} noValidate onSubmit={onSubmit}>
-      <PhotoInput photos={photos} label={text.photo.heading} hint={text.photo.several(maxPhotos)} />
+      <PhotoInput photos={photos} label={text.photo.heading} hint={text.photo.hint} />
       <Field>
         <FieldLabel htmlFor={queryId}>{text.query.heading}</FieldLabel>
         <Textarea
@@ -102,7 +102,8 @@ export function QueryPanel(props: QueryPanelProps) {
         </>
       ) : null}
       <div className="space-y-2">
-        <Button type="submit" disabled={isPending || options.kind !== "ok"} focusableWhenDisabled>
+        <Button type="submit" disabled={isPending || options.kind !== "ok"} focusableWhenDisabled aria-busy={isPending || undefined}>
+          {isPending ? <Spinner aria-hidden /> : null}
           {isPending ? text.search.pending : text.search.button}
         </Button>
         {formError ? <FieldError>{formError}</FieldError> : null}
