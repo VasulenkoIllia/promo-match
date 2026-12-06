@@ -217,6 +217,10 @@ export interface SearchResult {
   priceTerms: PriceTerms | null;
   // The photos that matched, best first, or the model's cover when only its text did
   photos: ResultPhoto[];
+  // By colour group (ResultVariant.colorGroups): the photo the card puts first when the order puts that colour first
+  // (core/sort.ts, withOrderPhoto); a group absent shows the photos as they are. Absent from a server of before it, which
+  // may still answer while a deploy runs both copies
+  colorPhotos?: Partial<Record<string, ResultPhoto>>;
   variants: ResultVariant[];
   // Not shown: a grade sends it back, for the confidence percent to be measured on
   lists: Record<string, { rank: number; similarity: number }>;

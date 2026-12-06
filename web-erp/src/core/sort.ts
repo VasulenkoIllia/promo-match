@@ -64,6 +64,20 @@ export function isResultOrder(value: string): value is ResultOrder {
   return (PLAIN_ORDERS as readonly string[]).includes(value) || (value.startsWith(COLOR_PREFIX) && value.length > COLOR_PREFIX.length);
 }
 
+// A card with a colour put first shows first the model's photo of it, as the search does for a colour the text names
+// (feedback 2026-11-23 item 5 and 2026-12-02 item 6, owner's choice 2026-12-06): the photo the server chose for the colour
+// (src/search/results.ts, colorFirstPhotos), the one of the same address dropped after it, three at most as the server's
+// PHOTOS_PER_RESULT. A model with no such photo keeps its photos and its object; the server gives none to a model a code
+// named a variant of, whose card keeps that variant first (owner's choice 2026-12-06).
+const CARD_PHOTOS = 3;
+
+export function withOrderPhoto(result: SearchResult, order: ResultOrder): SearchResult {
+  const color = orderColor(order);
+  const first = color === null ? undefined : result.colorPhotos?.[color];
+  if (!first) return result;
+  return { ...result, photos: [first, ...result.photos.filter((photo) => photo.url !== first.url)].slice(0, CARD_PHOTOS) };
+}
+
 // The results in the order asked; Array.prototype.sort is stable, so ties keep the order they came in
 export function sortResults(results: SearchResult[], order: ResultOrder): SearchResult[] {
   const color = orderColor(order);

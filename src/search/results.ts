@@ -5,7 +5,7 @@ import { isCompetitorCode, PRICE_TERMS, type PriceTerms } from "../competitors/s
 import { thumbUrl } from "../photos/thumbs.js";
 import { supplierPageUrl } from "../suppliers/page-url.js";
 import type { OfferKind, SourceKind } from "../suppliers/types.js";
-import { type ColorVariant, colorVariants } from "./color-photos.js";
+import { type CardPhotos, type ColorVariant, colorVariants, type GroupVariant, groupVariants } from "./color-photos.js";
 import { colorGroupsOf } from "./colors.js";
 import type { ConditionMatch } from "./conditions.js";
 import { type Confidence, confidenceOf, type MeasuredQuery } from "./confidence.js";
@@ -24,6 +24,9 @@ export interface ResultPhoto {
   // The variants the photo shows
   skus: string[];
 }
+
+// A photo as the screen reads it: colorPhotos leaves out the SKUs, a photo of a colour of all sizes names tens of them
+export type ShownPhoto = Pick<ResultPhoto, "id" | "url" | "urlLarge" | "thumbUrl">;
 
 export interface ResultVariant {
   sku: string;
@@ -67,6 +70,9 @@ export interface SearchResult {
   collectedAt: string | null;
   priceTerms: PriceTerms | null;
   photos: ResultPhoto[];
+  // For the screen's order «спершу <колір>» (colorFirstPhotos): of a colour group of the model, the photo its card puts
+  // first; a group whose photo is first already, or has none, is absent
+  colorPhotos: Partial<Record<ColorGroup, ShownPhoto>>;
   variants: ResultVariant[];
 }
 
@@ -85,7 +91,7 @@ export function pagedVariant(rows: VariantRow[], matchedCode: string | undefined
 // those of the colour the query names
 export function firstShownVariants(rows: VariantRow[], matchedCode: string | undefined, colors: ColorGroup[]): ColorVariant[] {
   const named = namedVariant(rows, matchedCode);
-  return named ? [{ modelId: named.modelId, sku: named.sku }] : colorVariants(rows, colors);
+  return named ? [{ id: named.id, modelId: named.modelId, sku: named.sku }] : colorVariants(rows, colors);
 }
 
 function variantsByModel(variants: VariantRow[]): Map<number, VariantRow[]> {
@@ -99,10 +105,21 @@ function variantsByModel(variants: VariantRow[]): Map<number, VariantRow[]> {
 }
 
 // Of each model found, the variants whose photo its card shows first, for one read of their photos
-// (src/search/color-photos.ts, readColorPhotos)
+// (src/search/color-photos.ts, readCardPhotos)
 export function cardFirstVariants(fused: FusedModel[], variants: VariantRow[], colors: ColorGroup[]): ColorVariant[] {
   const byModel = variantsByModel(variants);
   return fused.flatMap((entry) => firstShownVariants(byModel.get(entry.modelId) ?? [], entry.matchedCode, colors));
+}
+
+// Of each model found, its variants by colour group, for the photo of each group (colorFirstPhotos); none of a model a
+// code named a variant of: its card keeps that variant first whatever colour the screen puts first (owner's choice
+// 2026-12-06), as it does with a colour in the text
+export function cardGroupVariants(fused: FusedModel[], variants: VariantRow[]): GroupVariant[] {
+  const byModel = variantsByModel(variants);
+  return fused.flatMap((entry) => {
+    const rows = byModel.get(entry.modelId) ?? [];
+    return namedVariant(rows, entry.matchedCode) ? [] : groupVariants(rows);
+  });
 }
 
 export function variantOf(row: VariantRow): ResultVariant {
@@ -127,25 +144,41 @@ export function resultPhoto(photo: PhotoRow, similarity: number | null): ResultP
   };
 }
 
-// The colour a query names, for the cards (src/search/color-photos.ts): its groups and each model's photo of it, or of
-// the variant a code named (firstShownVariants)
+// The colour a query names, for the cards (src/search/color-photos.ts): its groups, each model's photo of it or of the
+// variant a code named (firstShownVariants), and of each colour group of the model (colorFirstPhotos)
 export interface ColorCards {
   colors: ColorGroup[];
-  photos: Map<number, PhotoRow>;
+  photos: CardPhotos;
 }
 
-const NO_COLOR_CARDS: ColorCards = { colors: [], photos: new Map() };
+const NO_COLOR_CARDS: ColorCards = { colors: [], photos: { first: new Map(), byGroup: new Map() } };
 
 // A card's photos with one of the colour asked first: a matched photo of a variant of it, else that variant's own photo;
 // as they were when the first already shows it or the model has none of it. The cover (no id, no SKUs) may be that
 // very photo, and is left out then: a model a code found showed it twice.
-export function withColorFirst(photos: ResultPhoto[], colored: ColorVariant[], colorPhoto: ResultPhoto | undefined): ResultPhoto[] {
+export function withColorFirst(photos: ResultPhoto[], colored: Pick<ColorVariant, "sku">[],
+  colorPhoto: ResultPhoto | undefined): ResultPhoto[] {
   const skus = new Set(colored.map(({ sku }) => sku));
   const shows = (photo: ResultPhoto) => photo.skus.some((sku) => skus.has(sku));
   if (!skus.size || (photos[0] && shows(photos[0]))) return photos;
   const first = photos.find(shows) ?? colorPhoto;
   if (!first) return photos;
   return [first, ...photos.filter((photo) => photo.url !== first.url)].slice(0, PHOTOS_PER_RESULT);
+}
+
+// Of each colour group of a model, the photo its card puts first when the screen orders that colour first, chosen as
+// withColorFirst chooses for the colour a query names, from the card's photos as they are; the screen puts it first and
+// drops the photo of the same address after it, three at most. A group whose photo shows first already, or that has
+// none to show, is left out.
+export function colorFirstPhotos(kind: SourceKind, photos: ResultPhoto[], rows: VariantRow[],
+  groupPhotos: Map<ColorGroup, PhotoRow> | undefined): Partial<Record<ColorGroup, ShownPhoto>> {
+  const firsts: Partial<Record<ColorGroup, ShownPhoto>> = {};
+  for (const [group, photo] of groupPhotos ?? []) {
+    const [first] = withColorFirst(photos, colorVariants(rows, [group]), resultPhoto(photo, null));
+    const [shown] = first && first.url !== photos[0]?.url ? shownPhotos(kind, [first]) : [];
+    if (shown) firsts[group] = { id: shown.id, url: shown.url, urlLarge: shown.urlLarge, thumbUrl: shown.thumbUrl };
+  }
+  return firsts;
 }
 
 // A competitor's photo only as the reduced copy on this server, its address in place of the site's, so no screen loads
@@ -189,7 +222,9 @@ export function assembleResults(fused: FusedModel[], models: ModelRow[], variant
     }] : [];
     const rows = rowsByModel.get(model.id) ?? [];
     const paged = pagedVariant(rows, entry.matchedCode);
-    const colorPhoto = colorCards.photos.get(model.id);
+    const colorPhoto = colorCards.photos.first.get(model.id);
+    const cardPhotos = withColorFirst(matched.length ? matched : cover,
+      firstShownVariants(rows, entry.matchedCode, colorCards.colors), colorPhoto && resultPhoto(colorPhoto, null));
     const found = {
       rank: results.length + 1, lists: entry.lists, matchedCode: entry.matchedCode ?? null,
       matchedCodeModels: entry.matchedCode === undefined ? null : entry.matchedCodeModels ?? 1, conditionMatch: matches.get(model.id) ?? null,
@@ -206,8 +241,8 @@ export function assembleResults(fused: FusedModel[], models: ModelRow[], variant
       name: model.name,
       category: categoryOf(model.category),
       ...pageOf(model, paged),
-      photos: shownPhotos(model.sourceKind, withColorFirst(matched.length ? matched : cover,
-        firstShownVariants(rows, entry.matchedCode, colorCards.colors), colorPhoto && resultPhoto(colorPhoto, null))),
+      photos: shownPhotos(model.sourceKind, cardPhotos),
+      colorPhotos: colorFirstPhotos(model.sourceKind, cardPhotos, rows, colorCards.photos.byGroup.get(model.id)),
       variants: rows.map(variantOf),
     });
   }

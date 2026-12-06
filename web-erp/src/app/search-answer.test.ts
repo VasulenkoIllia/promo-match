@@ -8,6 +8,7 @@ const result = () => ({
   confidence: { percent: 74, level: "medium" }, modelId: 42, source: { code: "axpol", name: "Axpol", kind: "supplier" }, code: "V1234",
   name: "Mug", category: ["Kitchen", "Mugs"], pageUrl: null, collectedAt: null, priceTerms: null,
   photos: [{ id: 7, url: "https://cdn.example.test/a.jpg", urlLarge: null, thumbUrl: "/api/photos/stored/ab.webp", similarity: 0.8, skus: [] }],
+  colorPhotos: { red: { id: 9, url: "https://cdn.example.test/r.jpg", urlLarge: null, thumbUrl: null, similarity: null, skus: ["V1234-02"] } },
   variants: [{
     sku: "V1234-01", color: "white", colorGroups: ["white"], size: null, inStock: 120,
     nextArrival: { date: "2026-12-01", quantity: 500 }, price: { amount: "2.10", currency: "EUR", minQuantity: 1 }, offer: null,
@@ -83,7 +84,16 @@ describe("isSearchResult", () => {
     ["an unknown confidence", { ...result(), confidence: { percent: 74, level: "sure" } }],
     ["a category not a list of names", { ...result(), category: "Mugs" }],
     ["a page link that is no web address", { ...result(), pageUrl: "javascript:alert(1)" }],
+    ["colour photos as a list", { ...result(), colorPhotos: [] }],
+    ["a colour photo without its address", { ...result(), colorPhotos: { red: { id: 9, urlLarge: null, thumbUrl: null } } }],
   ])("refuses %s", (_name, value) => {
     expect(isSearchResult(value)).toBe(false);
+  });
+
+  it("takes a result without colour photos, as a server of before them sends it", () => {
+    const older: Partial<ReturnType<typeof result>> = result();
+    delete older.colorPhotos;
+    expect(isSearchResult(older)).toBe(true);
+    expect(isSearchResult({ ...result(), colorPhotos: {} })).toBe(true);
   });
 });

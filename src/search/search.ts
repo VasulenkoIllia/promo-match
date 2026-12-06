@@ -15,7 +15,7 @@ import { fittingEntries, passConditions, passFilters } from "./condition-pass.js
 import {
   conditionMatches, DEFAULT_DEMOTION, type Demotion, demoteByConditions, hasConditions, isDemoting, type ModelFacts, NO_CONDITIONS,
 } from "./conditions.js";
-import { readColorPhotos } from "./color-photos.js";
+import { readCardPhotos } from "./color-photos.js";
 import { measuredQuery } from "./confidence.js";
 import { checkFeatures, type FeatureCheck, type FeatureChecker, NO_UNWANTED, type Unwanted } from "./feature-check.js";
 import {
@@ -31,7 +31,7 @@ import { correctHubs, type Hubness } from "./hubness.js";
 import { type QueryParse, type QueryParser } from "./query-parse.js";
 import type { ColorGroup, Conditions } from "./query-parse-contract.js";
 import { type QueryImage, type SearchInput, searchedLists } from "./request.js";
-import { assembleResults, cardFirstVariants, type SearchResult } from "./results.js";
+import { assembleResults, cardFirstVariants, cardGroupVariants, type SearchResult } from "./results.js";
 import { DEFAULT_SCOPE } from "./scope.js";
 import { SearchSpends, type VectorSpend } from "./spends.js";
 import {
@@ -614,9 +614,9 @@ export function createSearchService(db: PrismaClient, embedder: QueryEmbedder, p
         readPhotos(db, fused.flatMap((model) => model.photos.map((photo) => photo.photoId))),
         readModelFacts(db, conditions.some(hasConditions) ? modelIds : []),
       ]);
-      // The cards show first the variant a code named, else the colour the text names (src/search/color-photos.ts); it
-      // moves nothing
-      const colorPhotos = await readColorPhotos(db, cardFirstVariants(fused, variants, colors));
+      // The cards show first the variant a code named, else the colour the text names, and give the photo of each colour
+      // for the screen's order (src/search/color-photos.ts); it moves nothing
+      const cardPhotos = await readCardPhotos(db, cardFirstVariants(fused, variants, colors), cardGroupVariants(fused, variants));
       const hasCloseMatch = hasCloseText(input.model, rankings.map(({ fused: each }) => each), !hits.length && canTellCloseness(input, queryParse));
       return {
         model: input.model, lists, isComplete: rankings.every((ranking) => ranking.isComplete),
@@ -626,7 +626,7 @@ export function createSearchService(db: PrismaClient, embedder: QueryEmbedder, p
         spends: spends.list(),
         featureChecks: checks,
         results: assembleResults(fused, models, variants, photos, conditionMatches(fused, conditions, facts),
-          measuredQuery(input.model, input.text, lists, queryParse, hasCloseMatch), { colors, photos: colorPhotos }),
+          measuredQuery(input.model, input.text, lists, queryParse, hasCloseMatch), { colors, photos: cardPhotos }),
       };
     },
 

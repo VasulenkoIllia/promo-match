@@ -89,7 +89,7 @@ export class ParseFailed extends Error {
   }
 }
 
-function isColorGroup(value: string): value is ColorGroup {
+export function isColorGroup(value: string): value is ColorGroup {
   return (COLOR_GROUPS as readonly string[]).includes(value);
 }
 

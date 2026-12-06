@@ -57,6 +57,8 @@ const RESULT_CHECKS: readonly Check[] = [
   ["confidence", (result) => isConfidence(result.confidence)],
   ["lists", (result) => isObject(result.lists)],
   ["photos", (result) => isListOf(result.photos, isPhoto)],
+  ["colorPhotos", (result) => result.colorPhotos === undefined
+    || (isObject(result.colorPhotos) && Object.values(result.colorPhotos).every(isPhoto))],
   ["variants", (result) => isListOf(result.variants, isVariant)],
 ];
 

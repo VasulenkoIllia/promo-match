@@ -136,7 +136,10 @@ export const ResultCard = memo(function ResultCard({ result, grade, links, onGra
       photo={
         // Suppliers' photos sit on white: a white tile in the dark theme too, a wider frame keeps the card lower, the
         // thumbnails a size easier to tell apart (owner's choice 2026-11-29)
+        // Keyed by the first photo: the gallery keeps the thumbnail picked by its place, and an order that puts a colour
+        // first shows that colour's photo first (core/sort.ts, withOrderPhoto) rather than what now stands there
         <PhotoGallery
+          key={result.photos[0]?.url}
           photos={galleryPhotos(result)}
           name={name}
           badge={<RankBadge rank={result.rank} />}

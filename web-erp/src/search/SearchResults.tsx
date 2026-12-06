@@ -10,7 +10,7 @@ import type { ChosenPhoto } from "@/lib/photo-choice";
 import type { FactFilters, Grade, ModelLink, SearchResult } from "@/core/api";
 import { countChoices, DEFAULT_RESULT_COUNT, gradeBody, type SharedCategoryEntry, withGrade } from "@/core/format";
 import { settingsText } from "@/core/settings-text";
-import { colorOrder, DEFAULT_ORDER, isResultOrder, PLAIN_ORDERS, type ResultOrder, sortResults } from "@/core/sort";
+import { colorOrder, DEFAULT_ORDER, isResultOrder, PLAIN_ORDERS, type ResultOrder, sortResults, withOrderPhoto } from "@/core/sort";
 import { colorGroupNames, text } from "@/core/text";
 import { removeGrade, setGrade } from "@/app/api";
 import { ErrorNote } from "@/app/ErrorNote";
@@ -145,7 +145,8 @@ export function SearchResults({ state, categories, query, photos, isBusy, onAppl
   const found = shown ? shown.response.results : NO_RESULTS;
   // The count picked may be past what this search has, or between its choices
   const visibleCount = countChoices(found.length).find((choice) => choice >= count) ?? found.length;
-  const sorted = useMemo(() => sortResults(found.slice(0, visibleCount), order), [found, visibleCount, order]);
+  const sorted = useMemo(() => sortResults(found.slice(0, visibleCount), order).map((result) => withOrderPhoto(result, order)),
+    [found, visibleCount, order]);
 
   const view = resultsViewOf(state, isBusy);
   if (view === "idle") return <p className="text-sm text-muted-foreground">{text.search.idle}</p>;

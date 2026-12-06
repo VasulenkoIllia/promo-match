@@ -391,6 +391,8 @@ export interface ModelRow {
 }
 
 export interface VariantRow {
+  // Read by the search only (src/search/color-photos.ts), never sent to the screen
+  id: number;
   modelId: number;
   sku: string;
   externalId: string | null;
@@ -495,7 +497,7 @@ export async function readSharedCategoryIds(db: PrismaClient, codes: string[]): 
 export async function readVariants(db: PrismaClient, modelIds: number[], freshRuns: FreshRuns): Promise<VariantRow[]> {
   if (!modelIds.length) return [];
   return db.$queryRaw<VariantRow[]>`
-    SELECT v.model_id AS "modelId", v.sku, v.external_id AS "externalId", coalesce(v.color->>'en', v.color->>'de') AS color,
+    SELECT v.id, v.model_id AS "modelId", v.sku, v.external_id AS "externalId", coalesce(v.color->>'en', v.color->>'de') AS color,
       v.size,
       st.in_stock AS "inStock",
       st.next_arrival_date::text AS "nextArrivalDate", st.next_arrival_quantity AS "nextArrivalQuantity",

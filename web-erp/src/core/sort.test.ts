@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { ResultVariant, SearchResult } from "./api";
-import { colorOrder, isResultOrder, orderColor, sortResults } from "./sort";
+import { colorOrder, isResultOrder, orderColor, sortResults, withOrderPhoto } from "./sort";
 
 function variant(overrides: Partial<ResultVariant>): ResultVariant {
   return { sku: "S1", color: null, colorGroups: [], size: null, inStock: null, nextArrival: null, price: null, offer: null, ...overrides };
@@ -75,5 +75,27 @@ describe("isResultOrder", () => {
   it("takes the picker's orders and a named colour, nothing else", () => {
     expect(["relevance", "price-asc", "stock-desc", "color-blue"].every(isResultOrder)).toBe(true);
     expect(["color-", "name-asc", ""].some(isResultOrder)).toBe(false);
+  });
+});
+
+describe("withOrderPhoto", () => {
+  const photo = (name: string) => ({ id: 1, url: `https://cdn.test/${name}.jpg`, urlLarge: null, thumbUrl: null });
+  const shown = (photos: ReturnType<typeof photo>[], colorPhotos?: SearchResult["colorPhotos"]) =>
+    ({ rank: 1, modelId: 1, variants: [], photos, ...(colorPhotos ? { colorPhotos } : {}) }) as unknown as SearchResult;
+  const urls = (each: SearchResult) => each.photos.map((one) => one.url.slice("https://cdn.test/".length, -".jpg".length));
+
+  it("puts the model's photo of the colour first, the same address not again, three at most", () => {
+    const card = shown([photo("red-1"), photo("red-2"), photo("blue")], { green: photo("green"), blue: photo("blue") });
+    expect(urls(withOrderPhoto(card, colorOrder("green")))).toEqual(["green", "red-1", "red-2"]);
+    expect(urls(withOrderPhoto(card, colorOrder("blue")))).toEqual(["blue", "red-1", "red-2"]);
+    expect(card.photos).toHaveLength(3);
+  });
+
+  it("keeps the card as it is for another order, a colour with no photo, or a server of before the photos", () => {
+    const card = shown([photo("red-1")], { green: photo("green") });
+    expect(withOrderPhoto(card, "price-asc")).toBe(card);
+    expect(withOrderPhoto(card, colorOrder("black"))).toBe(card);
+    const older = shown([photo("red-1")]);
+    expect(withOrderPhoto(older, colorOrder("green"))).toBe(older);
   });
 });
