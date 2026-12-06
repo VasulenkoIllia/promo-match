@@ -25,22 +25,29 @@ function makitoSearchTerm({ code, externalId }: PagedModel): string {
   return FOUR_DIGITS.test(code) && externalId === `1${code}` ? externalId : code;
 }
 
+// Every link goes to the German site (managers' feedback 2026-12-02); the rules new on 2026-12-06 were checked that day
+// on random variants of the local database (counts below)
 const PAGE_RULES = new Map<string, PageRule>([
   // V2389/A-11 lives at v2389a-11.html, P762.649 at p762649.html. The German site, as the catalogue is read from it
   // (owner's decision 2026-11-23): 30 of 31 variants opened on 2026-11-23, the English and Polish sites 29, short of
   // an HE code only the German one has.
   ["axpol", (_model, { sku }) => `https://axpol.com/de/search/${encodeURIComponent(sku.toLowerCase().replaceAll(/[./]/g, ""))}.html`],
-  // Without a region the site picks one and adds the category path
+  // The German region in German: 20 of 20 opened, a garment's size may move to a neighbouring one of the same colour
   ["midocean", (_model, { sku, externalId }) => (externalId
-    ? `https://www.midocean.com/${encodeURIComponent(sku.toLowerCase())}-zid${encodeURIComponent(externalId)}` : null)],
+    ? `https://www.midocean.com/germany/de/eur/${encodeURIComponent(sku.toLowerCase())}-zid${encodeURIComponent(externalId)}` : null)],
   // The eu shop (owner's decisions 2026-12-01) by a search: its product address is made of the name and differs per
-  // language, so none can be built from the code. The search sends to the page in the visitor's language (Spanish on a
-  // first visit); `___store` in the link ends at a 404. Four-digit codes by the ERP number: 197 of 200 opened their
-  // page at once (by the code 26 of 40, most of the rest a list), 3 another product, as the shop has none of them and its
-  // search takes a near number
-  ["makito", (model) => `https://www.makito.eu/es/catalogsearch/result/?q=${encodeURIComponent(makitoSearchTerm(model))}`],
-  // A page per variant (article_id), the German region in English as the stock is the German one; 15 of 15 opened
-  ["inspirion", (_model, { sku }) => `https://www.inspirion.eu/de-en/product/${encodeURIComponent(sku)}`],
+  // language, so none can be built from the code. The German store by its path, cookies or not: 29 of 30 opened their
+  // page at once, 1 a list; `___store` in the link ends at a 404. Four-digit codes by the ERP number: 197 of 200
+  // opened their page at once (by the code 26 of 40, most of the rest a list), 3 another product, as the shop has none
+  // of them and its search takes a near number
+  ["makito", (model) => `https://www.makito.eu/de/catalogsearch/result/?q=${encodeURIComponent(makitoSearchTerm(model))}`],
+  // A page per variant (article_id), the German region in German; 20 of 20 opened, an unknown article is a 404
+  ["inspirion", (_model, { sku }) => `https://www.inspirion.eu/de-de/product/${encodeURIComponent(sku)}`],
+  // A page per variant code, the size included (AP4729-06_L); 39 of 40 opened, 1 a 404
+  ["anda", (_model, { sku }) => `https://andapresent.com/de/de/products/${encodeURIComponent(sku)}`],
+  // The shop is bluecollection.gifts (bluecollection.eu has the photos only). The variant's index sends to its model's
+  // page with that colour chosen (16225-02 to 16225.html?color=51); all of 40 exist
+  ["bluecollection", (_model, { sku }) => `https://bluecollection.gifts/de/${encodeURIComponent(sku)}.html`],
   // Macma and Easy Gifts, one shop system (owner's decision 2026-12-02): a product's address is the site's own number,
   // which no feed gives, so the German site's search by the variant's code. It gives a list, not the page: one card of
   // the product for 197 of 199 Macma variants and 193 of 199 Easy Gifts ones, the rest mostly gone from the site

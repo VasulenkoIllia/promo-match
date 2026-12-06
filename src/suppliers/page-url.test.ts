@@ -15,7 +15,7 @@ describe("supplierPageUrl", () => {
 
   it("names a Midocean page by the code and variant_id", () => {
     expect(supplierPageUrl("midocean", model("MO9268"), { sku: "MO9268-37", externalId: "10208918" }))
-      .toBe("https://www.midocean.com/mo9268-37-zid10208918");
+      .toBe("https://www.midocean.com/germany/de/eur/mo9268-37-zid10208918");
   });
 
   it("has no Midocean page without a variant_id", () => {
@@ -24,12 +24,12 @@ describe("supplierPageUrl", () => {
 
   it("sends to the Makito eu search by the model's code, not the variant's", () => {
     expect(supplierPageUrl("makito", model("21008", "21008"), { sku: "21008000000", externalId: null }))
-      .toBe("https://www.makito.eu/es/catalogsearch/result/?q=21008");
+      .toBe("https://www.makito.eu/de/catalogsearch/result/?q=21008");
   });
 
   it("searches a four-digit Makito code by its ERP number, which the code alone finds inside longer ones", () => {
     expect(supplierPageUrl("makito", model("1011", "11011"), { sku: "11011006000", externalId: null }))
-      .toBe("https://www.makito.eu/es/catalogsearch/result/?q=11011");
+      .toBe("https://www.makito.eu/de/catalogsearch/result/?q=11011");
   });
 
   it.each([
@@ -38,12 +38,20 @@ describe("supplierPageUrl", () => {
     ["1011", "21011"],
   ])("keeps the Makito code %s with the ERP number %s of another form", (code, externalId) => {
     expect(supplierPageUrl("makito", model(code, externalId), { sku: "1", externalId: null }))
-      .toBe(`https://www.makito.eu/es/catalogsearch/result/?q=${code}`);
+      .toBe(`https://www.makito.eu/de/catalogsearch/result/?q=${code}`);
   });
 
   it("names an Inspirion page by the variant's article", () => {
     expect(supplierPageUrl("inspirion", model("3331809"), { sku: "56-0603190", externalId: null }))
-      .toBe("https://www.inspirion.eu/de-en/product/56-0603190");
+      .toBe("https://www.inspirion.eu/de-de/product/56-0603190");
+  });
+
+  it.each([
+    ["anda", "AP4729", "AP4729-06_L", "https://andapresent.com/de/de/products/AP4729-06_L"],
+    ["bluecollection", "16225", "16225-02", "https://bluecollection.gifts/de/16225-02.html"],
+    ["bluecollection", "29117", "29117", "https://bluecollection.gifts/de/29117.html"],
+  ])("names a %s page by the variant's code", (source, code, sku, url) => {
+    expect(supplierPageUrl(source, model(code), { sku, externalId: null })).toBe(url);
   });
 
   it.each([
@@ -53,14 +61,14 @@ describe("supplierPageUrl", () => {
     expect(supplierPageUrl(source, model(code), { sku, externalId: null })).toBe(url);
   });
 
-  it.each(["bluecollection", "anda", "competitor"])("has no page for %s, a source without a rule", (source) => {
+  it.each(["competitor", "unknown"])("has no page for %s, a source without a rule", (source) => {
     expect(supplierPageUrl(source, model("A1", "1"), { sku: "A1", externalId: "1" })).toBeNull();
   });
 
   it("escapes what a feed puts in a code", () => {
     expect(supplierPageUrl("axpol", model("A B"), { sku: "A B?x", externalId: null })).toBe("https://axpol.com/de/search/a%20b%3Fx.html");
     expect(supplierPageUrl("makito", model("1/2&x"), { sku: "1", externalId: null }))
-      .toBe("https://www.makito.eu/es/catalogsearch/result/?q=1%2F2%26x");
+      .toBe("https://www.makito.eu/de/catalogsearch/result/?q=1%2F2%26x");
     expect(supplierPageUrl("macma", model("1"), { sku: "1&a=b#c", externalId: null }))
       .toBe("https://macma.de/search.php?dosearch=1&query=1%26a%3Db%23c");
   });

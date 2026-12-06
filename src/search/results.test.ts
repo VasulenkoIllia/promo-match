@@ -101,7 +101,7 @@ describe("assembleResults", () => {
     it("is a Makito search by the model's ERP number, which stays out of the result", () => {
       const makito: ModelRow = { ...model(1), sourceCode: "makito", sourceName: "Makito", code: "1011", externalId: "11011" };
       const [found] = assembleResults([{ modelId: 1, score: 0.02, lists: {}, photos: [] }], [makito], [variant], [], new Map(), query);
-      expect(found?.pageUrl).toBe("https://www.makito.eu/es/catalogsearch/result/?q=11011");
+      expect(found?.pageUrl).toBe("https://www.makito.eu/de/catalogsearch/result/?q=11011");
       expect(found).not.toHaveProperty("externalId");
     });
   });
