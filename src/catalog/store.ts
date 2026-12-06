@@ -117,9 +117,12 @@ export function catalogWhere(query: CatalogQuery, filters: StoreFilters, freshRu
     parts.push(Prisma.sql`EXISTS (SELECT 1 FROM variant v WHERE v.model_id = m.id AND v.is_active
       ${variantFilters(query, freshRuns)})`);
   }
+  // The name in every language the model has: managers copy it from the supplier's German site, and Axpol, Blue
+  // Collection, Easy Gifts and Macma give a German name beside the English one (feedback 2026-12-02, item 1)
   for (const word of query.words) {
     const pattern = containsPattern(word);
-    parts.push(Prisma.sql`(m.code ILIKE ${pattern} OR coalesce(m.name->>'en', m.name->>'de') ILIKE ${pattern}
+    parts.push(Prisma.sql`(m.code ILIKE ${pattern}
+      OR EXISTS (SELECT 1 FROM jsonb_each_text(m.name) n WHERE n.value ILIKE ${pattern})
       OR EXISTS (SELECT 1 FROM variant w WHERE w.model_id = m.id AND w.sku ILIKE ${pattern}))`);
   }
   return parts.length ? Prisma.join(parts, " AND ") : Prisma.sql`true`;

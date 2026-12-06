@@ -50,7 +50,7 @@ export interface CatalogBody {
 export interface CatalogQuery {
   scope: SourceScope;
   filters: SearchFilters;
-  // Each is in the model's code, its name (English, a competitor's German) or one of its SKUs, whatever the case
+  // Each is in the model's code, its name in any language it has or one of its SKUs, whatever the case
   words: string[];
   price: { min?: number; max?: number };
   offers: OfferKind[];

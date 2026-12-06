@@ -44,6 +44,12 @@ describe("catalogWhere", () => {
     expect(where.values).toEqual(expect.arrayContaining([10, 2, ["sale"], "%v\\_1%"]));
   });
 
+  it("finds each word in the name in every language the model has, not only the English one", () => {
+    const where = catalogWhere(parseCatalogBody({ text: "Bavary Tasse" }), {}, {}).sql;
+    expect(where.match(/EXISTS \(SELECT 1 FROM jsonb_each_text\(m\.name\) n WHERE n\.value ILIKE \?\)/g)).toHaveLength(2);
+    expect(where).not.toContain("m.name->>");
+  });
+
   it("shows inactive models too when asked, unless a variant filter needs an active variant", () => {
     const shown = parseCatalogBody({ isInactiveShown: true, scope: "all" });
     expect(catalogWhere(shown, {}, {}).sql).toBe("true");
