@@ -11,7 +11,7 @@ import type { ConditionMatch } from "./conditions.js";
 import { type Confidence, confidenceOf, type MeasuredQuery } from "./confidence.js";
 import type { ColorGroup } from "./query-parse-contract.js";
 import { type FusedModel, type ListName, PHOTOS_PER_RESULT } from "./rank.js";
-import type { ModelRow, PhotoRow, VariantRow } from "./store.js";
+import type { ModelRow, PhotoRow, PriceStep, VariantRow } from "./store.js";
 
 export interface ResultPhoto {
   id: number | null;
@@ -40,6 +40,9 @@ export interface ResultVariant {
   nextArrival: { date: string | null; quantity: number | null } | null;
   // minQuantity: from how many pieces the price holds, over 1 where the price list starts at a larger lot
   price: { amount: string; currency: string; minQuantity: number } | null;
+  // The price's further steps from larger lots, ascending, in its currency; empty where it does not depend on the
+  // quantity or there is no price. The screen picks the step of a run size (owner's decision 2026-12-07)
+  priceSteps: PriceStep[];
   // The supplier's promotion or sale mark; null: none or the supplier does not say
   offer: OfferKind | null;
 }
@@ -124,6 +127,9 @@ export function cardGroupVariants(fused: FusedModel[], variants: VariantRow[]): 
 
 export function variantOf(row: VariantRow): ResultVariant {
   const hasArrival = row.nextArrivalDate !== null || row.nextArrivalQuantity !== null;
+  const price = row.price !== null && row.currency !== null && row.priceMinQuantity !== null
+    ? { amount: row.price, currency: row.currency, minQuantity: row.priceMinQuantity }
+    : null;
   return {
     sku: row.sku,
     color: row.color,
@@ -131,9 +137,8 @@ export function variantOf(row: VariantRow): ResultVariant {
     size: row.size,
     inStock: row.inStock,
     nextArrival: hasArrival ? { date: row.nextArrivalDate, quantity: row.nextArrivalQuantity } : null,
-    price: row.price !== null && row.currency !== null && row.priceMinQuantity !== null
-      ? { amount: row.price, currency: row.currency, minQuantity: row.priceMinQuantity }
-      : null,
+    price,
+    priceSteps: price ? row.priceSteps : [],
     offer: row.offer,
   };
 }

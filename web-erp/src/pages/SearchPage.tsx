@@ -107,8 +107,8 @@ export function SearchPage({ isActive }: { isActive: boolean }) {
     setForm(next);
     void search.run(next);
   };
-  // «Очистити» (feedback 2026-12-02, item 5): photos, text, filters, «Додатково» and the results; the order and the
-  // count of the cards stay, as from one search to the next. The form mounts anew, so the photo field's own notes and an
+  // «Очистити» (feedback 2026-12-02, item 5): photos, text, filters, «Додатково» and the results; the run size, the
+  // order and the count of the cards stay, as from one search to the next. The form mounts anew, so the photo field's own notes and an
   // unadded category pick go too. The menu keeps the search as it was (Shell.tsx).
   const [formKey, setFormKey] = useState(0);
   const clear = () => {

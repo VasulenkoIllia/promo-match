@@ -3,6 +3,8 @@ import { ErrorBoundary } from "@/components/erp/error-boundary";
 import { ProductGrid } from "@/components/erp/product-grid";
 import { LoadingFallback } from "@/components/erp/page-state";
 import { Alert, AlertDescription } from "@/components/ui/alert";
+import { Field, FieldError, FieldLabel } from "@/components/ui/field";
+import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectGroup, SelectItem, SelectLabel, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Spinner } from "@/components/ui/spinner";
 import { STATUS_ICONS } from "@/lib/icons";
@@ -10,6 +12,7 @@ import type { ChosenPhoto } from "@/lib/photo-choice";
 import type { FactFilters, Grade, ModelLink, SearchResult } from "@/core/api";
 import { countChoices, DEFAULT_RESULT_COUNT, gradeBody, type SharedCategoryEntry, withGrade } from "@/core/format";
 import { settingsText } from "@/core/settings-text";
+import { parseQuantity, withQuantityPrices } from "@/core/quantity-price";
 import { colorOrder, DEFAULT_ORDER, isResultOrder, PLAIN_ORDERS, type ResultOrder, sortResults, withOrderPhoto } from "@/core/sort";
 import { colorGroupNames, text } from "@/core/text";
 import { removeGrade, setGrade } from "@/app/api";
@@ -42,6 +45,9 @@ function Warning({ children }: { children: string }) {
 }
 
 interface ControlsProps {
+  // The run size field as typed (core/quantity-price.ts)
+  quantity: string;
+  onQuantity: (quantity: string) => void;
   order: ResultOrder;
   onOrder: (order: ResultOrder) => void;
   found: number;
@@ -49,12 +55,31 @@ interface ControlsProps {
   onCount: (count: number) => void;
 }
 
-// The order of the models shown (core/sort.ts) sorts what the count shows, not all a search found; neither is a new search
-function Controls({ order, onOrder, found, count, onCount }: ControlsProps) {
-  const ids = { order: useId(), count: useId() };
+// The order of the models shown (core/sort.ts) sorts what the count shows, not all a search found; the run size prices
+// them (core/quantity-price.ts). None of them is a new search.
+function Controls({ quantity, onQuantity, order, onOrder, found, count, onCount }: ControlsProps) {
+  const ids = { quantity: useId(), order: useId(), count: useId() };
   const choices = countChoices(found);
+  const isQuantityInvalid = parseQuantity(quantity) === "invalid";
   return (
-    <div className="flex flex-wrap items-end gap-3">
+    <div className="flex flex-wrap items-start gap-3">
+      {found > 0 ? (
+        <Field className="w-32 gap-1" data-invalid={isQuantityInvalid || undefined}>
+          <FieldLabel htmlFor={ids.quantity}>{text.results.quantity}</FieldLabel>
+          {/* Text, not number: a number field reports "" for "-" or "1e", and the prices would go back silently */}
+          <Input
+            id={ids.quantity}
+            type="text"
+            inputMode="numeric"
+            autoComplete="off"
+            value={quantity}
+            aria-invalid={isQuantityInvalid || undefined}
+            aria-describedby={isQuantityInvalid ? `${ids.quantity}-error` : undefined}
+            onChange={(event) => onQuantity(event.target.value)}
+          />
+          {isQuantityInvalid ? <FieldError id={`${ids.quantity}-error`}>{text.results.quantityInvalid}</FieldError> : null}
+        </Field>
+      ) : null}
       {found > 1 ? (
         <div className="space-y-1">
           <label htmlFor={ids.order} className="text-sm font-medium">{text.results.order}</label>
@@ -94,11 +119,13 @@ function Controls({ order, onOrder, found, count, onCount }: ControlsProps) {
 interface ResultCardsProps {
   results: SearchResult[];
   search: ShownSearch<ChosenPhoto>;
+  quantity: number | undefined;
 }
 
-// Memoized: typing in the query panel re-renders the page, not the cards (up to 100 of them). The grades live here
+// Memoized: typing in the query panel re-renders the page, not the cards (up to 100 of them); a new run size draws them
+// all, as their prices change. The grades live here
 // rather than in a card: a card a smaller count hides comes back with its grade, and a new search draws this anew.
-const ResultCards = memo(function ResultCards({ results, search }: ResultCardsProps) {
+const ResultCards = memo(function ResultCards({ results, search, quantity }: ResultCardsProps) {
   const { linksOfModels } = useOwnProducts();
   const [grades, setGrades] = useState<ReadonlyMap<number, Grade>>(new Map());
 
@@ -114,8 +141,8 @@ const ResultCards = memo(function ResultCards({ results, search }: ResultCardsPr
   }, [search]);
 
   const items = useMemo(() => results.map((result): CardItem => ({
-    result, grade: grades.get(result.modelId) ?? null, links: linksOfModels.get(result.modelId) ?? NO_LINKS,
-  })), [results, grades, linksOfModels]);
+    result, grade: grades.get(result.modelId) ?? null, links: linksOfModels.get(result.modelId) ?? NO_LINKS, quantity,
+  })), [results, grades, linksOfModels, quantity]);
   const renderItem = useCallback((item: CardItem) => <ResultCard {...item} onGrade={changeGrade} />, [changeGrade]);
 
   if (!results.length) return <p className="text-sm text-muted-foreground">{text.results.empty}</p>;
@@ -138,15 +165,21 @@ interface SearchResultsProps {
 
 export function SearchResults({ state, categories, query, photos, isBusy, onApplyCategory, onApplyFact }: SearchResultsProps) {
   const { hasMarksFailed } = useOwnProducts();
-  // Both stay from one search to the next: a manager picks them once
+  // All three stay from one search to the next: a manager picks them once
   const [count, setCount] = useState(DEFAULT_RESULT_COUNT);
   const [order, setOrder] = useState<ResultOrder>(DEFAULT_ORDER);
+  const [quantityField, setQuantityField] = useState("");
+  const parsedQuantity = parseQuantity(quantityField);
+  const quantity = parsedQuantity === "invalid" ? undefined : parsedQuantity;
   const shown = useMemo(() => shownOf(state), [state]);
   const found = shown ? shown.response.results : NO_RESULTS;
   // The count picked may be past what this search has, or between its choices
   const visibleCount = countChoices(found.length).find((choice) => choice >= count) ?? found.length;
-  const sorted = useMemo(() => sortResults(found.slice(0, visibleCount), order).map((result) => withOrderPhoto(result, order)),
-    [found, visibleCount, order]);
+  // Priced for the run size before the order, so «price» sorts by the run size's prices; apart, so a new order or count
+  // keeps the results the cards are memoized by
+  const priced = useMemo(() => found.map((result) => withQuantityPrices(result, quantity)), [found, quantity]);
+  const sorted = useMemo(() => sortResults(priced.slice(0, visibleCount), order).map((result) => withOrderPhoto(result, order)),
+    [priced, visibleCount, order]);
 
   const view = resultsViewOf(state, isBusy);
   if (view === "idle") return <p className="text-sm text-muted-foreground">{text.search.idle}</p>;
@@ -164,6 +197,8 @@ export function SearchResults({ state, categories, query, photos, isBusy, onAppl
             : shown ? text.results.summary(visibleCount, shown.response.tookMs, shown.response.model) : null}
         </p>
         <Controls
+          quantity={quantityField}
+          onQuantity={setQuantityField}
           order={order}
           onOrder={setOrder}
           found={found.length}
@@ -203,7 +238,7 @@ export function SearchResults({ state, categories, query, photos, isBusy, onAppl
                 {shown.photos.length > 0 ? ` ${text.results.confidenceNotePhoto}` : ""}
               </p>
             ) : null}
-            <ResultCards results={sorted} search={shown} />
+            <ResultCards results={sorted} search={shown} quantity={quantity} />
           </ErrorBoundary>
         </div>
       ) : null}

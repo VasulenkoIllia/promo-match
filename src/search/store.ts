@@ -406,7 +406,16 @@ export interface VariantRow {
   currency: string | null;
   // From how many pieces the primary price holds: over 1 where the price list starts at a larger lot (e.g. Macma)
   priceMinQuantity: number | null;
+  // The primary price's further steps: its kind and currency from larger lots, ascending; empty where the price does not
+  // depend on the quantity (the screen's run size, 2026-12-07)
+  priceSteps: PriceStep[];
   offer: OfferKind | null;
+}
+
+export interface PriceStep {
+  minQuantity: number;
+  // numeric(12,4) as text, as the primary price
+  amount: string;
 }
 
 export interface PhotoRow {
@@ -492,8 +501,9 @@ export async function readSharedCategoryIds(db: PrismaClient, codes: string[]): 
     WHERE g.is_active AND g.code IN (SELECT jsonb_array_elements_text(${jsonParam(codes)}::jsonb))`;
 }
 
-// Active variants of the models found, with fresh stock (none: inStock null) and the primary price: bounded by the
-// models (tens of variants each). The colour in English, a competitor's in German (the catalogue's card, stage 8).
+// Active variants of the models found, with fresh stock (none: inStock null), the primary price and its further steps:
+// bounded by the models (tens of variants each, a few steps each and up to a few dozen at a competitor, by the price's
+// unique index). The colour in English, a competitor's in German (the catalogue's card, stage 8).
 export async function readVariants(db: PrismaClient, modelIds: number[], freshRuns: FreshRuns): Promise<VariantRow[]> {
   if (!modelIds.length) return [];
   return db.$queryRaw<VariantRow[]>`
@@ -501,10 +511,17 @@ export async function readVariants(db: PrismaClient, modelIds: number[], freshRu
       v.size,
       st.in_stock AS "inStock",
       st.next_arrival_date::text AS "nextArrivalDate", st.next_arrival_quantity AS "nextArrivalQuantity",
-      pr.amount::text AS price, pr.currency, pr.min_quantity AS "priceMinQuantity", v.offer::text AS offer
+      pr.amount::text AS price, pr.currency, pr.min_quantity AS "priceMinQuantity",
+      coalesce(steps.list, '[]'::jsonb) AS "priceSteps", v.offer::text AS offer
     FROM variant v
     LEFT JOIN stock st ON st.variant_id = v.id AND ${freshStock(freshRuns)}
     LEFT JOIN price pr ON pr.variant_id = v.id AND pr.is_primary AND pr.is_active
+    LEFT JOIN LATERAL (
+      SELECT jsonb_agg(jsonb_build_object('minQuantity', ps.min_quantity, 'amount', ps.amount::text) ORDER BY ps.min_quantity) AS list
+      FROM price ps
+      WHERE ps.variant_id = v.id AND ps.kind = pr.kind AND ps.currency = pr.currency AND ps.is_active
+        AND ps.min_quantity > pr.min_quantity
+    ) steps ON true
     WHERE v.model_id IN (SELECT jsonb_array_elements_text(${jsonParam(modelIds)}::jsonb)::integer) AND v.is_active
     ORDER BY v.model_id, v.sku`;
 }

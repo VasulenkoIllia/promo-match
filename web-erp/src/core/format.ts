@@ -111,13 +111,18 @@ export interface FilterState {
   facts: FactFilters;
 }
 
-// The minimum stock field: empty is no filter; anything but a whole number from 1 to the API's bound is invalid
-export function parseMinStock(value: string): number | undefined | "invalid" {
+// A field of pieces: empty is none; anything but a whole number from 1 to max is invalid
+export function parseWholeNumber(value: string, max: number): number | undefined | "invalid" {
   const trimmed = value.trim();
   if (!trimmed) return undefined;
   if (!WHOLE_NUMBER.test(trimmed)) return "invalid";
-  const stock = Number(trimmed);
-  return stock >= 1 && stock <= MAX_MIN_STOCK ? stock : "invalid";
+  const number = Number(trimmed);
+  return number >= 1 && number <= max ? number : "invalid";
+}
+
+// The minimum stock field, up to the API's bound
+export function parseMinStock(value: string): number | undefined | "invalid" {
+  return parseWholeNumber(value, MAX_MIN_STOCK);
 }
 
 // The API refuses an empty list (400), so a filter not set is left out

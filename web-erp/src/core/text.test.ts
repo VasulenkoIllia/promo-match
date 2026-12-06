@@ -89,6 +89,16 @@ describe("prices", () => {
     expect(plain(priceText({ amount: "1.5000", currency: "EUR", minQuantity: 250 }))).toBe("1,50 EUR, від 250 шт.");
   });
 
+  it("with a run size says only a supplier's minimum above it", () => {
+    const span = (min: number, max: number) => ({ currency: "EUR", min: 1.5, max: 1.5, quantity: { min, max } });
+    expect(plain(priceSpanText(span(1, 500), 500))).toBe("1,50 EUR");
+    expect(plain(priceSpanText(span(50, 50), 25))).toBe("1,50 EUR, мін. 50 шт.");
+    expect(plain(priceSpanText(span(50, 100), 25))).toBe("1,50 EUR, мін. від 50 до 100 шт.");
+    expect(plain(priceSpanText(span(1, 50), 25))).toBe("1,50 EUR, у частини варіантів мін. до 50 шт.");
+    expect(plain(priceText({ amount: "1.5000", currency: "EUR", minQuantity: 500 }, 1000))).toBe("1,50 EUR");
+    expect(plain(priceText({ amount: "1.5000", currency: "EUR", minQuantity: 250 }, 100))).toBe("1,50 EUR, мін. 250 шт.");
+  });
+
   it("reads the price the query names", () => {
     expect(plain(suggestedPriceText({ min: null, max: 100, currency: "UAH" }))).toBe("ціна до 100,00 UAH");
     expect(plain(suggestedPriceText({ min: 50, max: null, currency: null }))).toBe("ціна від 50,00");

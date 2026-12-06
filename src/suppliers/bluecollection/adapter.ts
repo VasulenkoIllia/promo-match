@@ -20,6 +20,10 @@ const SHAPE_LIMITS: { check: string; list: keyof Sizes; share: number }[] = [
   { check: "promotions without an EUR price, the regular price taken", list: "current", share: 0.05 },
   { check: "promotions only from more than one piece, the regular price taken", list: "current", share: 0.25 },
   { check: "promotions above the regular price, the promotion taken", list: "current", share: 0.05 },
+  // A promotion's lots (owner's decision 2026-12-07), counted by the tier: lots gone would leave the regular price for a
+  // large run. Live 2026-12-07 both 0.
+  { check: "promotion tiers without a quantity, not taken", list: "current", share: 0.05 },
+  { check: "promotion lots without an EUR price, not taken", list: "current", share: 0.05 },
   // The products read minutes before the promotions name theirs: a few may end between the two reads
   { check: "promo prices without a current promotion", list: "products", share: 0.02 },
   { check: "discount_prices values other than true or false", list: "products", share: 0.05 },

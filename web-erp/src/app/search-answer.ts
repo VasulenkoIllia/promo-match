@@ -33,9 +33,13 @@ const isPhoto = (value: unknown) => isObject(value) && isString(value.url) && is
 const isPrice = (value: unknown) => value === null
   || (isObject(value) && isString(value.amount) && isString(value.currency) && isNumber(value.minQuantity));
 
+// A further step of the price for a run size (core/quantity-price.ts)
+const isPriceStep = (value: unknown) => isObject(value) && isString(value.amount) && isNumber(value.minQuantity);
+
 const isVariant = (value: unknown) => isObject(value) && isString(value.sku) && isStringOrNull(value.color)
   && isListOf(value.colorGroups, isString) && isStringOrNull(value.size) && isNumberOrNull(value.inStock)
-  && isObjectOrNull(value.nextArrival) && isPrice(value.price) && isStringOrNull(value.offer);
+  && isObjectOrNull(value.nextArrival) && isPrice(value.price) && isListOf(value.priceSteps, isPriceStep)
+  && isStringOrNull(value.offer);
 
 const isConfidence = (value: unknown) => value === null
   || (isObject(value) && isNumber(value.percent) && CONFIDENCE_LEVELS.includes(value.level));

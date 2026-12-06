@@ -12,7 +12,7 @@ import { CompetitorBadge, textLang } from "@/catalog/CatalogItemCard";
 import { ModelMatches } from "@/catalog/ModelMatches";
 import { ModelLinks } from "./ModelLinks";
 import { ResultGrade } from "./ResultGrade";
-import { VARIANT_COLUMNS } from "./variant-columns";
+import { VARIANT_COLUMNS, variantColumns } from "./variant-columns";
 
 // Colours named in the card before the rest are counted
 const SHOWN_COLORS = 4;
@@ -107,9 +107,12 @@ function Eyebrow({ result, name }: { result: SearchResult; name: string }) {
 }
 
 export interface CardItem {
+  // With a run size, its variants' prices are already the run size's (core/quantity-price.ts)
   result: SearchResult;
   grade: Grade | null;
   links: ModelLink[];
+  // The run size above the results; undefined: none
+  quantity: number | undefined;
 }
 
 interface ResultCardProps extends CardItem {
@@ -117,8 +120,8 @@ interface ResultCardProps extends CardItem {
 }
 
 // One model the search found, on the kit's card. Memoized: the grid gives a card a new item whenever a grade or a mark
-// changes anywhere, and only the card whose grade or links changed draws again
-export const ResultCard = memo(function ResultCard({ result, grade, links, onGrade }: ResultCardProps) {
+// changes anywhere, and only the card whose grade or links changed draws again (every card when the run size changes)
+export const ResultCard = memo(function ResultCard({ result, grade, links, quantity, onGrade }: ResultCardProps) {
   const name = result.name ?? result.code;
   const summary = variantSummary(result.variants);
   const category = categoryLine(result.category);
@@ -159,7 +162,7 @@ export const ResultCard = memo(function ResultCard({ result, grade, links, onGra
           {competitorTerms ? <p>{competitorTerms}</p> : null}
         </>
       }
-      prices={summary.prices.length ? summary.prices.map(priceSpanText).join("; ") : text.results.noPrice}
+      prices={summary.prices.length ? summary.prices.map((span) => priceSpanText(span, quantity)).join("; ") : text.results.noPrice}
       badges={
         isCompetitor || result.confidence || result.conditionMatch || summary.offers.length ? (
           <>
@@ -188,7 +191,7 @@ export const ResultCard = memo(function ResultCard({ result, grade, links, onGra
             summary={variantsLine}
             title={name}
             description={`${result.source.name} · ${result.code} · ${text.results.variants(result.variants.length)}`}
-            columns={VARIANT_COLUMNS}
+            columns={quantity === undefined ? VARIANT_COLUMNS : variantColumns(quantity)}
             rows={result.variants}
             getRowId={(variant) => variant.sku}
             label={text.results.variantsOf(name)}

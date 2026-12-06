@@ -11,7 +11,8 @@ const result = () => ({
   colorPhotos: { red: { id: 9, url: "https://cdn.example.test/r.jpg", urlLarge: null, thumbUrl: null, similarity: null, skus: ["V1234-02"] } },
   variants: [{
     sku: "V1234-01", color: "white", colorGroups: ["white"], size: null, inStock: 120,
-    nextArrival: { date: "2026-12-01", quantity: 500 }, price: { amount: "2.10", currency: "EUR", minQuantity: 1 }, offer: null,
+    nextArrival: { date: "2026-12-01", quantity: 500 }, price: { amount: "2.10", currency: "EUR", minQuantity: 1 },
+    priceSteps: [{ minQuantity: 500, amount: "1.90" }], offer: null,
   }],
 });
 
@@ -81,6 +82,8 @@ describe("isSearchResult", () => {
     ["a collection date that is none", { ...result(), collectedAt: "yesterday" }],
     ["a photo without its address", { ...result(), photos: [{ id: 1, urlLarge: null, thumbUrl: null }] }],
     ["a price of another shape", { ...result(), variants: [{ ...result().variants[0], price: { amount: 2.1 } }] }],
+    ["no price steps", { ...result(), variants: [{ ...result().variants[0], priceSteps: undefined }] }],
+    ["a price step of another shape", { ...result(), variants: [{ ...result().variants[0], priceSteps: [{ minQuantity: "500", amount: "1.90" }] }] }],
     ["an unknown confidence", { ...result(), confidence: { percent: 74, level: "sure" } }],
     ["a category not a list of names", { ...result(), category: "Mugs" }],
     ["a page link that is no web address", { ...result(), pageUrl: "javascript:alert(1)" }],

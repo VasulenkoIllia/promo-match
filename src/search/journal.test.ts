@@ -7,6 +7,7 @@ import type { SearchResponse } from "./search.js";
 
 const SEARCH_ID = "3f2b1c9e-7a46-4e0b-9d11-2c5a8f6e1b70";
 const PRICE = "2.5000";
+const STEP_PRICE = "2.1700";
 
 const result = (rank: number, modelId: number, percent: number | null, photos: number): SearchResult => ({
   rank, score: 0.03, lists: { "image-photo": { rank, similarity: 0.9 } }, matchedCode: null, matchedCodeModels: null,
@@ -20,7 +21,7 @@ const result = (rank: number, modelId: number, percent: number | null, photos: n
   colorPhotos: {},
   variants: [{
     sku: `V${modelId}-05`, color: "red", colorGroups: ["red"], size: null, inStock: 120, nextArrival: null,
-    price: { amount: PRICE, currency: "EUR", minQuantity: 1 }, offer: null,
+    price: { amount: PRICE, currency: "EUR", minQuantity: 1 }, priceSteps: [{ minQuantity: 500, amount: STEP_PRICE }], offer: null,
   }],
 });
 
@@ -65,6 +66,7 @@ describe("journalEntry", () => {
     const input = searchInput({ text: "mug", filters: {} });
     const kept = JSON.stringify(journalEntry(SEARCH_ID, 4, input, response, settings));
     expect(kept).not.toContain(PRICE);
+    expect(kept).not.toContain(STEP_PRICE);
     expect(kept).not.toContain("variants");
     expect(kept).not.toContain("https://");
   });

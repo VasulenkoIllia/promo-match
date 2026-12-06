@@ -36,6 +36,7 @@ describe("bluecollectionPrices", () => {
     { kind: "net", currency: "EUR", minQuantity: 1, amount: net, isPrimary: true, validUntil: null },
     { kind: "catalog", currency: "EUR", minQuantity: 1, amount: "0.12", isPrimary: false, validUntil: null },
   ];
+  const lot = (minQuantity: number, amount: string) => ({ kind: "net", currency: "EUR", minQuantity, amount, isPrimary: false, validUntil: null });
 
   it("takes our discount off the EUR catalogue price where discount_prices says it applies, whatever the account's currency", () => {
     const checks = new Checks();
@@ -65,15 +66,51 @@ describe("bluecollectionPrices", () => {
     const promo = { ...product("x", ""), price_source: "promo", no_discount: true };
     expect(bluecollectionPrices(promo, promotion("x"), checks)).toEqual(euro("0.05"));
     const tiers = [{ from_qty: 100, eur: "0.04" }, { from_qty: 1, eur: "0.045" }];
-    expect(bluecollectionPrices(promo, promotion("x", tiers), checks)).toEqual(euro("0.045"));
+    const [net, catalog] = euro("0.045");
+    expect(bluecollectionPrices(promo, promotion("x", tiers), checks)).toEqual([net, lot(100, "0.04"), catalog]);
     expect(checks.counts).toEqual({});
   });
 
-  it("keeps the regular price for one piece when a promotion starts at a larger lot", () => {
+  it("keeps the regular price for one piece when a promotion starts at a larger lot, its tiers the further steps", () => {
     const checks = new Checks();
-    const tiers = [{ from_qty: 500, eur: "0.04" }, { from_qty: 1000, eur: "0.03" }];
-    expect(bluecollectionPrices(product("x", ""), promotion("x", tiers), checks)).toEqual(euro("0.066"));
+    const tiers = [{ from_qty: 1000, eur: "0.03" }, { from_qty: 500, eur: "0.04" }];
+    const [net, catalog] = euro("0.066");
+    expect(bluecollectionPrices(product("x", ""), promotion("x", tiers), checks))
+      .toEqual([net, lot(500, "0.04"), lot(1000, "0.03"), catalog]);
     expect(checks.counts).toEqual({ "promotions only from more than one piece, the regular price taken": 1 });
+  });
+
+  it("takes no lot above the regular price, none without one, the first of a repeated quantity and none from 0 pieces", () => {
+    const checks = new Checks();
+    const tiers = [
+      { from_qty: 250, eur: "0.07" }, { from_qty: 500, eur: null }, { from_qty: 500, eur: "0.05" }, { from_qty: 0, eur: "0.01" },
+      { from_qty: null, eur: "0.01" }, { from_qty: 2500, eur: 1e-7 },
+    ];
+    const [net, catalog] = euro("0.066");
+    expect(bluecollectionPrices(product("x", ""), promotion("x", tiers), checks)).toEqual([net, catalog]);
+    const bare = { ...product("x", ""), prices: [{ pln: "0.50", eur: null }] };
+    expect(bluecollectionPrices(bare, promotion("x", [{ from_qty: 500, eur: "0.04" }]), checks)).toEqual([]);
+    expect(checks.counts).toEqual({
+      "promotions only from more than one piece, the regular price taken": 2,
+      "promotion lots above the regular price, not taken": 1, "promotion tiers with a repeated quantity, the first taken": 1,
+      "promotion tiers from less than one piece": 1, "promotion lots without an EUR price, not taken": 1,
+      "promotion tiers without a quantity, not taken": 1, "promotion lot EUR prices not in plain digits, not taken": 1,
+      "promotion lots without a regular price, not taken": 1,
+    });
+  });
+
+  it("takes no lot dearer than for fewer pieces: the promotion's for one piece or a smaller lot", () => {
+    const checks = new Checks();
+    // Below the regular 0.066, but 100 above the promotion's 0.05 for one piece and 1000 above the lot from 500
+    const tiers = [
+      { from_qty: 1, eur: "0.05" }, { from_qty: 100, eur: "0.06" }, { from_qty: 500, eur: "0.04" }, { from_qty: 1000, eur: "0.045" },
+      { from_qty: 1, eur: "0.03" },
+    ];
+    const [net, catalog] = euro("0.05");
+    expect(bluecollectionPrices(product("x", ""), promotion("x", tiers), checks)).toEqual([net, lot(500, "0.04"), catalog]);
+    expect(checks.counts).toEqual({
+      "promotion lots dearer than for fewer pieces, not taken": 2, "promotion tiers with a repeated quantity, the first taken": 1,
+    });
   });
 
   it("falls back to the rule, and says so, when a promotion has no EUR price or a promo price has no promotion", () => {

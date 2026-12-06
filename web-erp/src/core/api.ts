@@ -171,8 +171,16 @@ export interface ResultVariant {
   // amount: numeric(12,4) as text, in the supplier's currency (a purchase price); minQuantity: from how many pieces it
   // holds, over 1 where the supplier's price list starts at a larger lot (e.g. Macma)
   price: { amount: string; currency: string; minQuantity: number } | null;
+  // The price's further steps from larger lots, ascending, in its currency; empty where it does not depend on the
+  // quantity (core/quantity-price.ts)
+  priceSteps: PriceStep[];
   // The supplier's promotion or sale mark; null: none or the supplier does not say
   offer: OfferKind | null;
+}
+
+export interface PriceStep {
+  minQuantity: number;
+  amount: string;
 }
 
 export type OfferKind = "promotion" | "sale";

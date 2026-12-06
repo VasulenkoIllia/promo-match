@@ -104,24 +104,92 @@ function euroCatalogue(row: Row, checks: Checks, sku: string | undefined): strin
   return checks.amount("EUR catalogue prices", lists[0]?.eur, sku);
 }
 
-// The promotion's EUR price for one piece. A promotion that starts at a larger lot (35 of 415 on 2026-11-23, from 100,
-// 250 or 500) leaves the regular price for one piece, as the account's purchase_price does: it is counted, not taken.
-function promotionPrice(promotion: Row, checks: Checks, sku: string | undefined): string | null {
+interface PromotionLot {
+  minQuantity: number;
+  amount: string;
+}
+
+interface Promotion {
+  // The EUR price for one piece; null: the promotion starts at a larger lot or its price does not read
+  piece: string | null;
+  // Its tiers from a larger lot, ascending
+  lots: PromotionLot[];
+}
+
+// The promotion's EUR price for one piece, and its tiers from larger lots. A promotion that starts at a larger lot (35 of
+// 415 on 2026-11-23, from 100, 250 or 500) leaves the regular price for one piece, as the account's purchase_price does:
+// it is counted. Its tiers are further steps of the price (owner's decision 2026-12-07).
+function promotionOf(promotion: Row, checks: Checks, sku: string | undefined): Promotion {
   const tiers = checks.records(promotion.tiers, "promotion tiers", sku);
   if (!tiers.length) {
     checks.add("promotions without tiers", sku);
-    return null;
+    return { piece: null, lots: [] };
   }
   const quantities = tiers.map((each) => checks.read("promotion tier quantities", each.from_qty, parseInteger, sku));
   const tier = tiers[quantities.indexOf(1)];
+  const lots = lotsOf(tiers, quantities, checks, sku);
   if (!tier) {
     checks.add("promotions only from more than one piece, the regular price taken", sku);
-    return null;
+    return { piece: null, lots };
   }
   const amount = checks.amount("promotion EUR prices", tier.eur, sku);
   if (amount === null) checks.add("promotions without an EUR price, the regular price taken", sku);
   else if (!PLAIN_DECIMAL.test(amount)) checks.add("promotion EUR prices not in plain digits, the regular price taken", sku);
-  return amount !== null && PLAIN_DECIMAL.test(amount) ? amount : null;
+  return { piece: amount !== null && PLAIN_DECIMAL.test(amount) ? amount : null, lots };
+}
+
+// The tiers from more than one piece, ascending. Every tier left out is counted: one without a quantity, a repeated
+// quantity (the first holds, the piece's 1 too, whatever its price), one from less than a piece, one without a plain EUR
+// price.
+function lotsOf(tiers: Row[], quantities: (number | null)[], checks: Checks, sku: string | undefined): PromotionLot[] {
+  const lots: PromotionLot[] = [];
+  const seen = new Set<number>();
+  tiers.forEach((tier, index) => {
+    const minQuantity = quantities[index] ?? null;
+    if (minQuantity === null) {
+      checks.add("promotion tiers without a quantity, not taken", sku);
+      return;
+    }
+    if (seen.has(minQuantity)) {
+      checks.add("promotion tiers with a repeated quantity, the first taken", sku);
+      return;
+    }
+    seen.add(minQuantity);
+    if (minQuantity === 1) return;
+    if (minQuantity < 1) {
+      checks.add("promotion tiers from less than one piece", sku);
+      return;
+    }
+    const amount = checks.amount("promotion lot EUR prices", tier.eur, sku);
+    if (amount === null) checks.add("promotion lots without an EUR price, not taken", sku);
+    else if (!PLAIN_DECIMAL.test(amount)) checks.add("promotion lot EUR prices not in plain digits, not taken", sku);
+    else lots.push({ minQuantity, amount });
+  });
+  return lots.sort((left, right) => left.minQuantity - right.minQuantity);
+}
+
+// A promotion's lots as net prices beside the price for one piece (owner's decision 2026-12-07). A lot above the regular
+// price, or with no regular price to set it against, is counted, not taken; so is one dearer than the price for fewer
+// pieces (the promotion's for one piece, where it is lower, or a smaller lot taken): a step from a larger lot is never
+// dearer.
+function lotPrices(promo: Promotion, regular: string | null, checks: Checks, sku: string | undefined): PriceInput[] {
+  if (regular === null) {
+    promo.lots.forEach(() => checks.add("promotion lots without a regular price, not taken", sku));
+    return [];
+  }
+  let fewer = promo.piece !== null && Number(promo.piece) < Number(regular) ? promo.piece : regular;
+  const prices: PriceInput[] = [];
+  for (const lot of promo.lots) {
+    if (Number(lot.amount) > Number(regular)) {
+      checks.add("promotion lots above the regular price, not taken", sku);
+    } else if (Number(lot.amount) > Number(fewer)) {
+      checks.add("promotion lots dearer than for fewer pieces, not taken", sku);
+    } else {
+      prices.push({ kind: "net", currency: CURRENCY, ...lot, isPrimary: false, validUntil: null });
+      fewer = lot.amount;
+    }
+  }
+  return prices;
 }
 
 // discount_prices: our discount applies; anything but true or false is counted and read as no discount, the higher price
@@ -134,12 +202,13 @@ function hasDiscount(row: Row, checks: Checks, sku: string | undefined): boolean
 // EUR catalogue price less our discount (src/suppliers/discounts.ts; owner's decision 2026-11-23, the account's
 // discount_percent, 40 on 2026-11-23, is not read) where discount_prices says it applies, else the whole catalogue
 // price (the account's own purchase price of such an index is its catalogue price too). The catalogue price goes beside
-// it. The account's purchase_price and currency are left in the raw record.
+// it. The account's purchase_price and currency are left in the raw record. A promotion's tiers from a larger lot follow
+// the net price for one piece as its further steps.
 export function bluecollectionPrices(row: Row, promotion: Row | undefined, checks: Checks,
   discountPercent = BLUECOLLECTION_DISCOUNT_PERCENT): PriceInput[] {
   const sku = cleanText(row.index) ?? undefined;
   const catalog = euroCatalogue(row, checks, sku);
-  const promo = promotion ? promotionPrice(promotion, checks, sku) : null;
+  const promo = promotion ? promotionOf(promotion, checks, sku) : null;
   if (cleanText(row.price_source) === "promo" && !promotion) checks.add("promo prices without a current promotion", sku);
   const base = { currency: CURRENCY, minQuantity: 1, validUntil: null };
   const catalogPrice = catalog === null ? [] : [{ ...base, kind: "catalog" as const, amount: catalog, isPrimary: false }];
@@ -147,13 +216,14 @@ export function bluecollectionPrices(row: Row, promotion: Row | undefined, check
   if (catalog !== null && !PLAIN_DECIMAL.test(catalog)) checks.add("EUR catalogue prices not in plain digits", sku);
   const regular = catalog !== null && PLAIN_DECIMAL.test(catalog)
     ? (hasDiscount(row, checks, sku) ? lessPercent(catalog, discountPercent) : catalog) : null;
-  if (promo !== null) {
+  const lots = promo ? lotPrices(promo, regular, checks, sku) : [];
+  if (promo !== null && promo.piece !== null) {
     // The supplier's own rule is the lowest of the two; ours takes the promotion (owner's decision 2026-11-23)
-    if (regular !== null && Number(promo) > Number(regular)) checks.add("promotions above the regular price, the promotion taken", sku);
-    return [{ ...base, kind: "net", amount: promo, isPrimary: true }, ...catalogPrice];
+    if (regular !== null && Number(promo.piece) > Number(regular)) checks.add("promotions above the regular price, the promotion taken", sku);
+    return [{ ...base, kind: "net", amount: promo.piece, isPrimary: true }, ...lots, ...catalogPrice];
   }
   if (cleanText(row.price_source) === "individual") checks.add("individual prices not read, the rule taken", sku);
-  return regular === null ? catalogPrice : [{ ...base, kind: "net", amount: regular, isPrimary: true }, ...catalogPrice];
+  return regular === null ? catalogPrice : [{ ...base, kind: "net", amount: regular, isPrimary: true }, ...lots, ...catalogPrice];
 }
 
 export function bluecollectionStock(row: Row, checks: Checks): StockInput | null {

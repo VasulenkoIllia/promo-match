@@ -5,6 +5,7 @@ import {
   type OwnProduct, type PriceRange,
 } from "./api";
 import { amountOf, formatDate, type MatchKey, MAX_MIN_STOCK, type PriceSpan } from "./format";
+import { MAX_QUANTITY } from "./quantity-price";
 
 // The colour groups of the query parse (src/search/query-parse-contract.ts, COLOR_GROUPS)
 const COLOR_NAMES: Record<string, string> = {
@@ -75,16 +76,25 @@ function fromPiecesText(min: number, max: number): string {
   return `, від ${min === max ? formatNumber(min) : `${formatNumber(min)} до ${formatNumber(max)}`} шт.`;
 }
 
+// With a run size (core/quantity-price.ts) the prices are its own, and only a supplier's minimum above it is said: a
+// first step from more pieces. No model mixes first steps (2026-12-07), so the minimum is one number as a rule.
+function piecesText(min: number, max: number, quantity: number | undefined): string {
+  if (quantity === undefined) return fromPiecesText(min, max);
+  if (max <= quantity) return "";
+  if (min <= quantity) return `, у частини варіантів мін. до ${formatNumber(max)} шт.`;
+  return `, мін. ${min === max ? formatNumber(min) : `від ${formatNumber(min)} до ${formatNumber(max)}`} шт.`;
+}
+
 // A variant's price as the API gives it: numeric(12,4) as text, shown as it is when it is not a number
-export function priceText(price: { amount: string; currency: string; minQuantity: number }): string {
+export function priceText(price: { amount: string; currency: string; minQuantity: number }, quantity?: number): string {
   const value = amountOf(price.amount);
-  const pieces = fromPiecesText(price.minQuantity, price.minQuantity);
+  const pieces = piecesText(price.minQuantity, price.minQuantity, quantity);
   return `${value === null ? price.amount : amount(value)} ${price.currency}${pieces}`;
 }
 
-export function priceSpanText({ min, max, currency, quantity }: PriceSpan): string {
+export function priceSpanText({ min, max, currency, quantity }: PriceSpan, runQuantity?: number): string {
   const span = min === max ? `${amount(min)} ${currency}` : `від ${amount(min)} до ${amount(max)} ${currency}`;
-  return `${span}${fromPiecesText(quantity.min, quantity.max)}`;
+  return `${span}${piecesText(quantity.min, quantity.max, runQuantity)}`;
 }
 
 export function suggestedPriceText({ min, max, currency }: PriceRange): string {
@@ -309,6 +319,8 @@ export const text = {
       `${plural(count, { one: "модель", few: "моделі", many: "моделей" })} за ${seconds.format(tookMs / SECONDS_IN_MS)} с, ${model}.`,
     count: "Показати",
     order: "Порядок показаних",
+    quantity: "Тираж, шт.",
+    quantityInvalid: `Ціле число від 1 до ${formatNumber(MAX_QUANTITY)}.`,
     orders: {
       relevance: "за схожістю",
       "price-asc": "ціна: від дешевших",

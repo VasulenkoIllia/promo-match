@@ -3,7 +3,8 @@ import type { ResultVariant, SearchResult } from "./api";
 import { colorOrder, isResultOrder, orderColor, sortResults, withOrderPhoto } from "./sort";
 
 function variant(overrides: Partial<ResultVariant>): ResultVariant {
-  return { sku: "S1", color: null, colorGroups: [], size: null, inStock: null, nextArrival: null, price: null, offer: null, ...overrides };
+  return { sku: "S1", color: null, colorGroups: [], size: null, inStock: null, nextArrival: null, price: null, priceSteps: [], offer: null,
+    ...overrides };
 }
 
 const price = (amount: string, currency = "EUR") => ({ amount, currency, minQuantity: 1 });
