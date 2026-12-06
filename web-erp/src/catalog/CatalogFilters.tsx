@@ -1,22 +1,18 @@
 import { type SubmitEvent, useId } from "react";
 import { useTranslation } from "react-i18next";
 import { Button } from "@/components/ui/button";
-import { Checkbox } from "@/components/ui/checkbox";
 import {
-  Field, FieldContent, FieldDescription, FieldError, FieldGroup, FieldLabel, FieldLegend, FieldSet,
+  Field, FieldContent, FieldDescription, FieldError, FieldGroup, FieldLabel, FieldSet,
 } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { Switch } from "@/components/ui/switch";
-import type { OfferKind, SearchOptions, SourceScope } from "@/core/api";
+import type { SearchOptions, SourceScope } from "@/core/api";
 import {
   type CatalogField, type CatalogForm, invalidFields, MAX_CATALOG_TEXT_CHARS, MAX_CATALOG_WORDS, parsePrice,
 } from "@/core/catalog-query";
 import type { SharedCategoryEntry } from "@/core/format";
-import { text } from "@/core/text";
 import { CategoryPicker, SupplierCategoryPicker } from "@/search/CategoryPickers";
-import { MinStock, Sources } from "@/search/Filters";
-
-const OFFERS: OfferKind[] = ["promotion", "sale"];
+import { MinStock, Offers, Sources } from "@/search/Filters";
 
 interface CatalogFiltersProps {
   scope: SourceScope;
@@ -58,32 +54,6 @@ function PriceFields({ value, onChange, invalid }: Pick<CatalogFiltersProps, "va
         ))}
       </div>
       {error ? <FieldError id={`${id}-hint`}>{error}</FieldError> : <FieldDescription id={`${id}-hint`}>{t("catalog.priceHint")}</FieldDescription>}
-    </FieldSet>
-  );
-}
-
-function OfferFields({ value, onChange }: Pick<CatalogFiltersProps, "value" | "onChange">) {
-  const { t } = useTranslation();
-  const id = useId();
-  const toggle = (offer: OfferKind, isChecked: boolean) => onChange({
-    ...value, offers: OFFERS.filter((each) => (each === offer ? isChecked : value.offers.includes(each))),
-  });
-  return (
-    <FieldSet>
-      <FieldLegend variant="label">{t("catalog.offers")}</FieldLegend>
-      <FieldDescription>{t("catalog.offersHint")}</FieldDescription>
-      <FieldGroup className="gap-2">
-        {OFFERS.map((offer) => (
-          <Field key={offer} orientation="horizontal">
-            <Checkbox
-              id={`${id}-${offer}`}
-              checked={value.offers.includes(offer)}
-              onCheckedChange={(checked) => toggle(offer, checked)}
-            />
-            <FieldLabel htmlFor={`${id}-${offer}`} className="font-normal">{text.results.offerName(offer)}</FieldLabel>
-          </Field>
-        ))}
-      </FieldGroup>
     </FieldSet>
   );
 }
@@ -139,7 +109,7 @@ export function CatalogFilters({ scope, options, categories, value, onChange, on
         ) : null}
         <MinStock options={options} value={value} onChange={onChange} isMinStockInvalid={invalid.includes("minStock")} />
         <PriceFields value={value} onChange={onChange} invalid={invalid} />
-        <OfferFields value={value} onChange={onChange} />
+        <Offers value={value} onChange={onChange} />
         <Field orientation="horizontal">
           <Switch
             id={`${id}-inactive`}

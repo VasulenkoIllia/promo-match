@@ -2,6 +2,7 @@
 // A record or value the import leaves out is always counted here, never dropped without a word.
 import { FeedError } from "./errors.js";
 import { cleanText, isBlank, isRecord, parseAmount, parseDecimal, parseGrams } from "./normalize.js";
+import type { OfferKind } from "./types.js";
 
 const MAX_EXAMPLES = 5;
 const GRAMS_PER_KILOGRAM_PLACES = 3;
@@ -40,6 +41,14 @@ export class Checks {
     for (let index = records.length; index < value.length; index += 1) this.add(`${label} that are not objects`, example);
     return records;
   }
+}
+
+// A supplier's promotion and sale marks as one offer (Axpol, Blue Collection): both on one variant are counted, and
+// promotion wins
+export function offerOf(isPromotion: boolean, isSale: boolean, checks: Checks, sku: string | undefined): OfferKind | null {
+  if (isPromotion && isSale) checks.add("variants marked both promotion and sale", sku);
+  if (isPromotion) return "promotion";
+  return isSale ? "sale" : null;
 }
 
 // Byte order, not the locale's: the same input sorts the same everywhere

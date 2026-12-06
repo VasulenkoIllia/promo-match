@@ -15,7 +15,7 @@ const IME_KEY_CODE = 229;
 const BAD_REQUEST = 400;
 
 export const EMPTY_FILTERS: FilterState = {
-  sources: [], supplierCategories: [], sharedCategories: [], minStock: "", model: "", facts: {},
+  sources: [], supplierCategories: [], sharedCategories: [], minStock: "", offers: [], model: "", facts: {},
 };
 
 // A search on screen and what it was made of: its suggestions apply to that form only

@@ -1,13 +1,12 @@
 // The catalogue's state in the page's address (decision 2026-11-29): whose models (2026-11-30), the filters applied,
 // the order, the page, the view and the model whose card is open, so a link (a supplier's card, a colleague) opens the same list. The form holds
 // its fields as typed; what goes to the API is read from them here. Pure.
-import { type CategoryFilter, type OfferKind, SOURCE_SCOPES, type SourceScope } from "./api";
+import { type CategoryFilter, OFFER_KINDS, type OfferKind, SOURCE_SCOPES, type SourceScope } from "./api";
 import { CATALOG_ORDERS, type CatalogBody, type CatalogOrder } from "./catalog-api";
 import { apiFilters, type FilterState, parseMinStock } from "./format";
 import { pathKey } from "./supplier-categories";
 
 export type CatalogView = "grid" | "table";
-const OFFERS: readonly OfferKind[] = ["promotion", "sale"];
 // The API's bounds (src/catalog/request.ts)
 export const MAX_CATALOG_TEXT_CHARS = 100;
 export const MAX_CATALOG_WORDS = 5;
@@ -90,7 +89,7 @@ export function catalogStateOf(params: URLSearchParams): CatalogState {
       text: (params.get(KEYS.text) ?? "").slice(0, MAX_CATALOG_TEXT_CHARS),
       priceMin: params.get(KEYS.priceMin) ?? "",
       priceMax: params.get(KEYS.priceMax) ?? "",
-      offers: OFFERS.filter((offer) => params.getAll(KEYS.offer).includes(offer)),
+      offers: OFFER_KINDS.filter((offer) => params.getAll(KEYS.offer).includes(offer)),
       isInactiveShown: params.get(KEYS.inactive) === "1",
     },
     order: (CATALOG_ORDERS as readonly string[]).includes(order ?? "") ? order as CatalogOrder : "code",
@@ -162,7 +161,8 @@ const bound = (value: number | undefined | "invalid") => (typeof value === "numb
 
 // The body of POST /api/catalog; a field it cannot read (an address typed by hand) is left out
 export function catalogBodyOf({ scope, form, order, page }: CatalogState): CatalogBody {
-  const filterState: FilterState = { ...form, model: "", facts: {} };
+  // The catalogue sends its offers beside the filters (src/catalog/request.ts), which refuses them in the filters
+  const filterState: FilterState = { ...form, offers: [], model: "", facts: {} };
   const minStock = parseMinStock(form.minStock);
   const filters = apiFilters(filterState, minStock === "invalid" ? undefined : minStock);
   const min = bound(parsePrice(form.priceMin));

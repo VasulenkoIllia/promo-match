@@ -243,10 +243,12 @@ function kindOf(name: ListName): ListKind {
 
 // The most candidates a list ranks exactly. A category follows what a photo shows, so under it the index both stops
 // short (hnsw.max_scan_tuples) and passes over near candidates: clothing with a mug photo, 110-136 of the 288 nearest
-// (EXPLAIN 2026-10-30). Sources and stock do not, and the index fills its list unless few candidates pass.
+// (EXPLAIN 2026-10-30). Sources and stock do not, and the index fills its list unless few candidates pass. The
+// suppliers' marks pass about one vector in a hundred (decision 2026-12-07): the index would scan its 40 000 tuples and
+// still come short, so they go as a category does, exact while the count fits.
 export function exactMaxRows(filters: StoreFilters, rows: number): number {
-  const hasCategory = Boolean(filters.categories?.length || filters.sharedCategoryIds);
-  return hasCategory ? EXACT_MAX_ROWS : Math.min(rows * EXACT_ROWS_PER_ROW_ASKED, EXACT_MAX_ROWS);
+  const isNarrow = Boolean(filters.categories?.length || filters.sharedCategoryIds || filters.offers?.length);
+  return isNarrow ? EXACT_MAX_ROWS : Math.min(rows * EXACT_ROWS_PER_ROW_ASKED, EXACT_MAX_ROWS);
 }
 
 // Each kind of list goes exact when its candidates, counted up to that most, fit; through the index otherwise, so an

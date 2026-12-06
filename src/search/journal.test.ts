@@ -22,6 +22,7 @@ const result = (rank: number, modelId: number, percent: number | null, photos: n
   variants: [{
     sku: `V${modelId}-05`, color: "red", colorGroups: ["red"], size: null, inStock: 120, nextArrival: null,
     price: { amount: PRICE, currency: "EUR", minQuantity: 1 }, priceSteps: [{ minQuantity: 500, amount: STEP_PRICE }], offer: null,
+    regularPrice: null,
   }],
 });
 

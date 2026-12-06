@@ -75,7 +75,7 @@ describe("POST /api/search", () => {
       text: "red mug", image: png.toString("base64"), model: "voyage-multimodal-3.5/1024", limit: 10, parseQuery: false,
       filters: {
         sources: ["axpol"], categories: [{ source: "axpol", path: ["DRINKWARE"] }], sharedCategories: ["drinkware", "bags.cooler"],
-        minStock: 100,
+        minStock: 100, offers: ["promotion", "sale"],
       },
     });
     expect(response.statusCode).toBe(200);
@@ -89,7 +89,7 @@ describe("POST /api/search", () => {
     expect(input?.image?.info).toEqual({ mimeType: "image/png", width: 64, height: 48 });
     expect(input?.filters).toEqual({
       sources: ["axpol"], categories: [{ source: "axpol", path: ["DRINKWARE"] }], sharedCategories: ["drinkware", "bags.cooler"],
-      minStock: 100,
+      minStock: 100, offers: ["promotion", "sale"],
     });
   });
 
@@ -103,6 +103,8 @@ describe("POST /api/search", () => {
     ["a shared category code of another shape", { text: "mug", filters: { sharedCategories: ["Drinkware > mugs"] } }],
     ["a shared category three levels deep", { text: "mug", filters: { sharedCategories: ["drinkware.mugs.ceramic"] } }],
     ["a misspelt filter", { text: "mug", filters: { minstock: 5 } }],
+    ["an empty list of offers", { text: "mug", filters: { offers: [] } }],
+    ["an offer no supplier marks", { text: "mug", filters: { offers: ["new"] } }],
     ["a field the API does not take", { text: "mug", lists: ["text-text"] }],
     ["a parse flag that is not a boolean", { text: "mug", parseQuery: "no" }],
   ])("answers 400 to %s, before any search", async (_title, payload) => {

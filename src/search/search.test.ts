@@ -311,6 +311,8 @@ describe("QueryEmbedder", () => {
     expect(exactMaxRows({ sources: ["axpol"], minStock: 500 }, 288)).toBe(1_440);
     expect(exactMaxRows({}, 100)).toBe(500);
     expect(exactMaxRows({ minStock: 1 }, 1_000)).toBe(5_000);
+    // The suppliers' marks leave few candidates, as a category does (decision 2026-12-07)
+    expect(exactMaxRows({ offers: ["promotion"] }, 288)).toBe(EXACT_MAX_ROWS);
   });
 
   it("refuses codes that stand for no category before the paid call", async () => {

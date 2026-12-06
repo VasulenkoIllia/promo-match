@@ -50,6 +50,9 @@ export interface SearchFilters {
   sharedCategories?: string[];
   // At least one active variant with this much in stock
   minStock?: number;
+  // At least one active variant with one of these marks of its supplier, minStock on that same variant (Axpol and Blue
+  // Collection mark them, decision 2026-12-07)
+  offers?: OfferKind[];
   // Hard filters: a model the catalogue says nothing of does not pass. The search's own use of these facts is soft
   // (src/search/conditions.ts); these are for when the screen asks for only what is known to fit.
   volumeMl?: Partial<ValueRange>;
@@ -215,15 +218,22 @@ export function stockFilter(minStock: number | undefined, freshRuns: FreshRuns):
         AND st.in_stock >= ${minStock})`;
 }
 
+// Of variant v: one of the supplier's marks asked for; empty without offers. The search's filter and the catalogue's.
+// On the enum itself, not its text: the planner then reads the column's statistics (database review 2026-12-07).
+export function offerFilter(offers: OfferKind[] | undefined): Prisma.Sql {
+  return offers?.length ? Prisma.sql`AND v.offer = ANY(${offers}::offer_kind[])` : Prisma.empty;
+}
+
 // A model passes when it is of the scope's sources (the suppliers' when left out), active, in its place (placeFilters),
-// and has an active variant (with fresh stock when asked). On product_model m joined with source s.
+// and has an active variant (with fresh stock and a mark of its supplier when asked). On product_model m joined with
+// source s.
 function modelFilter(filters: StoreFilters, freshRuns: FreshRuns): Prisma.Sql {
   const scope = filters.scope ?? DEFAULT_SCOPE;
   const parts = [...scopeFilters(scope), Prisma.sql`m.is_active`];
   if (filters.modelIds) parts.push(Prisma.sql`m.id = ANY(${filters.modelIds}::integer[])`);
   parts.push(...placeFilters(filters, scope));
   parts.push(Prisma.sql`EXISTS (SELECT 1 FROM variant v WHERE v.model_id = m.id AND v.is_active
-    ${stockFilter(filters.minStock, freshRuns)})`);
+    ${stockFilter(filters.minStock, freshRuns)} ${offerFilter(filters.offers)})`);
   return Prisma.join(parts, " AND ");
 }
 
@@ -410,6 +420,9 @@ export interface VariantRow {
   // depend on the quantity (the screen's run size, 2026-12-07)
   priceSteps: PriceStep[];
   offer: OfferKind | null;
+  // The price without the supplier's promotion, from the primary price's lot and in its currency, as text; null: none
+  // (Blue Collection writes it beside a current promotion, decision 2026-12-07)
+  regularPrice: string | null;
 }
 
 export interface PriceStep {
@@ -501,9 +514,10 @@ export async function readSharedCategoryIds(db: PrismaClient, codes: string[]): 
     WHERE g.is_active AND g.code IN (SELECT jsonb_array_elements_text(${jsonParam(codes)}::jsonb))`;
 }
 
-// Active variants of the models found, with fresh stock (none: inStock null), the primary price and its further steps:
-// bounded by the models (tens of variants each, a few steps each and up to a few dozen at a competitor, by the price's
-// unique index). The colour in English, a competitor's in German (the catalogue's card, stage 8).
+// Active variants of the models found, with fresh stock (none: inStock null), the primary price, its further steps and
+// the price without a promotion: bounded by the models (tens of variants each, a few steps each and up to a few dozen at
+// a competitor, by the price's unique index, which holds one regular price per lot). The colour in English, a
+// competitor's in German (the catalogue's card, stage 8).
 export async function readVariants(db: PrismaClient, modelIds: number[], freshRuns: FreshRuns): Promise<VariantRow[]> {
   if (!modelIds.length) return [];
   return db.$queryRaw<VariantRow[]>`
@@ -512,10 +526,12 @@ export async function readVariants(db: PrismaClient, modelIds: number[], freshRu
       st.in_stock AS "inStock",
       st.next_arrival_date::text AS "nextArrivalDate", st.next_arrival_quantity AS "nextArrivalQuantity",
       pr.amount::text AS price, pr.currency, pr.min_quantity AS "priceMinQuantity",
-      coalesce(steps.list, '[]'::jsonb) AS "priceSteps", v.offer::text AS offer
+      coalesce(steps.list, '[]'::jsonb) AS "priceSteps", v.offer::text AS offer, rg.amount::text AS "regularPrice"
     FROM variant v
     LEFT JOIN stock st ON st.variant_id = v.id AND ${freshStock(freshRuns)}
     LEFT JOIN price pr ON pr.variant_id = v.id AND pr.is_primary AND pr.is_active
+    LEFT JOIN price rg ON rg.variant_id = v.id AND rg.kind = 'regular' AND rg.min_quantity = pr.min_quantity
+      AND rg.currency = pr.currency AND rg.is_active
     LEFT JOIN LATERAL (
       SELECT jsonb_agg(jsonb_build_object('minQuantity', ps.min_quantity, 'amount', ps.amount::text) ORDER BY ps.min_quantity) AS list
       FROM price ps

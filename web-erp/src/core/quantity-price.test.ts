@@ -1,6 +1,8 @@
 import { describe, expect, it } from "vitest";
 import type { ResultVariant, SearchResult } from "./api";
-import { MAX_QUANTITY, parseQuantity, priceAtQuantity, withQuantityPrices } from "./quantity-price";
+import {
+  ladderLines, MAX_QUANTITY, parseQuantity, priceAtQuantity, priceLadder, regularPriceOf, stepAt, variantLadder, withQuantityPrices,
+} from "./quantity-price";
 import { sortResults } from "./sort";
 
 // Prices made up
@@ -46,6 +48,15 @@ describe("withQuantityPrices", () => {
     expect(priced.variants.map((each) => each.price?.amount)).toEqual(["0.9000", "1.0000"]);
   });
 
+  it("keeps the search's own price for the steps, so a priced variant has its whole ladder still", () => {
+    const [priced] = withQuantityPrices(result([variant({})]), 600).variants;
+    expect(priced?.searchPrice).toEqual({ amount: "1.0000", currency: "EUR", minQuantity: 1 });
+    expect(priced && priceLadder(priced)).toEqual([{ minQuantity: 1, amount: "1.0000" }, ...steps]);
+    // Priced again for another run size, from the search's own price, not the step's
+    const repriced = withQuantityPrices(withQuantityPrices(result([variant({})]), 600), 100).variants[0];
+    expect([repriced?.price?.amount, repriced?.searchPrice?.amount]).toEqual(["1.0000", "1.0000"]);
+  });
+
   it("gives back the same result without a run size, without steps or under the first step", () => {
     const stepped = result([variant({})]);
     const flat = result([variant({ priceSteps: [] })]);
@@ -64,5 +75,84 @@ describe("the order by price with a run size", () => {
       .map((each) => each.modelId);
     expect(order(undefined)).toEqual([2, 1]);
     expect(order(500)).toEqual([1, 2]);
+  });
+});
+
+describe("stepAt", () => {
+  it("takes the largest «from» not over the run size, the first under it, as priceAtQuantity does", () => {
+    expect([1, 49, 50, 249, 250, 10_000].map((quantity) => stepAt([50, 250, 1000], quantity))).toEqual([0, 0, 0, 0, 1, 2]);
+  });
+});
+
+describe("priceLadder", () => {
+  it("puts the price first, before its further steps, and has none for a price without steps or no price", () => {
+    expect(priceLadder(variant({}))).toEqual([{ minQuantity: 1, amount: "1.0000" }, ...steps]);
+    expect(priceLadder(variant({ priceSteps: [] }))).toEqual([]);
+    expect(priceLadder(variant({ price: null }))).toEqual([]);
+  });
+});
+
+describe("ladderLines", () => {
+  it("shows the steps of variants that share them as they are, the one a run size takes marked", () => {
+    const variants = [variant({ sku: "A" }), variant({ sku: "B" })];
+    const line = { currency: "EUR", steps: [{ minQuantity: 1, min: 1, max: 1 }, { minQuantity: 500, min: 0.9, max: 0.9 }, { minQuantity: 2000, min: 0.8, max: 0.8 }] };
+    expect(ladderLines(variants, undefined)).toEqual([{ ...line, inEffect: null }]);
+    expect(ladderLines(variants, 600)).toEqual([{ ...line, inEffect: 1 }]);
+    // Priced for the run size first, as the results page does: the same line
+    expect(ladderLines(withQuantityPrices(result(variants), 600).variants, 600)).toEqual([{ ...line, inEffect: 1 }]);
+  });
+
+  it("spans the variants' prices at each «from» any of them has, a variant without steps at its own price", () => {
+    const own = variant({ sku: "C", price: { amount: "1.2000", currency: "EUR", minQuantity: 1 }, priceSteps: [{ minQuantity: 250, amount: "1.1000" }] });
+    const flat = variant({ sku: "D", priceSteps: [] });
+    expect(ladderLines([variant({}), own, flat], 300)).toEqual([{
+      currency: "EUR", inEffect: 1,
+      steps: [
+        { minQuantity: 1, min: 1, max: 1.2 }, { minQuantity: 250, min: 1, max: 1.1 },
+        { minQuantity: 500, min: 0.9, max: 1.1 }, { minQuantity: 2000, min: 0.8, max: 1.1 },
+      ],
+    }]);
+  });
+
+  it("has no line where no price depends on the quantity, and one per currency that does", () => {
+    expect(ladderLines([variant({ priceSteps: [] }), variant({ price: null })], 500)).toEqual([]);
+    const pounds = variant({ price: { amount: "2.0000", currency: "GBP", minQuantity: 1 }, priceSteps: [] });
+    expect(ladderLines([variant({}), pounds], undefined).map((line) => line.currency)).toEqual(["EUR"]);
+  });
+});
+
+describe("variantLadder", () => {
+  it("gives a variant's own steps for the table, under the supplier's minimum the first marked", () => {
+    const fromLot = variant({ price: { amount: "2.0000", currency: "EUR", minQuantity: 50 }, priceSteps: [{ minQuantity: 100, amount: "1.8000" }] });
+    expect(variantLadder(fromLot, 25)).toEqual({ steps: [{ minQuantity: 50, min: 2, max: 2 }, { minQuantity: 100, min: 1.8, max: 1.8 }], inEffect: 0 });
+    expect(variantLadder(variant({ priceSteps: [] }), 25)).toBeNull();
+  });
+});
+
+describe("regularPriceOf", () => {
+  // Blue Collection: the promotion for one piece below the regular price, a lot below it too
+  const onPromotion = variant({ offer: "promotion", regularPrice: "1.6500", priceSteps: [] });
+
+  it("shows the regular price of a marked variant where it is above the price shown", () => {
+    expect(regularPriceOf(onPromotion)).toEqual({ amount: "1.6500", currency: "EUR", minQuantity: 1 });
+    expect(regularPriceOf({ ...onPromotion, offer: "sale" })?.amount).toBe("1.6500");
+  });
+
+  it("shows none without a mark, without a regular price (Axpol, a server of before), or where it is not above", () => {
+    expect(regularPriceOf({ ...onPromotion, offer: null })).toBeNull();
+    expect(regularPriceOf({ ...onPromotion, regularPrice: null })).toBeNull();
+    expect(regularPriceOf(variant({ offer: "sale" }))).toBeNull();
+    expect(regularPriceOf({ ...onPromotion, regularPrice: "1.0000" })).toBeNull();
+    expect(regularPriceOf({ ...onPromotion, price: null })).toBeNull();
+  });
+
+  it("weighs it against the run size's price: a promotion from a larger lot shows it from that lot", () => {
+    const fromLot = variant({ offer: "sale", regularPrice: "1.0000", priceSteps: [{ minQuantity: 250, amount: "0.8000" }] });
+    expect(regularPriceOf(fromLot)).toBeNull();
+    const [priced] = withQuantityPrices(result([fromLot]), 250).variants;
+    expect(priced && regularPriceOf(priced)).toEqual({ amount: "1.0000", currency: "EUR", minQuantity: 1 });
+    // The lot of the search's own price, as the server gives it
+    const fromFifty = variant({ offer: "sale", regularPrice: "2.5000", price: { amount: "2.0000", currency: "EUR", minQuantity: 50 }, priceSteps: [] });
+    expect(regularPriceOf(fromFifty)?.minQuantity).toBe(50);
   });
 });

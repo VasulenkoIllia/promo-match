@@ -6,8 +6,9 @@ import type { PrintFact } from "./printing.js";
 export type Localized = Record<string, string>;
 
 export type SourceKind = "supplier" | "competitor";
-// The database's price_kind also has final: Axpol's FinalNetPrice until 2026-11-19, which no adapter gives now
-export type PriceKind = "net" | "catalog";
+// The database's price_kind also has final: Axpol's FinalNetPrice until 2026-11-19, which no adapter gives now.
+// regular: a variant on promotion, its net price without the promotion (Blue Collection, decision 2026-12-07)
+export type PriceKind = "net" | "catalog" | "regular";
 // A variant the supplier offers as a promotion or on sale (Axpol's Promotion and Sale)
 export type OfferKind = "promotion" | "sale";
 

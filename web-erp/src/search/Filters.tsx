@@ -5,7 +5,7 @@ import {
   Field, FieldDescription, FieldError, FieldGroup, FieldLabel, FieldLegend, FieldSet,
 } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
-import type { SearchOptions } from "@/core/api";
+import { OFFER_KINDS, type OfferKind, type SearchOptions } from "@/core/api";
 import { factKeysOf, type FilterState, isFactKey, parseMinStock, type SharedCategoryEntry, withoutFact } from "@/core/format";
 import { SCREEN_SETTING } from "@/core/search-settings";
 import { withSources } from "@/core/supplier-categories";
@@ -26,7 +26,8 @@ interface FiltersProps {
 
 type Change = (next: FilterState) => void;
 
-// The suppliers' checkboxes and the minimum stock, here and in the catalogue's filters (src/catalog/CatalogFilters.tsx)
+// The suppliers' checkboxes, the minimum stock and the supplier's marks, here and in the catalogue's filters
+// (src/catalog/CatalogFilters.tsx)
 type SourcesValue = Pick<FilterState, "sources" | "supplierCategories">;
 
 export function Sources<Value extends SourcesValue>({ options, value, onChange, legend = text.filters.sources }: {
@@ -121,6 +122,36 @@ export function MinStock<Value extends Pick<FilterState, "minStock">>({
   );
 }
 
+// The supplier's marks: a model with a variant of one of them (Axpol and Blue Collection mark theirs, decision 2026-12-07)
+export function Offers<Value extends Pick<FilterState, "offers">>({ value, onChange }: {
+  value: Value;
+  onChange: (next: Value) => void;
+}) {
+  const { t } = useTranslation();
+  const id = useId();
+  const toggle = (offer: OfferKind, isChecked: boolean) => onChange({
+    ...value, offers: OFFER_KINDS.filter((each) => (each === offer ? isChecked : value.offers.includes(each))),
+  });
+  return (
+    <FieldSet>
+      <FieldLegend variant="label">{t("catalog.offers")}</FieldLegend>
+      <FieldDescription>{t("catalog.offersHint")}</FieldDescription>
+      <FieldGroup className="gap-2">
+        {OFFER_KINDS.map((offer) => (
+          <Field key={offer} orientation="horizontal">
+            <Checkbox
+              id={`${id}-${offer}`}
+              checked={value.offers.includes(offer)}
+              onCheckedChange={(checked) => toggle(offer, checked)}
+            />
+            <FieldLabel htmlFor={`${id}-${offer}`} className="font-normal">{text.results.offerName(offer)}</FieldLabel>
+          </Field>
+        ))}
+      </FieldGroup>
+    </FieldSet>
+  );
+}
+
 interface MoreProps {
   // How many of its fields hold a choice, and whether one of them is wrong, said on its folded line: a filter at work or
   // in error is never hidden unsaid
@@ -153,7 +184,7 @@ export function Filters({ options, value, onChange, categories, isMinStockInvali
   const onlySource = value.sources.length === 1 ? options.sources.find((source) => source.code === value.sources[0]) : undefined;
   const more = useRef<HTMLElement>(null);
   const moreCount = Number(parseMinStock(value.minStock) !== undefined) + Number(value.supplierCategories.length > 0)
-    + Number(settings.changed.includes(SCREEN_SETTING));
+    + Number(value.offers.length > 0) + Number(settings.changed.includes(SCREEN_SETTING));
   return (
     <FieldGroup>
       <Sources options={options} value={value} onChange={onChange} legend={t(`catalog.sourcesOf.${value.scope ?? "suppliers"}`)} />
@@ -169,6 +200,8 @@ export function Filters({ options, value, onChange, categories, isMinStockInvali
       <More count={moreCount} hasError={isMinStockInvalid} summaryRef={more}>
         <SettingsBlock choice={settings} />
         <MinStock options={options} value={value} onChange={onChange} isMinStockInvalid={isMinStockInvalid} />
+        {/* No competitor marks an offer: the scope's switch clears them too (QueryPanel.tsx) */}
+        {value.scope === "competitors" ? null : <Offers value={value} onChange={onChange} />}
         {/* A node picked in one supplier's tree and not added is no choice in another's, even under the same path. The
             search changes no supplier for another in one step today: the key stays so that a later way to do it brings none along */}
         {onlySource ? (

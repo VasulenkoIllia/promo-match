@@ -1,7 +1,8 @@
 // What a result card and the filters compute from the API's data, apart from the words they show (text.ts)
-import type {
-  CategoryFilter, ConditionMatch, Conditions, FactFilters, Grade, GradeBody, Match, ModelLink, OfferKind, ResultVariant,
-  SearchFilters, SearchResult, SharedGroupOption, SourceScope,
+import {
+  type CategoryFilter, type ConditionMatch, type Conditions, type FactFilters, type Grade, type GradeBody, type Match,
+  type ModelLink, OFFER_KINDS, type OfferKind, type ResultVariant, type SearchFilters, type SearchResult,
+  type SharedGroupOption, type SourceScope,
 } from "./api";
 import { supplierCategoriesOf } from "./supplier-categories";
 
@@ -43,8 +44,6 @@ export interface OfferSpan {
   isPartial: boolean;
 }
 
-const OFFER_ORDER: OfferKind[] = ["promotion", "sale"];
-
 // A supplier's category path on one line of a card: a level that repeats the one above it says nothing new
 // ("Drinkware > Cups > Cups"), the filters keep the path whole
 export function categoryLine(category: string[]): string {
@@ -56,11 +55,10 @@ export function amountOf(text: string): number | null {
   return DECIMAL.test(text) ? Number(text) : null;
 }
 
-export function variantSummary(variants: ResultVariant[]): VariantSummary {
-  const colors = [...new Set(variants.flatMap((variant) => (variant.color ? [variant.color] : [])))];
-  const stocks = variants.flatMap((variant) => (variant.inStock === null ? [] : [variant.inStock]));
+// One span per currency of the prices, in the order they come; a price that is not a number is left out
+export function priceSpans(prices: (ResultVariant["price"])[]): PriceSpan[] {
   const spans = new Map<string, PriceSpan>();
-  for (const { price } of variants) {
+  for (const price of prices) {
     const amount = price ? amountOf(price.amount) : null;
     if (!price || amount === null) continue;
     const span = spans.get(price.currency);
@@ -74,13 +72,19 @@ export function variantSummary(variants: ResultVariant[]): VariantSummary {
       spans.set(price.currency, { currency: price.currency, min: amount, max: amount, quantity });
     }
   }
+  return [...spans.values()];
+}
+
+export function variantSummary(variants: ResultVariant[]): VariantSummary {
+  const colors = [...new Set(variants.flatMap((variant) => (variant.color ? [variant.color] : [])))];
+  const stocks = variants.flatMap((variant) => (variant.inStock === null ? [] : [variant.inStock]));
   return {
     count: variants.length,
     colors,
     stock: stocks.length ? stocks.reduce((sum, stock) => sum + stock, 0) : null,
     hasUnknownStock: stocks.length > 0 && stocks.length < variants.length,
-    prices: [...spans.values()],
-    offers: OFFER_ORDER.flatMap((kind) => {
+    prices: priceSpans(variants.map((variant) => variant.price)),
+    offers: OFFER_KINDS.flatMap((kind) => {
       const count = variants.filter((variant) => variant.offer === kind).length;
       return count ? [{ kind, isPartial: count < variants.length }] : [];
     }),
@@ -107,6 +111,8 @@ export interface FilterState {
   supplierCategories: CategoryFilter[];
   sharedCategories: string[];
   minStock: string;
+  // The supplier's marks: a model with a variant of one of them (the catalogue keeps its own beside its form)
+  offers: OfferKind[];
   model: string;
   facts: FactFilters;
 }
@@ -135,6 +141,7 @@ export function apiFilters(form: FilterState, minStock: number | undefined): Sea
     ...(categories.length ? { categories } : {}),
     ...(form.sharedCategories.length ? { sharedCategories: form.sharedCategories } : {}),
     ...(minStock === undefined ? {} : { minStock }),
+    ...(form.offers.length ? { offers: form.offers } : {}),
     ...form.facts,
   };
 }

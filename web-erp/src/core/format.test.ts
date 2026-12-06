@@ -157,23 +157,24 @@ describe("fact filters on the form", () => {
   });
 
   it("sends them with the other filters", () => {
-    expect(apiFilters({ sources: [], supplierCategories: [], sharedCategories: [], minStock: "", model: "m", facts: { materials: ["glass"] } }, undefined))
+    expect(apiFilters({ sources: [], supplierCategories: [], sharedCategories: [], minStock: "", offers: [], model: "m", facts: { materials: ["glass"] } }, undefined))
       .toEqual({ materials: ["glass"] });
   });
 });
 
 describe("apiFilters", () => {
   it("leaves out the filters not set, since the API refuses an empty list", () => {
-    expect(apiFilters({ sources: [], supplierCategories: [], sharedCategories: [], minStock: "", model: "m", facts: {} }, undefined)).toEqual({});
+    expect(apiFilters({ sources: [], supplierCategories: [], sharedCategories: [], minStock: "", offers: [], model: "m", facts: {} }, undefined)).toEqual({});
   });
 
   it("passes the filters that are set", () => {
-    expect(apiFilters({ sources: ["axpol"], supplierCategories: [], sharedCategories: ["drinkware.mugs"], minStock: "5", model: "m", facts: {} }, 5))
-      .toEqual({ sources: ["axpol"], sharedCategories: ["drinkware.mugs"], minStock: 5 });
+    const form = { sources: ["axpol"], supplierCategories: [], sharedCategories: ["drinkware.mugs"], minStock: "5", model: "m", facts: {} };
+    expect(apiFilters({ ...form, offers: ["promotion", "sale"] }, 5))
+      .toEqual({ sources: ["axpol"], sharedCategories: ["drinkware.mugs"], minStock: 5, offers: ["promotion", "sale"] });
   });
 
   it("sends a scope other than the suppliers', and theirs as before", () => {
-    const form = { sources: [], supplierCategories: [], sharedCategories: [], minStock: "", model: "m", facts: {} };
+    const form = { sources: [], supplierCategories: [], sharedCategories: [], minStock: "", offers: [], model: "m", facts: {} };
     expect(apiFilters({ ...form, scope: "competitors" }, undefined)).toEqual({ scope: "competitors" });
     expect(apiFilters({ ...form, scope: "suppliers" }, undefined)).toEqual({});
   });

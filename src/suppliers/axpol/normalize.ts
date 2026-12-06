@@ -1,6 +1,6 @@
 // Axpol records in the shared model. One Product.List record is one variant (a colour or a size); splitCode reads
 // its model from CodeERP. Stock and printing join by CodeERP.
-import { Checks, compareCodes, hasLeftoverEntity } from "../checks.js";
+import { Checks, compareCodes, hasLeftoverEntity, offerOf } from "../checks.js";
 import { AXPOL_DISCOUNT_PERCENT } from "../discounts.js";
 import {
   cleanText, isBlank, localized, parseGrams, parseInteger, parseUrl, rawRecords, restOf,
@@ -122,14 +122,10 @@ function flagOf(record: Record<string, unknown>, field: string, checks: Checks, 
   return flag === FLAG_ON;
 }
 
-// Axpol's promotion and sale marks; they never came together (2026-11-18), so both are counted and promotion wins
+// Axpol's promotion and sale marks; they never came together (2026-11-18)
 export function axpolOffer(record: Record<string, unknown>, checks: Checks): OfferKind | null {
   const sku = cleanText(record.CodeERP) ?? undefined;
-  const isPromotion = flagOf(record, "Promotion", checks, sku);
-  const isSale = flagOf(record, "Sale", checks, sku);
-  if (isPromotion && isSale) checks.add("variants marked both promotion and sale", sku);
-  if (isPromotion) return "promotion";
-  return isSale ? "sale" : null;
+  return offerOf(flagOf(record, "Promotion", checks, sku), flagOf(record, "Sale", checks, sku), checks, sku);
 }
 
 export function axpolStock(record: Record<string, unknown> | undefined, checks: Checks): StockInput | null {

@@ -2,7 +2,7 @@
 // code or a name, a price range, offers, whether inactive models show, the order and the page. No vectors and no paid
 // call: a page is a few reads of the database.
 import { SearchInputError } from "../search/errors.js";
-import { searchFiltersSchema } from "../search/request.js";
+import { offersSchema, searchFiltersSchema } from "../search/request.js";
 import { DEFAULT_SCOPE, SOURCE_SCOPES, type SourceScope } from "../search/scope.js";
 import type { SearchFilters } from "../search/store.js";
 import type { OfferKind } from "../suppliers/types.js";
@@ -15,7 +15,6 @@ const MAX_PAGE = 1_000;
 const MAX_PRICE = 1_000_000;
 export const CATALOG_ORDERS = ["code", "price-asc", "price-desc", "stock-desc", "newest"] as const;
 export type CatalogOrder = (typeof CATALOG_ORDERS)[number];
-const OFFERS: readonly OfferKind[] = ["promotion", "sale"];
 const PRICE = { type: "number", minimum: 0, maximum: MAX_PRICE } as const;
 
 export const catalogBodySchema = {
@@ -27,7 +26,7 @@ export const catalogBodySchema = {
     text: { type: "string", maxLength: MAX_TEXT_CHARS, pattern: "^[^\\u0000]*$" },
     // Of the primary price, in the supplier's currency
     price: { type: "object", additionalProperties: false, minProperties: 1, properties: { min: PRICE, max: PRICE } },
-    offers: { type: "array", minItems: 1, maxItems: OFFERS.length, uniqueItems: true, items: { type: "string", enum: OFFERS } },
+    offers: offersSchema,
     isInactiveShown: { type: "boolean" },
     // Whose models (src/search/scope.ts); the search's filters carry their own, which the catalogue refuses
     scope: { type: "string", enum: SOURCE_SCOPES },
@@ -62,8 +61,9 @@ export interface CatalogQuery {
 export function parseCatalogBody(body: CatalogBody): CatalogQuery {
   const words = [...new Set((body.text ?? "").toLowerCase().split(/\s+/).filter(Boolean))];
   if (words.length > MAX_WORDS) throw new SearchInputError(`at most ${MAX_WORDS} words, got ${words.length}`);
-  // One place for it: a scope in the filters too could say otherwise
+  // One place for each: a scope or offers in the filters too could say otherwise
   if (body.filters?.scope !== undefined) throw new SearchInputError("the catalogue takes its scope beside the filters, not in them");
+  if (body.filters?.offers !== undefined) throw new SearchInputError("the catalogue takes its offers beside the filters, not in them");
   const price = body.price ?? {};
   if (price.min !== undefined && price.max !== undefined && price.min > price.max) {
     throw new SearchInputError("price.min is above price.max");

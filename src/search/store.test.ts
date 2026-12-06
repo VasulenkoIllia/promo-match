@@ -18,6 +18,18 @@ describe("nearest queries", () => {
     expect(sql.values).toEqual(["[0.25,-0.5]", 3, 3, '["axpol"]', '[{"source":"axpol","path":["DRINKWARE"]}]', '{"1":8,"2":11}', 500, 288]);
   });
 
+  it("hold the stock and the supplier's marks to one active variant, the marks as a parameter", () => {
+    const query: NearestQuery = {
+      model: "gemini-embedding-2/1536", vector: [1], limit: 100, freshRuns: {}, scan: "exact",
+      filters: { minStock: 10, offers: ["promotion", "sale"] },
+    };
+    const sql = nearestTextsSql(query);
+    expect(sql.text.match(/EXISTS \(SELECT 1 FROM variant v /g)).toHaveLength(1);
+    expect(sql.text).toMatch(/st\.in_stock >= \$\d+\)\s+AND v\.offer = ANY\(\$\d+::offer_kind\[\]\)\)/);
+    expect(sql.values).toContainEqual(["promotion", "sale"]);
+    expect(nearestTextsSql({ ...query, filters: {} }).text).not.toContain("v.offer");
+  });
+
   it("read every active photo of a model with «Усі фото товару», and its 3 in the search otherwise", () => {
     const query: NearestQuery = { model: "gemini-embedding-2/1536", vector: [1], limit: 1000, freshRuns: {}, filters: {}, scan: "index" };
     const three = nearestPhotosSql(query);

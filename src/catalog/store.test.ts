@@ -67,8 +67,9 @@ describe("catalogWhere", () => {
     expect(kindOf("all")).toBeNull();
   });
 
-  it("refuses a scope among the filters: the catalogue takes its own beside them", () => {
+  it("refuses a scope or offers among the filters: the catalogue takes its own beside them", () => {
     expect(() => parseCatalogBody({ filters: { scope: "competitors" } })).toThrow("beside the filters");
+    expect(() => parseCatalogBody({ filters: { offers: ["sale"] } })).toThrow("offers beside the filters");
   });
 });
 

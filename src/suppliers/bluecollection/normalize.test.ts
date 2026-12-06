@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { Checks } from "../checks.js";
 import { bluecollectionPrintTechniques, markingNames } from "./dictionaries.js";
-import { bluecollectionPrices, bluecollectionStock, modelCodeOf, normalizeBluecollection } from "./normalize.js";
+import { bluecollectionOffer, bluecollectionPrices, bluecollectionStock, modelCodeOf, normalizeBluecollection } from "./normalize.js";
 
 // Records shaped like client-products of 2026-11-04; prices made up
 const additional = (colour: string, extra: Record<string, unknown> = {}) => Object.entries({
@@ -17,7 +17,7 @@ const product = (index: string, colour: string, marking: unknown[] = [], options
   additional: additional(colour), future_delivery: [{ quantity: 5000, date: "2027-02-19" }, { quantity: 200, date: "2026-12-11" }],
   image: [{ url: `https://bluecollection.eu/assets/img/${index}.jpg` }, { url: "https://bluecollection.eu/assets/img/shared.jpg" }],
   prices: [{ pln: "0.50", eur: "0.12" }], currency: "PLN", catalogue_price: "0.50", purchase_price: "0.30", sync_flags: {},
-  discount_prices: true, price_source: "discount", no_discount: false,
+  discount_prices: true, price_source: "discount", no_discount: false, promotion: false, sale: false,
 });
 const promotion = (index: string, tiers: unknown[] = [{ from_qty: 1, pln: "0.20", eur: "0.05" }]) => ({
   index, active: true, is_current: true, no_discount: true, tiers,
@@ -37,6 +37,11 @@ describe("bluecollectionPrices", () => {
     { kind: "catalog", currency: "EUR", minQuantity: 1, amount: "0.12", isPrimary: false, validUntil: null },
   ];
   const lot = (minQuantity: number, amount: string) => ({ kind: "net", currency: "EUR", minQuantity, amount, isPrimary: false, validUntil: null });
+  // Beside a current promotion: its net price for one piece, its lots, then the price without it before the catalogue's
+  const promoted = (net: string, regular: string, lots: ReturnType<typeof lot>[] = []) => {
+    const [primary, catalog] = euro(net);
+    return [primary, ...lots, { kind: "regular", currency: "EUR", minQuantity: 1, amount: regular, isPrimary: false, validUntil: null }, catalog];
+  };
 
   it("takes our discount off the EUR catalogue price where discount_prices says it applies, whatever the account's currency", () => {
     const checks = new Checks();
@@ -49,7 +54,7 @@ describe("bluecollectionPrices", () => {
     const checks = new Checks();
     expect(bluecollectionPrices(product("x", ""), undefined, checks, 40)).toEqual(euro("0.072"));
     const promo = { ...product("x", ""), price_source: "promo" };
-    expect(bluecollectionPrices(promo, promotion("x"), checks, 40)).toEqual(euro("0.05"));
+    expect(bluecollectionPrices(promo, promotion("x"), checks, 40)).toEqual(promoted("0.05", "0.072"));
     expect(checks.counts).toEqual({});
   });
 
@@ -64,19 +69,17 @@ describe("bluecollectionPrices", () => {
   it("prices a current promotion by its EUR price for one piece, no discount on it", () => {
     const checks = new Checks();
     const promo = { ...product("x", ""), price_source: "promo", no_discount: true };
-    expect(bluecollectionPrices(promo, promotion("x"), checks)).toEqual(euro("0.05"));
+    expect(bluecollectionPrices(promo, promotion("x"), checks)).toEqual(promoted("0.05", "0.066"));
     const tiers = [{ from_qty: 100, eur: "0.04" }, { from_qty: 1, eur: "0.045" }];
-    const [net, catalog] = euro("0.045");
-    expect(bluecollectionPrices(promo, promotion("x", tiers), checks)).toEqual([net, lot(100, "0.04"), catalog]);
+    expect(bluecollectionPrices(promo, promotion("x", tiers), checks)).toEqual(promoted("0.045", "0.066", [lot(100, "0.04")]));
     expect(checks.counts).toEqual({});
   });
 
   it("keeps the regular price for one piece when a promotion starts at a larger lot, its tiers the further steps", () => {
     const checks = new Checks();
     const tiers = [{ from_qty: 1000, eur: "0.03" }, { from_qty: 500, eur: "0.04" }];
-    const [net, catalog] = euro("0.066");
     expect(bluecollectionPrices(product("x", ""), promotion("x", tiers), checks))
-      .toEqual([net, lot(500, "0.04"), lot(1000, "0.03"), catalog]);
+      .toEqual(promoted("0.066", "0.066", [lot(500, "0.04"), lot(1000, "0.03")]));
     expect(checks.counts).toEqual({ "promotions only from more than one piece, the regular price taken": 1 });
   });
 
@@ -86,8 +89,7 @@ describe("bluecollectionPrices", () => {
       { from_qty: 250, eur: "0.07" }, { from_qty: 500, eur: null }, { from_qty: 500, eur: "0.05" }, { from_qty: 0, eur: "0.01" },
       { from_qty: null, eur: "0.01" }, { from_qty: 2500, eur: 1e-7 },
     ];
-    const [net, catalog] = euro("0.066");
-    expect(bluecollectionPrices(product("x", ""), promotion("x", tiers), checks)).toEqual([net, catalog]);
+    expect(bluecollectionPrices(product("x", ""), promotion("x", tiers), checks)).toEqual(promoted("0.066", "0.066"));
     const bare = { ...product("x", ""), prices: [{ pln: "0.50", eur: null }] };
     expect(bluecollectionPrices(bare, promotion("x", [{ from_qty: 500, eur: "0.04" }]), checks)).toEqual([]);
     expect(checks.counts).toEqual({
@@ -106,8 +108,7 @@ describe("bluecollectionPrices", () => {
       { from_qty: 1, eur: "0.05" }, { from_qty: 100, eur: "0.06" }, { from_qty: 500, eur: "0.04" }, { from_qty: 1000, eur: "0.045" },
       { from_qty: 1, eur: "0.03" },
     ];
-    const [net, catalog] = euro("0.05");
-    expect(bluecollectionPrices(product("x", ""), promotion("x", tiers), checks)).toEqual([net, lot(500, "0.04"), catalog]);
+    expect(bluecollectionPrices(product("x", ""), promotion("x", tiers), checks)).toEqual(promoted("0.05", "0.066", [lot(500, "0.04")]));
     expect(checks.counts).toEqual({
       "promotion lots dearer than for fewer pieces, not taken": 2, "promotion tiers with a repeated quantity, the first taken": 1,
     });
@@ -116,7 +117,7 @@ describe("bluecollectionPrices", () => {
   it("falls back to the rule, and says so, when a promotion has no EUR price or a promo price has no promotion", () => {
     const checks = new Checks();
     const promo = { ...product("x", ""), price_source: "promo", no_discount: true };
-    expect(bluecollectionPrices(promo, promotion("x", [{ from_qty: 1, pln: "0.20", eur: null }]), checks)).toEqual(euro("0.066"));
+    expect(bluecollectionPrices(promo, promotion("x", [{ from_qty: 1, pln: "0.20", eur: null }]), checks)).toEqual(promoted("0.066", "0.066"));
     expect(bluecollectionPrices(promo, undefined, checks)).toEqual(euro("0.066"));
     expect(checks.counts).toEqual({
       "promotions without an EUR price, the regular price taken": 1, "promo prices without a current promotion": 1,
@@ -125,8 +126,8 @@ describe("bluecollectionPrices", () => {
 
   it("counts a promotion above the regular price, one without tiers and one that does not say it is current", () => {
     const checks = new Checks();
-    expect(bluecollectionPrices(product("x", ""), promotion("x", [{ from_qty: 1, eur: "0.10" }]), checks)).toEqual(euro("0.10"));
-    expect(bluecollectionPrices(product("x", ""), { ...promotion("x"), tiers: null }, checks)).toEqual(euro("0.066"));
+    expect(bluecollectionPrices(product("x", ""), promotion("x", [{ from_qty: 1, eur: "0.10" }]), checks)).toEqual(promoted("0.10", "0.066"));
+    expect(bluecollectionPrices(product("x", ""), { ...promotion("x"), tiers: null }, checks)).toEqual(promoted("0.066", "0.066"));
     expect(checks.counts).toEqual({
       "promotions above the regular price, the promotion taken": 1, "promotions without tiers": 1,
     });
@@ -151,6 +152,32 @@ describe("bluecollectionPrices", () => {
   });
 });
 
+describe("bluecollectionOffer", () => {
+  it("reads the promotion and sale marks as Axpol's: promotion wins over sale, and both together are counted", () => {
+    const checks = new Checks();
+    const marked = (promotionMark: unknown, sale: unknown) => ({ ...product("x", ""), promotion: promotionMark, sale });
+    expect(bluecollectionOffer(marked(true, false), promotion("x"), checks)).toBe("promotion");
+    expect(bluecollectionOffer(marked(false, true), promotion("x"), checks)).toBe("sale");
+    expect(bluecollectionOffer(marked(true, true), promotion("x"), checks)).toBe("promotion");
+    expect(bluecollectionOffer(marked(false, false), undefined, checks)).toBeNull();
+    expect(checks.counts).toEqual({ "variants marked both promotion and sale": 1 });
+  });
+
+  it("counts a mark it cannot read, read as none, and a mark and a current promotion that do not go together", () => {
+    const checks = new Checks();
+    const unmarked: Record<string, unknown> = { ...product("x", ""), sale: "1" };
+    delete unmarked.promotion;
+    expect(bluecollectionOffer(unmarked, undefined, checks)).toBeNull();
+    expect(bluecollectionOffer({ ...product("x", ""), sale: true }, undefined, checks)).toBe("sale");
+    expect(bluecollectionOffer(product("x", ""), promotion("x"), checks)).toBeNull();
+    expect(checks.counts).toEqual({
+      "promotion values other than true or false": 1, "sale values other than true or false": 1,
+      "variants marked promotion or sale without a current promotion": 1,
+      "current promotions of variants marked neither promotion nor sale": 1,
+    });
+  });
+});
+
 describe("bluecollectionPrintTechniques", () => {
   it("reads the Polish names and the letters of the option codes, a screen transfer as a transfer", () => {
     expect(markingNames("Tampodruk(60.00x50.00)(Przód, tył),Sitodruk Transfer F1(190.00x100.00)(Przód)"))
@@ -162,6 +189,16 @@ describe("bluecollectionPrintTechniques", () => {
 });
 
 describe("normalizeBluecollection", () => {
+  it("marks a variant on promotion or sale, the marks out of its attributes, and prices it beside its regular price", () => {
+    const products = [{ ...product("02003-03", "niebieski"), sale: true }, product("02003-12", "czarny")];
+    const catalog = normalizeBluecollection({ products, categories, subcategories, promotions: [promotion("02003-03")] });
+    const [onSale, plain] = catalog.models[0]?.variants ?? [];
+    expect([onSale?.offer, plain?.offer]).toEqual(["sale", null]);
+    expect(onSale?.attributes).not.toHaveProperty("sale");
+    expect(onSale?.prices.map((price) => [price.kind, price.amount])).toEqual([["net", "0.05"], ["regular", "0.066"], ["catalog", "0.12"]]);
+    expect(plain?.prices.map((price) => price.kind)).toEqual(["net", "catalog"]);
+  });
+
   it("groups the colours of a model, translates the Polish colour and reads sizes, weight and country", () => {
     const products = [
       product("02003-03", "niebieski", [{ language: "pl", text: "Tampodruk(60.00x50.00)(Przód)" }]),

@@ -86,10 +86,11 @@ export function QueryPanel(props: QueryPanelProps) {
       ) : null}
       {scopeOptions ? (
         <>
-          {/* Another scope starts without the sources and categories of the other one; nothing is searched until asked */}
+          {/* Another scope starts without the sources, categories and offers of the other one (no competitor marks an
+              offer); nothing is searched until asked */}
           <ScopeSwitch
             scope={scope}
-            onChange={(next) => onFilters({ ...filters, scope: next, sources: [], supplierCategories: [], sharedCategories: [] })}
+            onChange={(next) => onFilters({ ...filters, scope: next, sources: [], supplierCategories: [], sharedCategories: [], offers: [] })}
           />
           <Filters
             options={scopeOptions}

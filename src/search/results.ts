@@ -45,6 +45,10 @@ export interface ResultVariant {
   priceSteps: PriceStep[];
   // The supplier's promotion or sale mark; null: none or the supplier does not say
   offer: OfferKind | null;
+  // The price without the supplier's promotion, from the price's lot and in its currency; null: none or no price. Blue
+  // Collection gives it beside a current promotion; the screen shows it on a variant with a mark where it is above the
+  // price shown (decision 2026-12-07)
+  regularPrice: string | null;
 }
 
 export interface SearchResult {
@@ -140,6 +144,7 @@ export function variantOf(row: VariantRow): ResultVariant {
     price,
     priceSteps: price ? row.priceSteps : [],
     offer: row.offer,
+    regularPrice: price ? row.regularPrice : null,
   };
 }
 

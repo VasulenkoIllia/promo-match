@@ -4,6 +4,7 @@
 import { CATEGORY_CODE_PATTERN } from "../categories/codes.js";
 import { type ImageInfo, inspectImage } from "../embeddings/image.js";
 import { MATERIAL_CODES } from "../suppliers/materials.js";
+import type { OfferKind } from "../suppliers/types.js";
 import type { ConditionPass } from "./condition-pass.js";
 import type { Demotion } from "./conditions.js";
 import { SearchInputError } from "./errors.js";
@@ -46,6 +47,12 @@ const MAX_SIDES = 3;
 const SOURCE_CODE = { type: "string", pattern: "^[a-z0-9_-]{1,40}$" } as const;
 const SIDES = {
   type: "array", minItems: 1, maxItems: MAX_SIDES, items: { type: "number", exclusiveMinimum: 0, maximum: MAX_SIDE_CM },
+} as const;
+const OFFERS: readonly OfferKind[] = ["promotion", "sale"];
+// The supplier's marks a variant is to have, one of them: the search's filter and the catalogue's, which keeps its own
+// beside its filters (src/catalog/request.ts)
+export const offersSchema = {
+  type: "array", minItems: 1, maxItems: OFFERS.length, uniqueItems: true, items: { type: "string", enum: OFFERS },
 } as const;
 
 // The reference photo: the journal of searches keeps it in the database for 90 days (src/search/journal.ts); never
@@ -128,6 +135,7 @@ export const searchFiltersSchema = {
       items: { type: "string", pattern: CATEGORY_CODE_PATTERN, maxLength: MAX_NAME_CHARS },
     },
     minStock: { type: "integer", minimum: 1, maximum: MAX_MIN_STOCK },
+    offers: offersSchema,
     volumeMl: {
       type: "object", additionalProperties: false, minProperties: 1,
       properties: {

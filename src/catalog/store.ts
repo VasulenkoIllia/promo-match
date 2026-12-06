@@ -10,8 +10,8 @@ import {
 import { scopeFilters } from "../search/scope.js";
 import { resolveFilters } from "../search/search.js";
 import {
-  FAILED_PHOTO_LAST, type FreshRuns, freshStock, type PhotoRow, placeFilters, readFreshRuns, readInTransaction, readVariants,
-  stockFilter, type StoreFilters, timeoutSettings,
+  FAILED_PHOTO_LAST, type FreshRuns, freshStock, offerFilter, type PhotoRow, placeFilters, readFreshRuns, readInTransaction,
+  readVariants, stockFilter, type StoreFilters, timeoutSettings,
 } from "../search/store.js";
 import { supplierPageUrl } from "../suppliers/page-url.js";
 import type { OfferKind, SourceKind } from "../suppliers/types.js";
@@ -103,8 +103,7 @@ function variantFilters(query: CatalogQuery, freshRuns: FreshRuns): Prisma.Sql {
     : Prisma.sql`AND EXISTS (SELECT 1 FROM price pr WHERE pr.variant_id = v.id AND pr.is_primary AND pr.is_active
         ${min === undefined ? Prisma.empty : Prisma.sql`AND pr.amount >= ${min}::numeric`}
         ${max === undefined ? Prisma.empty : Prisma.sql`AND pr.amount <= ${max}::numeric`})`;
-  const offer = query.offers.length ? Prisma.sql`AND v.offer::text = ANY(${query.offers}::text[])` : Prisma.empty;
-  return Prisma.sql`${stockFilter(query.filters.minStock, freshRuns)} ${price} ${offer}`;
+  return Prisma.sql`${stockFilter(query.filters.minStock, freshRuns)} ${price} ${offerFilter(query.offers)}`;
 }
 
 // On product_model m joined with source s

@@ -5,7 +5,7 @@ import {
   type OwnProduct, type PriceRange,
 } from "./api";
 import { amountOf, formatDate, type MatchKey, MAX_MIN_STOCK, type PriceSpan } from "./format";
-import { MAX_QUANTITY } from "./quantity-price";
+import { MAX_QUANTITY, type StepSpan } from "./quantity-price";
 
 // The colour groups of the query parse (src/search/query-parse-contract.ts, COLOR_GROUPS)
 const COLOR_NAMES: Record<string, string> = {
@@ -347,6 +347,12 @@ export const text = {
     variantsOf: (name: string) => `Варіанти: ${name}`,
     moreColors: (count: number) => `ще ${formatNumber(count)}`,
     noPrice: "ціни немає",
+    // A step of the price: «від 250 шт. 1,29», the variants' span with a hyphen
+    priceStep: ({ minQuantity, min, max }: StepSpan) =>
+      `від ${formatNumber(minQuantity)} шт. ${min === max ? amount(min) : `${amount(min)}-${amount(max)}`}`,
+    stepsOf: (currency: string) => `${currency}: `,
+    stepInEffect: " (ціна для тиражу)",
+    regularPrice: (price: string) => `Звичайна ціна: ${price}`,
     offers: "Акції постачальника",
     offer: (kind: OfferKind, isPartial: boolean) => `${OFFER_WORDS[kind]}${isPartial ? " (частина варіантів)" : ""}`,
     offerName: (kind: OfferKind) => OFFER_WORDS[kind],
@@ -354,7 +360,8 @@ export const text = {
       `Залишок: ${formatNumber(count)} шт.${isPartial ? ", не для всіх варіантів" : ""}`,
     noStock: "Залишок невідомий",
     table: {
-      sku: "SKU", color: "Колір", size: "Розмір", stock: "Залишок", arrival: "Поставка", price: "Ціна", offer: "Акція",
+      sku: "SKU", color: "Колір", size: "Розмір", stock: "Залишок", arrival: "Поставка", price: "Ціна", steps: "Від тиражу",
+      regular: "Звичайна ціна", offer: "Акція",
     },
     arrival: (date: string | null, quantity: number | null) =>
       [date ? formatDate(date) : null, quantity === null ? null : `${formatNumber(quantity)} шт.`]

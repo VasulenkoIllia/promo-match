@@ -4,13 +4,13 @@
 // current promotions with their EUR prices from promo-prices.
 import { lessPercent } from "../axpol/normalize.js";
 import {
-  Checks, arrivalsInOrder, compareCodes, hasLeftoverEntity, recordsByKey, requiredRecords, weightInGrams,
+  Checks, arrivalsInOrder, compareCodes, hasLeftoverEntity, offerOf, recordsByKey, requiredRecords, weightInGrams,
 } from "../checks.js";
 import { BLUECOLLECTION_DISCOUNT_PERCENT } from "../discounts.js";
 import { FeedError } from "../errors.js";
 import { cleanText, isRecord, parseDate, parseDecimal, parseInteger, parseUrl, rawRecords, restOf } from "../normalize.js";
 import type {
-  ArrivalInput, Localized, ModelInput, NormalizedCatalog, PhotoInput, PriceInput, StockInput, VariantInput,
+  ArrivalInput, Localized, ModelInput, NormalizedCatalog, OfferKind, PhotoInput, PriceInput, StockInput, VariantInput,
 } from "../types.js";
 import { bluecollectionPrintTechniques, COLOURS_EN, COUNTRIES } from "./dictionaries.js";
 
@@ -31,7 +31,7 @@ const SIDE_MARK = /\s*x\s*/i;
 const PRINTED_CATALOGUES_SUBCATEGORY = "154";
 const VARIANT_FIELDS = new Set([
   "id", "index", "quantity", "names", "descriptions", "madeof", "marking", "marking_data", "category", "subcategory",
-  "additional", "future_delivery", "image", "currency", "catalogue_price", "purchase_price", "sync_flags",
+  "additional", "future_delivery", "image", "currency", "catalogue_price", "purchase_price", "sync_flags", "promotion", "sale",
 ]);
 
 export interface BluecollectionFeeds {
@@ -192,10 +192,26 @@ function lotPrices(promo: Promotion, regular: string | null, checks: Checks, sku
   return prices;
 }
 
-// discount_prices: our discount applies; anything but true or false is counted and read as no discount, the higher price
+// A true or false mark of a record; anything else is counted and read as false
+function markOf(row: Row, field: string, checks: Checks, sku: string | undefined): boolean {
+  if (typeof row[field] !== "boolean") checks.add(`${field} values other than true or false`, sku);
+  return row[field] === true;
+}
+
+// discount_prices: our discount applies; anything but true or false reads as no discount, the higher price
 function hasDiscount(row: Row, checks: Checks, sku: string | undefined): boolean {
-  if (typeof row.discount_prices !== "boolean") checks.add("discount_prices values other than true or false", sku);
-  return row.discount_prices === true;
+  return markOf(row, "discount_prices", checks, sku);
+}
+
+// The promotion and sale marks of client-products, as Axpol's (decision 2026-12-07). They name the indexes of the
+// current promotions, nearly all of them: a mark without a current promotion, and a current promotion without a mark,
+// are counted.
+export function bluecollectionOffer(row: Row, promotion: Row | undefined, checks: Checks): OfferKind | null {
+  const sku = cleanText(row.index) ?? undefined;
+  const offer = offerOf(markOf(row, "promotion", checks, sku), markOf(row, "sale", checks, sku), checks, sku);
+  if (offer !== null && !promotion) checks.add("variants marked promotion or sale without a current promotion", sku);
+  if (offer === null && promotion) checks.add("current promotions of variants marked neither promotion nor sale", sku);
+  return offer;
 }
 
 // Our net price in EUR is primary (owner's decision 2026-11-23): a current promotion's price for one piece, else the
@@ -203,7 +219,8 @@ function hasDiscount(row: Row, checks: Checks, sku: string | undefined): boolean
 // discount_percent, 40 on 2026-11-23, is not read) where discount_prices says it applies, else the whole catalogue
 // price (the account's own purchase price of such an index is its catalogue price too). The catalogue price goes beside
 // it. The account's purchase_price and currency are left in the raw record. A promotion's tiers from a larger lot follow
-// the net price for one piece as its further steps.
+// the net price for one piece as its further steps. Beside a current promotion goes the price without it, the regular
+// one (decision 2026-12-07), which the screen shows next to the promotion's where that is lower.
 export function bluecollectionPrices(row: Row, promotion: Row | undefined, checks: Checks,
   discountPercent = BLUECOLLECTION_DISCOUNT_PERCENT): PriceInput[] {
   const sku = cleanText(row.index) ?? undefined;
@@ -217,13 +234,16 @@ export function bluecollectionPrices(row: Row, promotion: Row | undefined, check
   const regular = catalog !== null && PLAIN_DECIMAL.test(catalog)
     ? (hasDiscount(row, checks, sku) ? lessPercent(catalog, discountPercent) : catalog) : null;
   const lots = promo ? lotPrices(promo, regular, checks, sku) : [];
+  // Also where the promotion starts at a larger lot: a run size from that lot then shows it next to the lot's price
+  const regularPrice = promo !== null && regular !== null ? [{ ...base, kind: "regular" as const, amount: regular, isPrimary: false }] : [];
   if (promo !== null && promo.piece !== null) {
     // The supplier's own rule is the lowest of the two; ours takes the promotion (owner's decision 2026-11-23)
     if (regular !== null && Number(promo.piece) > Number(regular)) checks.add("promotions above the regular price, the promotion taken", sku);
-    return [{ ...base, kind: "net", amount: promo.piece, isPrimary: true }, ...lots, ...catalogPrice];
+    return [{ ...base, kind: "net", amount: promo.piece, isPrimary: true }, ...lots, ...regularPrice, ...catalogPrice];
   }
   if (cleanText(row.price_source) === "individual") checks.add("individual prices not read, the rule taken", sku);
-  return regular === null ? catalogPrice : [{ ...base, kind: "net", amount: regular, isPrimary: true }, ...lots, ...catalogPrice];
+  return regular === null ? catalogPrice
+    : [{ ...base, kind: "net", amount: regular, isPrimary: true }, ...lots, ...regularPrice, ...catalogPrice];
 }
 
 export function bluecollectionStock(row: Row, checks: Checks): StockInput | null {
@@ -289,12 +309,13 @@ function variantOf(sku: string, row: Row, photos: Map<string, PhotoInput>, lists
   });
   if (!urls.length) checks.add("variants without photos", sku);
   const additional = additionalOf(row, checks, sku);
-  const prices = bluecollectionPrices(row, lists.promotions.get(sku), checks, lists.discountPercent);
+  const promotion = lists.promotions.get(sku);
+  const prices = bluecollectionPrices(row, promotion, checks, lists.discountPercent);
   if (!prices.length) checks.add("variants without a price", sku);
   else if (!prices.some((price) => price.isPrimary)) checks.add("variants without a net price", sku);
   return {
     sku, externalId: cleanText(row.id), ean: cleanText(additional.ean_code), color: colourOf(additional, checks),
-    colorCode: cleanText(additional.color_code), colorGroup: null, size: null, status: null, offer: null, printing: null,
+    colorCode: cleanText(additional.color_code), colorGroup: null, size: null, status: null, offer: bluecollectionOffer(row, promotion, checks), printing: null,
     attributes: { ...restOf(row, VARIANT_FIELDS), additional }, prices, stock: bluecollectionStock(row, checks),
   };
 }

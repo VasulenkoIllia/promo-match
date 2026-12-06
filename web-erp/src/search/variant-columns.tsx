@@ -2,13 +2,16 @@
 // (ResultCard.tsx) and the catalogue card's (src/catalog/ModelSheet.tsx)
 import type { VariantColumn } from "@/components/erp/product-grid";
 import type { ResultVariant } from "@/core/api";
+import { regularPriceOf, variantLadder } from "@/core/quantity-price";
 import { formatNumber, priceText, text } from "@/core/text";
+import { PriceLadder } from "./PriceLadder";
 
 const table = text.results.table;
 
-// Sizes, arrivals and the supplier's offers are often empty for a whole model (mugs, pens): a column empty in every row
-// is left out, as the kit's table of variants does. With the search's run size the price is the run size's
-// (core/quantity-price.ts) and says only a supplier's minimum above it.
+// Sizes, arrivals, steps, regular prices and the supplier's offers are often empty for a whole model (mugs, pens): a
+// column empty in every row is left out, as the kit's table of variants does. With the search's run size the price is
+// the run size's (core/quantity-price.ts) and says only a supplier's minimum above it, and its step is in bold. The
+// steps wrap in their cell, two or three a line, rather than stretch the table.
 export function variantColumns(quantity?: number): VariantColumn<ResultVariant>[] {
   return [
     { id: "sku", header: table.sku, value: (variant) => variant.sku, keep: true },
@@ -26,7 +29,22 @@ export function variantColumns(quantity?: number): VariantColumn<ResultVariant>[
       id: "price", header: table.price, numeric: true, keep: true,
       value: (variant) => (variant.price ? priceText(variant.price, quantity) : ""),
     },
+    {
+      id: "regular", header: table.regular, numeric: true,
+      value: (variant) => {
+        const regular = regularPriceOf(variant);
+        return regular ? priceText(regular) : "";
+      },
+    },
     { id: "offer", header: table.offer, value: (variant) => (variant.offer ? text.results.offerName(variant.offer) : "") },
+    // The widest last: in the narrow side panel it scrolls in, the price and the offer stay in sight
+    {
+      id: "steps", header: table.steps,
+      value: (variant) => {
+        const ladder = variantLadder(variant, quantity);
+        return ladder ? <PriceLadder {...ladder} className="block min-w-48 whitespace-normal" /> : "";
+      },
+    },
   ];
 }
 

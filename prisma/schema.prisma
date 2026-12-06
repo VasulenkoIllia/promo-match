@@ -43,6 +43,8 @@ enum PriceKind {
   net
   catalog
   final
+  // A variant on promotion: its net price without the promotion, beside the promotion's primary one (Blue Collection)
+  regular
 
   @@map("price_kind")
 }

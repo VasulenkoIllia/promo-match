@@ -7,10 +7,11 @@ import { useFormat } from "@/lib/format";
 import { ACTION_ICONS } from "@/lib/icons";
 import type { ConditionMatch, ConfidenceLevel, Grade, Match, ModelLink, SearchResult } from "@/core/api";
 import { askedMatches, categoryLine, photoSrc, variantSummary } from "@/core/format";
-import { priceSpanText, text } from "@/core/text";
+import { text } from "@/core/text";
 import { CompetitorBadge, textLang } from "@/catalog/CatalogItemCard";
 import { ModelMatches } from "@/catalog/ModelMatches";
 import { ModelLinks } from "./ModelLinks";
+import { CardPrices } from "./PriceLadder";
 import { ResultGrade } from "./ResultGrade";
 import { VARIANT_COLUMNS, variantColumns } from "./variant-columns";
 
@@ -162,7 +163,7 @@ export const ResultCard = memo(function ResultCard({ result, grade, links, quant
           {competitorTerms ? <p>{competitorTerms}</p> : null}
         </>
       }
-      prices={summary.prices.length ? summary.prices.map((span) => priceSpanText(span, quantity)).join("; ") : text.results.noPrice}
+      prices={<CardPrices prices={summary.prices} variants={result.variants} quantity={quantity} />}
       badges={
         isCompetitor || result.confidence || result.conditionMatch || summary.offers.length ? (
           <>

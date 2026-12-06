@@ -21,6 +21,7 @@ const variant: VariantRow = {
   id: 105, modelId: 1, sku: "M1-05", externalId: null, color: "red", size: null, inStock: 120, nextArrivalDate: "2026-11-10",
   nextArrivalQuantity: 500, price: "2.5000", currency: "PLN", priceMinQuantity: 50,
   priceSteps: [{ minQuantity: 100, amount: "2.2000" }, { minQuantity: 250, amount: "2.0000" }], offer: "promotion",
+  regularPrice: "3.1000",
 };
 
 describe("assembleResults", () => {
@@ -33,7 +34,7 @@ describe("assembleResults", () => {
       [model(1, "https://cdn.test/m1.jpg"), model(2, "https://cdn.test/m2.jpg", SHA)],
       [variant, {
         ...variant, sku: "M1-02", inStock: null, nextArrivalDate: null, nextArrivalQuantity: null, price: null, currency: null,
-        priceMinQuantity: null, priceSteps: [], offer: null,
+        priceMinQuantity: null, priceSteps: [], offer: null, regularPrice: "3.1000",
       }],
       [{ id: 10, url: "https://cdn.test/p10.jpg", urlLarge: null, thumbSha256: null, skus: ["M1-05"] }],
       new Map([[1, against]]),
@@ -54,9 +55,11 @@ describe("assembleResults", () => {
     expect(results[1]?.variants).toEqual([
       { sku: "M1-05", color: "red", colorGroups: ["red"], size: null, inStock: 120, nextArrival: { date: "2026-11-10", quantity: 500 },
         price: { amount: "2.5000", currency: "PLN", minQuantity: 50 },
-        priceSteps: [{ minQuantity: 100, amount: "2.2000" }, { minQuantity: 250, amount: "2.0000" }], offer: "promotion" },
+        priceSteps: [{ minQuantity: 100, amount: "2.2000" }, { minQuantity: 250, amount: "2.0000" }], offer: "promotion",
+        regularPrice: "3.1000" },
+      // Without a price, no regular one to set beside it
       { sku: "M1-02", color: "red", colorGroups: ["red"], size: null, inStock: null, nextArrival: null, price: null, priceSteps: [],
-        offer: null },
+        offer: null, regularPrice: null },
     ]);
     expect(results[1]?.category).toEqual(["DRINKWARE", "mugs"]);
   });

@@ -5,7 +5,7 @@ import { pathKey, supplierCategoriesOf, supplierCategoryTree, withSources } from
 
 function form(overrides: Partial<FilterState> = {}): FilterState {
   return {
-    sources: [], supplierCategories: [], sharedCategories: [], minStock: "", model: "m", facts: {},
+    sources: [], supplierCategories: [], sharedCategories: [], minStock: "", offers: [], model: "m", facts: {},
     ...overrides,
   };
 }

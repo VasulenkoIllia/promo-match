@@ -102,6 +102,8 @@ export interface SearchFilters extends FactFilters {
   categories?: CategoryFilter[];
   sharedCategories?: string[];
   minStock?: number;
+  // At least one variant with one of these marks of its supplier, minStock on that same variant
+  offers?: OfferKind[];
 }
 
 export interface SearchBody {
@@ -176,6 +178,12 @@ export interface ResultVariant {
   priceSteps: PriceStep[];
   // The supplier's promotion or sale mark; null: none or the supplier does not say
   offer: OfferKind | null;
+  // The price without the supplier's promotion, from the price's lot and in its currency (Blue Collection, decision
+  // 2026-12-07); absent from a server of before it, which may still answer while a deploy runs both copies
+  regularPrice?: string | null;
+  // On the screen only: the price as the search gave it, where a run size put its step's in price
+  // (core/quantity-price.ts, withQuantityPrices)
+  searchPrice?: ResultVariant["price"];
 }
 
 export interface PriceStep {
@@ -184,6 +192,8 @@ export interface PriceStep {
 }
 
 export type OfferKind = "promotion" | "sale";
+// In the screens' order: promotion first
+export const OFFER_KINDS: readonly OfferKind[] = ["promotion", "sale"];
 
 export type Match = "fits" | "unknown" | "against";
 
