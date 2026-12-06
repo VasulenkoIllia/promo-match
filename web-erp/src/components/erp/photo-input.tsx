@@ -42,6 +42,7 @@ import { FieldError } from "@/components/ui/field"
  * - Додане фото озвучується; причини відмови — під полем (`role="alert"`).
  * - Порядок фото (ADR-0103): мініатюри перетягують, а «Раніше» й «Пізніше» під показаним фото пересувають його
  *   без перетягування; перше фото — головне. Нове місце озвучується.
+ * - Розкладка (ADR-0108): назва, фото, «Раніше» й «Пізніше», мініатюри, кнопки, під ними підказки.
  */
 export interface PhotoInputProps {
   readonly photos: PhotoChoiceState
@@ -249,14 +250,6 @@ export function PhotoInput({
             onMove={move}
           />
         ) : null}
-        <PhotoHints
-          id={hintId}
-          hint={hint}
-          photo={selected}
-          maxSidePx={maxSidePx}
-          max={max}
-          maxBytes={photos.maxBytes}
-        />
         <div className="flex flex-wrap items-center gap-2">
           <Button
             ref={choose}
@@ -305,6 +298,15 @@ export function PhotoInput({
               : null}
           </p>
         </div>
+        {/* Підказки під кнопками (ADR-0108): кнопки одразу під фото видно без прокрутки; опис поля — той самий id. */}
+        <PhotoHints
+          id={hintId}
+          hint={hint}
+          photo={selected}
+          maxSidePx={maxSidePx}
+          max={max}
+          maxBytes={photos.maxBytes}
+        />
         <input
           ref={input}
           type="file"

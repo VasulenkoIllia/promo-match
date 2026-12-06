@@ -1,7 +1,7 @@
 {
-  "kit": "v1.7.0",
-  "sha": "a998b4d287ebbadef36618718848b7647140de6d",
-  "fingerprint": "1f8d58cee136d0209ddde8cb7ecc3b56add086e7ee6d971981648506be9bd22f",
+  "kit": "v1.7.1",
+  "sha": "fdf91b70dd63dac48cbff1e00b9b8f09b8d9fd4d",
+  "fingerprint": "1551af5402d5af5181c77b80cd8cc8142d97324cbc3b8579de6634f950a6bdbb",
   "items": [
     "base",
     "erp/app-shell",
@@ -49,7 +49,7 @@
     "src/components/erp/password-field.tsx": "6722f3868147e22d4e051031811e5cbac93116fae92eed17ed5d60d602ada68a",
     "src/components/erp/photo-crop.tsx": "22b409edc130370c83de1753aa0638c56d16ea15dd7ac5befb5f60c082b969b2",
     "src/components/erp/photo-gallery.tsx": "141092ca3274904a4dd744ce5e8360e71a845691bf4f21ff5f17ac992b310876",
-    "src/components/erp/photo-input.tsx": "568ed01962634087a370c62e60ce84b359643ccc06364ba4038092cc11f62c15",
+    "src/components/erp/photo-input.tsx": "50caef08310bf21297be1ab05aac8c828611079e2dfba64856a3134c03f3f078",
     "src/components/erp/photo-strip.tsx": "c52fdda7e98701b5af592de1f68e70c21bbd399baa12b83a484dfb457c3b70ab",
     "src/components/erp/product-grid.tsx": "a1d437bbb4c251959d5d521420c93adfaef480a6c60006593b316a143a8a7576",
     "src/components/erp/status-badge.tsx": "de535bc723c35f5e3ace238fe8d131a38b60b3ada961c4fb6b7dadd68244b2fe",
@@ -184,5 +184,5 @@
     "docs/erp-ui/CLAUDE.project.md": "7ab33e1593cf5380d3d823d28027796328681a9583e465e407ec753b7a5a0bfc"
   },
   "orphans": {},
-  "checksum": "8b38b7ad959f390df1de5da0382a23b6ce03268db88b37e636ec493e2a0b3a30"
+  "checksum": "74aa7f120f0334e0ab0389d284fab1874aeca57dca9a09800be3d34870892ee7"
 }
