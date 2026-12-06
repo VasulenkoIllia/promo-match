@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import { parseCatalogBody } from "./request.js";
-import { catalogItem, catalogWhere } from "./store.js";
+import { catalogItem, catalogWhere, coverOrder } from "./store.js";
 
 // config.ts reads DATABASE_URL on import, through the search's filters
 vi.mock("../config.js", () => ({ ConfigError: class extends Error {}, required: () => "" }));
@@ -63,5 +63,18 @@ describe("catalogWhere", () => {
 
   it("refuses a scope among the filters: the catalogue takes its own beside them", () => {
     expect(() => parseCatalogBody({ filters: { scope: "competitors" } })).toThrow("beside the filters");
+  });
+});
+
+describe("coverOrder", () => {
+  it("puts a photo that failed after the rest, then a photo of a variant a word names first", () => {
+    const named = coverOrder(["16225-02", "colpo"]);
+    expect(named.sql.indexOf("p.status = 'failed'")).toBeLessThan(named.sql.indexOf("lower(v.sku) = ANY"));
+    expect(named.sql.indexOf("lower(v.sku) = ANY")).toBeLessThan(named.sql.indexOf("p.position"));
+    expect(named.values).toEqual([["16225-02", "colpo"]]);
+  });
+
+  it("names no variant without words", () => {
+    expect(coverOrder([]).sql).toBe("p.is_active DESC, p.status = 'failed', p.position, p.id");
   });
 });

@@ -18,6 +18,13 @@ import type { SizeRange, ValueRange } from "./query-parse-contract.js";
 import type { PhotoHit, TextHit } from "./rank.js";
 import { DEFAULT_SCOPE, scopeFilters, type SourceScope } from "./scope.js";
 
+// An ORDER BY key on photo p: a photo the embeddings run could not take (failed) has no reduced copy, and most such give
+// the screen no picture either (the supplier's link gives 404, the file is no JPEG or PNG), so a card or a cover takes
+// it only when no other photo is left. Makito 21559 showed none by its code so (feedback 2026-11-23 item 12; 73 Makito
+// models on prod 2026-12-06). A picture too big for the provider fails too and would load; a cover of it moves to the
+// model's next photo, which the owner took (2026-12-06).
+export const FAILED_PHOTO_LAST = Prisma.sql`p.status = 'failed'`;
+
 // The literals of a model's index: its name for the WHERE of the partial index, the cast of its expression. Raw SQL,
 // so the name is checked against the list here too, not only by the callers' types.
 export function indexSql(model: SearchModelName): { name: Prisma.Sql; cast: Prisma.Sql } {
@@ -409,9 +416,10 @@ export interface PhotoRow {
 }
 
 // The models found, at most the search's limit, still active (an import may deactivate one between the reads); the
-// cover is the first photo in the search (by variant position). A competitor's name in German until its import has
-// the English (src/competitors/translations.ts), its category the German path of its site, as in the catalogue. Its
-// cover is the first photo with our copy, the only one a card shows (shownPhotos, results.ts).
+// cover is the first photo in the search (by variant position), one that failed last, and a photo of no active variant
+// only when the model has no other (11 Makito models on prod 2026-12-06 had no cover so). A competitor's name in German
+// until its import has the English (src/competitors/translations.ts), its category the German path of its site, as in
+// the catalogue. Its cover is the first photo with our copy, the only one a card shows (shownPhotos, results.ts).
 export async function readModels(db: PrismaClient, modelIds: number[]): Promise<ModelRow[]> {
   if (!modelIds.length) return [];
   return db.$queryRaw<ModelRow[]>`
@@ -421,9 +429,11 @@ export async function readModels(db: PrismaClient, modelIds: number[]): Promise<
       cover.url AS "coverPhotoUrl", cover.thumb_sha256 AS "coverThumbSha256"
     FROM product_model m JOIN source s ON s.id = m.source_id
     LEFT JOIN LATERAL (
-      SELECT p.url, p.thumb_sha256 FROM photo p JOIN photo_variant pv ON pv.photo_id = p.id JOIN variant v ON v.id = pv.variant_id
-      WHERE p.model_id = m.id AND p.is_active AND v.is_active AND (s.kind = 'supplier' OR p.thumb_sha256 IS NOT NULL)
-      ORDER BY pv.position, p.position, p.id LIMIT 1) cover ON true
+      SELECT p.url, p.thumb_sha256 FROM photo p
+      LEFT JOIN LATERAL (SELECT min(pv.position) AS position FROM photo_variant pv JOIN variant v ON v.id = pv.variant_id
+        WHERE pv.photo_id = p.id AND v.is_active) shown ON true
+      WHERE p.model_id = m.id AND p.is_active AND (s.kind = 'supplier' OR p.thumb_sha256 IS NOT NULL)
+      ORDER BY ${FAILED_PHOTO_LAST}, shown.position NULLS LAST, p.position, p.id LIMIT 1) cover ON true
     WHERE m.id IN (SELECT jsonb_array_elements_text(${jsonParam(modelIds)}::jsonb)::integer) AND m.is_active`;
 }
 

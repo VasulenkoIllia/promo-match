@@ -5,6 +5,7 @@ import { Prisma, type PrismaClient } from "../generated/prisma/client.js";
 import type { OwnProductLinkType } from "../generated/prisma/enums.js";
 import { thumbUrl } from "../photos/thumbs.js";
 import { categoryOf } from "../search/results.js";
+import { FAILED_PHOTO_LAST } from "../search/store.js";
 import type { SourceKind } from "../suppliers/types.js";
 import { type OwnProductCard, type OwnProductsPage, readOwnProductCard, readOwnProductsPage } from "./assortment.js";
 import { OwnProductExists, OwnProductInputError, OwnProductNotFound } from "./errors.js";
@@ -96,7 +97,8 @@ export function prismaCode(error: unknown): string | undefined {
   return error instanceof Prisma.PrismaClientKnownRequestError ? error.code : undefined;
 }
 
-// The photos of a deactivated model stay in their table, so it keeps its picture; its active ones come first otherwise.
+// The photos of a deactivated model stay in their table, so it keeps its picture; its active ones come first otherwise,
+// one that failed last (src/search/store.ts).
 // A competitor's model shows its German texts and only our copy of a photo, as the catalogue (src/catalog/store.ts)
 function readLinkedModels(db: PrismaClient, ownProductIds: number[]): Promise<LinkedModelRow[]> {
   return db.$queryRaw<LinkedModelRow[]>`
@@ -109,7 +111,7 @@ function readLinkedModels(db: PrismaClient, ownProductIds: number[]): Promise<Li
     JOIN source s ON s.id = m.source_id
     LEFT JOIN LATERAL (
       SELECT p.url, p.thumb_sha256 FROM photo p WHERE p.model_id = m.id AND (s.kind = 'supplier' OR p.thumb_sha256 IS NOT NULL)
-      ORDER BY p.is_active DESC, p.position, p.id LIMIT 1
+      ORDER BY p.is_active DESC, ${FAILED_PHOTO_LAST}, p.position, p.id LIMIT 1
     ) cover ON true
     WHERE l.own_product_id = ANY(${ownProductIds}::integer[])
     ORDER BY l.created_at DESC, l.model_id DESC

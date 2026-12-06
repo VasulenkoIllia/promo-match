@@ -7,7 +7,7 @@ import type { OwnProductLinkType } from "../generated/prisma/enums.js";
 import { containsPattern } from "../catalog/request.js";
 import { type CatalogItem, coverOf, readCatalogItems, SHOWN_PHOTO } from "../catalog/store.js";
 import { isCompetitorCode, PRICE_TERMS, type PriceTerms } from "../competitors/supplier-codes.js";
-import { readSharedCategoryIds } from "../search/store.js";
+import { FAILED_PHOTO_LAST, readSharedCategoryIds } from "../search/store.js";
 import type { SourceKind } from "../suppliers/types.js";
 import { OwnProductInputError } from "./errors.js";
 import { OWN_PRODUCTS_PAGE_SIZE, type OwnProductOrder, type OwnProductsQuery } from "./request.js";
@@ -116,14 +116,15 @@ export interface SuggestionRow {
 }
 
 // Each own product o with its cover: the linked model chosen, while still linked, else the first «same», else the
-// first linked, of those with a photo the screen may show. One rule for the page and the card.
+// first linked, of those with a photo the screen may show; a photo that failed last (src/search/store.ts). One rule for
+// the page and the card.
 const COVER = Prisma.sql`
   LEFT JOIN LATERAL (
     SELECT l.model_id, s.kind::text AS kind, ph.url, ph.thumb_sha256 FROM own_product_link l
     JOIN product_model m ON m.id = l.model_id JOIN source s ON s.id = m.source_id
     JOIN LATERAL (SELECT p.url, p.thumb_sha256 FROM photo p WHERE p.model_id = m.id AND (p.is_active OR NOT m.is_active)
         AND ${SHOWN_PHOTO}
-      ORDER BY p.is_active DESC, p.position, p.id LIMIT 1) ph ON true
+      ORDER BY p.is_active DESC, ${FAILED_PHOTO_LAST}, p.position, p.id LIMIT 1) ph ON true
     WHERE l.own_product_id = o.id
     ORDER BY l.model_id IS NOT DISTINCT FROM o.cover_model_id DESC, l.type = 'same' DESC, l.created_at, l.model_id
     LIMIT 1) cover ON true`;

@@ -59,7 +59,7 @@ describe("the service", () => {
     const list = await createOwnProductsService(dbWith({ ownProduct: { findMany }, $queryRaw: queryRaw })).list();
     expect(findMany).toHaveBeenCalledWith(expect.objectContaining({ where: { isArchived: false } }));
     expect(queryRaw).toHaveBeenCalledOnce();
-    const ids = (queryRaw.mock.calls[0] as unknown[])[1] as number[];
+    const ids = (queryRaw.mock.calls[0] as unknown[]).slice(1).find(Array.isArray) as number[];
     expect(ids).toHaveLength(500);
     expect(ids).not.toContain(1);
     expect(list.isComplete).toBe(false);

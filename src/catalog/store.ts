@@ -10,8 +10,8 @@ import {
 import { scopeFilters } from "../search/scope.js";
 import { resolveFilters } from "../search/search.js";
 import {
-  type FreshRuns, freshStock, type PhotoRow, placeFilters, readFreshRuns, readInTransaction, readVariants, stockFilter,
-  type StoreFilters, timeoutSettings,
+  FAILED_PHOTO_LAST, type FreshRuns, freshStock, type PhotoRow, placeFilters, readFreshRuns, readInTransaction, readVariants,
+  stockFilter, type StoreFilters, timeoutSettings,
 } from "../search/store.js";
 import { supplierPageUrl } from "../suppliers/page-url.js";
 import type { OfferKind, SourceKind } from "../suppliers/types.js";
@@ -210,7 +210,7 @@ async function readPage(db: PrismaClient, query: CatalogQuery): Promise<CatalogP
       ORDER BY ${catalogOrderBy(query.order, freshRuns)} LIMIT ${CATALOG_PAGE_SIZE} OFFSET ${offset}`),
   ]);
   const modelIds = ids.map((row) => row.id);
-  const byId = await readItems(db, modelIds, freshRuns);
+  const byId = await readItems(db, modelIds, freshRuns, query.words);
   return {
     total: counted[0]?.total ?? 0, page: query.page, pageSize: CATALOG_PAGE_SIZE,
     items: modelIds.flatMap((id) => byId.get(id) ?? []),
@@ -218,9 +218,10 @@ async function readPage(db: PrismaClient, query: CatalogQuery): Promise<CatalogP
 }
 
 // One read whatever the number of models; a model not in the database is not in the map
-async function readItems(db: PrismaClient, modelIds: number[], freshRuns: FreshRuns): Promise<Map<number, CatalogItem>> {
+async function readItems(db: PrismaClient, modelIds: number[], freshRuns: FreshRuns, words: string[] = []):
+  Promise<Map<number, CatalogItem>> {
   if (!modelIds.length) return new Map();
-  const rows = await readInTransaction<ItemRow>(db, timeoutSettings(STATEMENT_TIMEOUT), itemsSql(modelIds, freshRuns));
+  const rows = await readInTransaction<ItemRow>(db, timeoutSettings(STATEMENT_TIMEOUT), itemsSql(modelIds, freshRuns, words));
   return new Map(rows.map((row) => [row.modelId, catalogItem(row)]));
 }
 
@@ -229,7 +230,16 @@ export async function readCatalogItems(db: PrismaClient, modelIds: number[]): Pr
   return modelIds.length ? readItems(db, modelIds, await readFreshRuns(db)) : new Map();
 }
 
-function itemsSql(modelIds: number[], freshRuns: FreshRuns): Prisma.Sql {
+// The cover's order: an active photo, one that failed last; then a photo of a variant whose SKU a word of the text is
+// (words come lower-case, src/catalog/request.ts), as the search's card does: "16225-02" showed the white of 16225-01
+// (feedback 2026-12-02 item 8, owner's decision 2026-12-06)
+export function coverOrder(words: string[]): Prisma.Sql {
+  const named = words.length ? [Prisma.sql`EXISTS (SELECT 1 FROM photo_variant pv JOIN variant v ON v.id = pv.variant_id
+    WHERE pv.photo_id = p.id AND lower(v.sku) = ANY(${words}::text[])) DESC`] : [];
+  return Prisma.join([Prisma.sql`p.is_active DESC`, FAILED_PHOTO_LAST, ...named, Prisma.sql`p.position`, Prisma.sql`p.id`], ", ");
+}
+
+function itemsSql(modelIds: number[], freshRuns: FreshRuns, words: string[]): Prisma.Sql {
   return Prisma.sql`
     SELECT m.id AS "modelId", s.code AS "sourceCode", s.name AS "sourceName", s.kind::text AS "sourceKind", m.code,
       ${NAME} AS name, ${CATEGORY} AS category, m.is_active AS "isActive", cover.url AS "photoUrl",
@@ -239,7 +249,7 @@ function itemsSql(modelIds: number[], freshRuns: FreshRuns): Prisma.Sql {
     FROM product_model m JOIN source s ON s.id = m.source_id
     LEFT JOIN LATERAL (SELECT p.url, p.thumb_sha256 FROM photo p WHERE p.model_id = m.id AND (p.is_active OR NOT m.is_active)
         AND ${SHOWN_PHOTO}
-      ORDER BY p.is_active DESC, p.position, p.id LIMIT 1) cover ON true
+      ORDER BY ${coverOrder(words)} LIMIT 1) cover ON true
     LEFT JOIN LATERAL (SELECT count(*)::integer AS variants, sum(st.in_stock)::integer AS stock,
         array_agg(DISTINCT v.offer::text) FILTER (WHERE v.offer IS NOT NULL) AS offers
       FROM variant v LEFT JOIN stock st ON st.variant_id = v.id AND ${freshStock(freshRuns)}
@@ -292,7 +302,7 @@ async function readModel(db: PrismaClient, modelId: number): Promise<CatalogMode
           WHERE pv.photo_id = p.id AND v.is_active ORDER BY v.sku) AS skus
       FROM photo p JOIN product_model m ON m.id = p.model_id JOIN source s ON s.id = m.source_id
       WHERE p.model_id = ${modelId} AND (p.is_active OR NOT m.is_active) AND ${SHOWN_PHOTO}
-      ORDER BY p.is_active DESC, p.position, p.id`,
+      ORDER BY p.is_active DESC, ${FAILED_PHOTO_LAST}, p.position, p.id`,
     readFreshRuns(db),
   ]);
   const [model] = models;
