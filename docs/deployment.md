@@ -404,6 +404,7 @@ cd /var/www/projects/promo-match && sed -i '/^<НАЗВА>=/d' .env && grep -c '
 Очікується `0`.
 
 ### Фаза 2. Синхронізація й огляд (без платних викликів)
+Порядок першого імпорту конкурента з щогодинним cron (з 2026-12-07): конкурент, якого сьогодні ще не імпортували, стоїть у плані кожної години з 01:17 (`src/worker.ts`, `COMPETITOR_SCHEDULE`), тож щойно `.env` називає його джерело, найближчі :17 імпортують його самі, ще до дампа кроку 9. Тому кроки 7 і 8 з `-e COMPETITOR_<X>_SOURCE=<SOURCE>` після `-e WORKER=import`, як в огляді формату наприкінці фази, потім крок 9, потім з кроку 6 `COMPETITOR_<X>_NAME` і `COMPETITOR_<X>_SOURCE` (назва першою: імпорт без неї пише в `source` код конкурента) і одразу крок 10, краще між :20 і :10 наступної години. Якщо :17 настала раніше, біди немає: дамп уже є, нічний імпорт безплатний, поки `TRANSLATE_BUDGET_USD` немає, а крок 10 лише повторює його.
 **1. На сервері після ssh: останні запуски сервісу збору (лише читає, транзакція READ ONLY; команда з docs/deploy.md сервісу збору).** Очікується в джерела конкурента останній запуск `succeeded` з `is_complete` `t`. Інакше зупинитись: прохід у сервісі збору ще не закінчено, причину збою видно в `error`. `sc source list` показує лише розклад джерел, без запусків.
 ```bash
 cd /var/www/projects/scraper-service && IMAGE_TAG=$(cat current_tag) docker compose --project-name scraper-service --env-file .env --file release/compose.yml exec -T postgres psql --username scraper --dbname scraper --command "BEGIN TRANSACTION READ ONLY" --command "SELECT id, source, status, trigger, is_complete, queued_at, finished_at, left(error, 80) AS error FROM scrape_runs ORDER BY id DESC LIMIT 10" --command "ROLLBACK"
@@ -460,12 +461,26 @@ pm run --rm --no-deps -e WORKER=import worker node dist/main.js --only <COMPETIT
 cd /var/www/projects/promo-match && /var/www/projects/promo-match-deploy/backup.sh dump
 ```
 
-**10. На сервері після ssh: імпорт без перекладу (пише, безплатно).** Не під час нічного запуску й деплою. `-e TRANSLATE_BUDGET_USD=` вимикає переклад, навіть коли він є в `.env`. Очікується звіт імпорту з рядками `… texts stay German: TRANSLATE_BUDGET_USD is not set` і `… products matched by code of … that name our suppliers`, код виходу 0.
+**10. На сервері після ssh: імпорт без перекладу (пише, безплатно).** Не під час нічного запуску й деплою: команда запускає імпорт, лише коли процесів з `promo-match-deploy` (`nightly.sh`, `deploy-entry.sh`) немає, інакше друкує їх і `busy`. `-e TRANSLATE_BUDGET_USD=` вимикає переклад, навіть коли він є в `.env`. Очікується звіт імпорту з рядками `… texts stay German: TRANSLATE_BUDGET_USD is not set` і `… products matched by code of … that name our suppliers`, `exit=0`.
 ```bash
-pm run --rm --no-deps -e WORKER=import -e TRANSLATE_BUDGET_USD= worker node dist/main.js --only <COMPETITOR>
+cd /var/www/projects/promo-match && if pgrep -fa promo-match-deploy; then echo 'busy: nightly or deploy running, wait'; else pm run --rm --no-deps -e WORKER=import -e TRANSLATE_BUDGET_USD= worker node dist/main.js --only <COMPETITOR>; echo "exit=$?"; fi
 ```
 
-**11. Огляд (власник, у браузері).** Каталог, область «Конкуренти»: назви й описи німецькою, ціни з підписом умов, дата збору, посилання на сторінку конкурента; на картці моделі постачальника «У конкурентів» зіставлені за кодом. Фото ще немає: на екрані лише копії, а вони з'являються з векторами. Підсумок: «формат влаштовує» або список правок адаптера.
+**11. Огляд (власник, у браузері).** Каталог, область «Конкуренти»: назви й описи німецькою, ціни з підписом умов, дата збору, посилання на сторінку конкурента; на картці моделі постачальника «У конкурентів» зіставлені за кодом. «Пошук» з самим кодом моделі постачальника (область «Усі») безплатний і показує модель постачальника й товари конкурента, що її продають; текстом чи фото конкурента до векторів не знайти. Фото ще немає: на екрані лише копії, а вони з'являються з векторами. Категорія на картці конкурента до найближчого нічного `competitor-categories` лише його власна. Підсумок: «формат влаштовує» або список правок адаптера.
+
+Пари за кодом по постачальниках (лише читає, транзакція READ ONLY), коди з `examples` годяться для «Пошуку»:
+```bash
+cd /var/www/projects/promo-match && pm exec -T db sh -c 'psql -U "$POSTGRES_USER" -d "$POSTGRES_DB" -v ON_ERROR_STOP=1' <<'SQL'
+BEGIN TRANSACTION READ ONLY;
+SELECT s.code AS supplier, count(*) AS pairs, (array_agg(m.code ORDER BY m.code))[1:3] AS examples
+FROM competitor_match cm
+JOIN product_model m ON m.id = cm.model_id JOIN source s ON s.id = m.source_id
+JOIN product_model c ON c.id = cm.competitor_model_id JOIN source cs ON cs.id = c.source_id
+WHERE cs.code = '<COMPETITOR>'
+GROUP BY s.code ORDER BY pairs DESC;
+ROLLBACK;
+SQL
+```
 
 - Відтепер щоночі імпорт читає конкурента безплатно, ембедінги пропускають його з рядком `<COMPETITOR>: COMPETITOR_<X>_NIGHTLY_EMBED is not on, no vectors without --only <COMPETITOR>`, а `competitor-categories` ставить спільні категорії за кодом (безплатно).
 
