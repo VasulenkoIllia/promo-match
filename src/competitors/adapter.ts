@@ -125,14 +125,18 @@ export function nightlyEmbedCompetitors(codes: CompetitorCode[], log: (line: str
   });
 }
 
-// The competitors of a run without --only: each one whose source the env names, every night while the service's
-// address is set (a read of a feed is about 30 requests, the service collects weekly), with a line on the rest
-export function nightlyCompetitors(log: (line: string) => void): SupplierAdapter[] {
+// The competitors of a run without --only: each one due at this hour (src/worker.ts) whose source the env names, once a
+// day while the service's address is set (a read of a feed is about 30 requests, the service collects weekly), with a
+// line on the rest; an hour with none due says nothing
+export function nightlyCompetitors(log: (line: string) => void, isDue: (code: CompetitorCode) => boolean):
+  SupplierAdapter[] {
+  const due = COMPETITOR_CODES.filter(isDue);
+  if (!due.length) return [];
   if (!process.env.SCRAPER_API_URL) {
     log("competitors: SCRAPER_API_URL is not set, none read");
     return [];
   }
-  const codes = COMPETITOR_CODES.filter((code) => {
+  const codes = due.filter((code) => {
     const isNamed = competitorEnv(code).serviceSource !== undefined;
     if (!isNamed) log(`${code}: ${envPrefix(code)}_SOURCE is not set, not read`);
     return isNamed;

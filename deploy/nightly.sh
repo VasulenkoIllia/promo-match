@@ -1,7 +1,9 @@
 #!/usr/bin/env bash
-# The nightly catalogue job, on the deploy user's cron: the import of the suppliers read every day (without Macma and
-# Easy Gifts: those only by hand with --only), then the embeddings of what the import added. Runs the image that is
-# live now, through the worker service of its compose file.
+# The catalogue job, on the deploy user's cron every hour at :17: the import of the suppliers whose day and hour have
+# come by their cards, and from the night run's hour on the competitors (src/suppliers/settings.ts, nightlyPlan), then
+# the embeddings of what the import added. An hour with no source due ends after the import's check, without the
+# embeddings: each of their runs may spend up to EMBED_BUDGET_USD. Runs the image that is live now, through the worker
+# service of its compose file.
 #
 # Installed by hand into <environment folder>-deploy, like deploy-entry.sh, and never updated by a release: it runs on
 # the shared host with access to Docker, so a new image must not be able to change it (docs/deployment.md, «Розклад»).
@@ -12,7 +14,8 @@
 #
 # Two runs of one source never overlap anyway: the import and the embeddings each keep a lease in the database
 # (src/import/lock.ts, src/embeddings/lease.ts). The locks here keep the import away from a deploy, whose migrations
-# would wait for its transactions while the search stands still.
+# would wait for its transactions while the search stands still. An hour skipped here (a run still going, a deploy
+# holding the lock) is made up by the import at a later hour of the same day.
 set -euo pipefail
 umask 077
 export LC_ALL=C
@@ -27,6 +30,14 @@ readonly EMBED_TIMEOUT_SECONDS=21600
 readonly CATEGORIES_TIMEOUT_SECONDS=1800
 # The worker stops between requests on SIGTERM and exits within 30 s (src/worker.ts)
 readonly STOP_GRACE_SECONDS=45
+# The import's exits (src/worker.ts): no source due this hour; stopped by its configuration before reading anything
+readonly NOTHING_DUE=75
+readonly CONFIG_ERROR=78
+readonly IMAGE_REPO=ghcr.io/vasulenkoillia/promo-match
+# An image without this label (before 2026-12-07, a rollback past it) imports every supplier of the day on each run,
+# then makes its paid embeddings: with one, the job keeps to the night run at 01, as the cron line of then had it
+readonly SCHEDULE_LABEL=promo-match.import-schedule
+readonly NIGHT_HOUR=01
 
 mode=${1:-}
 if [ -n "$mode" ] && [ "$mode" != --dry-run ]; then
@@ -40,7 +51,7 @@ if [ "$env_dir" = "$deploy_dir" ] || [ ! -f "$env_dir/.env" ]; then echo "nightl
 
 say() { echo "$(date -u +%Y-%m-%dT%H:%M:%SZ) nightly: $1"; }
 
-# A run that is still going (a slow night) makes the next one wait for tomorrow, not start a second import
+# A run that is still going (a slow night) makes this hour's one stand down, not start a second import
 exec 8>"$env_dir/.nightly.lock"
 flock -n 8 || { say "the previous run is still going, skipped"; exit 0; }
 
@@ -48,6 +59,12 @@ flock -n 8 || { say "the previous run is still going, skipped"; exit 0; }
 tag=$(cat "$env_dir/current_tag")
 [[ "$tag" =~ ^sha-[0-9a-f]{40}$ ]] || { say "FAILED: current_tag holds no image tag" >&2; exit 1; }
 compose=(docker compose --project-name "$PROJECT" --env-file "$env_dir/.env" -f "$env_dir/release/docker-compose.yml")
+
+schedule=$(docker image inspect --format "{{ index .Config.Labels \"$SCHEDULE_LABEL\" }}" "$IMAGE_REPO:$tag" 2>/dev/null || true)
+if [ "$schedule" != hourly ] && [ -z "$mode" ] && [ "$(TZ=Europe/Kyiv date +%H)" != "$NIGHT_HOUR" ]; then
+  say "image $tag has no hourly import schedule: it runs at $NIGHT_HOUR:17 only"
+  exit 0
+fi
 
 # A named container, so a job that ran out of time is stopped for sure: killing the compose client alone could leave
 # it running without anyone watching
@@ -72,7 +89,15 @@ say "start, image $tag${mode:+, $mode}"
 
 exec 9>"$env_dir/.deploy.lock"
 if flock -w "$LOCK_WAIT_SECONDS" 9; then
-  run_job import "$IMPORT_TIMEOUT_SECONDS" ${mode:+"$mode"} || { code=$?; failed=true; say "import failed, exit $code" >&2; }
+  code=0
+  run_job import "$IMPORT_TIMEOUT_SECONDS" ${mode:+"$mode"} || code=$?
+  case $code in
+    0) ;;
+    "$NOTHING_DUE") say "nothing due this hour, done"; exit 0 ;;
+    # Every hour till .env is mended: without the embeddings, which would spend on each
+    "$CONFIG_ERROR") say "FAILED: the import stopped on its configuration (see above), no embeddings this hour" >&2; exit 1 ;;
+    *) failed=true; say "import failed, exit $code" >&2 ;;
+  esac
 else
   failed=true
   say "a deploy held the lock for $LOCK_WAIT_SECONDS s, import skipped" >&2

@@ -43,8 +43,8 @@ export interface SupplierStatus {
   stock: { variants: number };
   vectors: { photos: PhotoTotals; texts: TextTotals; lastRun: RunSummary | null };
   categories: { paths: number; pathsWithout: number; modelsWithout: number };
-  // When the nightly import reads it; isSetUp false: the card has not been saved yet, the import leaves it out
-  schedule: { isSetUp: boolean; isPaused: boolean; weekdays: number[] };
+  // When the import reads it; isSetUp false: the card has not been saved yet, the import leaves it out
+  schedule: { isSetUp: boolean; isPaused: boolean; weekdays: number[]; importHour: number };
 }
 
 export interface SuppliersOverview {
@@ -58,6 +58,8 @@ export interface SupplierSettings {
   isPaused: boolean;
   // ISO days, Monday 1
   weekdays: number[];
+  // Kyiv's, 0 to 23: the import starts at :17 of it (IMPORT_MINUTE)
+  importHour: number;
   // null for a supplier that takes no discount
   discountPercent: number | null;
   defaultDiscountPercent: number | null;
@@ -69,6 +71,7 @@ export interface SupplierSettings {
 export interface SettingsInput {
   isPaused: boolean;
   weekdays: number[];
+  importHour: number;
   discountPercent: number | null;
   notes: string | null;
 }

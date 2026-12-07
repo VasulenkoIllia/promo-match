@@ -8,11 +8,13 @@ import {
 import { Input } from "@/components/ui/input";
 import { Switch } from "@/components/ui/switch";
 import { Textarea } from "@/components/ui/textarea";
+import { FormSelect } from "@/components/erp/form-select";
 import {
-  draftOf, hasDiscount, invalidSettingsFields, MAX_NOTES_CHARS, type SettingsDraft, settingsInputOf, toggledDay,
+  draftOf, hasDiscount, IMPORT_HOURS, invalidSettingsFields, MAX_NOTES_CHARS, type SettingsDraft, settingsInputOf,
+  toggledDay,
 } from "@/core/supplier-settings";
 import type { SupplierSettings } from "@/core/suppliers-api";
-import { capitalized, settingsSaveErrorText, WEEKDAY_NAMES } from "@/core/suppliers-text";
+import { capitalized, importTimeText, settingsSaveErrorText, WEEKDAY_NAMES } from "@/core/suppliers-text";
 import { type ErrorText, errorTextFor } from "@/core/text";
 import { saveSupplierSettings } from "@/app/api";
 import { ErrorNote } from "@/app/ErrorNote";
@@ -20,6 +22,7 @@ import { ErrorNote } from "@/app/ErrorNote";
 type SaveState = { kind: "idle" } | { kind: "saving" } | { kind: "saved" } | { kind: "error"; error: ErrorText };
 
 const DAYS = [1, 2, 3, 4, 5, 6, 7];
+const HOUR_ITEMS = IMPORT_HOURS.map((hour) => ({ value: hour, label: importTimeText(hour) }));
 
 interface SupplierSettingsFormProps {
   code: string;
@@ -30,10 +33,11 @@ interface SupplierSettingsFormProps {
   onSaved: () => void;
 }
 
-// The admin's form on the supplier's card (decision 2026-11-29): the pause, the nights of the import, our discount and
-// the supplier's nuances. A refused field is said beside it and nothing is sent; the server checks the same bounds. The
-// fields stay open while a save goes (the kit's switch and checkboxes are no form controls a fieldset could close): a
-// change made meanwhile is kept, and the saved values come into the form only when nothing changed since.
+// The admin's form on the supplier's card (decisions 2026-11-29, 2026-12-07): the pause, the days and the hour of the
+// import, our discount and the supplier's nuances. A refused field is said beside it and nothing is sent; the server
+// checks the same bounds. The fields stay open while a save goes (the kit's switch and checkboxes are no form controls
+// a fieldset could close): a change made meanwhile is kept, and the saved values come into the form only when nothing
+// changed since.
 export function SupplierSettingsForm({ code, settings, discountNote, onSaved }: SupplierSettingsFormProps) {
   const { t } = useTranslation();
   const id = useId();
@@ -109,6 +113,22 @@ export function SupplierSettingsForm({ code, settings, discountNote, onSaved }: 
             ? <FieldError id={`${id}-days-hint`}>{t("supplier.weekdaysMissing")}</FieldError>
             : <FieldDescription id={`${id}-days-hint`}>{t("supplier.weekdaysHint")}</FieldDescription>}
         </FieldSet>
+        <Field>
+          <FieldLabel htmlFor={`${id}-hour`}>{t("supplier.importHour")}</FieldLabel>
+          <div className="max-w-32">
+            <FormSelect<number>
+              id={`${id}-hour`}
+              aria-describedby={`${id}-hour-hint`}
+              items={HOUR_ITEMS}
+              value={draft.importHour}
+              onValueChange={(importHour) => {
+                // The list says a pick of the hour it has as well: no change, and «Збережено.» stays
+                if (importHour !== draft.importHour) change({ importHour });
+              }}
+            />
+          </div>
+          <FieldDescription id={`${id}-hour-hint`}>{t("supplier.importHourHint")}</FieldDescription>
+        </Field>
         {isDiscounted ? (
           <Field data-invalid={isDiscountInvalid || undefined}>
             <FieldLabel htmlFor={`${id}-discount`}>{t("supplier.discount")}</FieldLabel>

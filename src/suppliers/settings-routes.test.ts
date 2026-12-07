@@ -48,7 +48,7 @@ afterEach(async () => {
 });
 
 const as = (token: string) => ({ cookie: `session=${token}` });
-const body = { isPaused: false, weekdays: [3, 1], discountPercent: 30, notes: " paid by invoice " };
+const body = { isPaused: false, weekdays: [3, 1], importHour: 7, discountPercent: 30, notes: " paid by invoice " };
 const put = (code: string, token: string, payload: unknown = body) =>
   app?.inject({ method: "PUT", url: `/api/admin/suppliers/${code}/settings`, headers: as(token), payload: payload as object });
 
@@ -72,9 +72,12 @@ describe("PUT /api/admin/suppliers/:code/settings", () => {
     app = buildApp({ auth, supplierSettings: settings.service });
     const response = await put("axpol", "admin");
     expect(response?.statusCode).toBe(200);
-    expect(response?.json()).toMatchObject({ isSetUp: true, weekdays: [1, 3], discountPercent: 30, notes: "paid by invoice", updatedBy: "boss" });
+    expect(response?.json()).toMatchObject({
+      isSetUp: true, weekdays: [1, 3], importHour: 7, discountPercent: 30, notes: "paid by invoice", updatedBy: "boss",
+    });
     expect(settings.saved).toEqual([{
-      code: "axpol", input: { isPaused: false, weekdays: [1, 3], discountPercent: 30, notes: "paid by invoice" }, userId: 1,
+      code: "axpol", input: { isPaused: false, weekdays: [1, 3], importHour: 7, discountPercent: 30, notes: "paid by invoice" },
+      userId: 1,
     }]);
   });
 
@@ -86,13 +89,15 @@ describe("PUT /api/admin/suppliers/:code/settings", () => {
   });
 
   // The discount makes the prices of the next import: a value out of range or where none applies is refused
-  it("refuses a discount out of range, a fraction, a discount the supplier does not take, no day and an unknown field", async () => {
+  it("refuses a discount out of range, a fraction, a discount the supplier does not take, no day, an hour out of the day and an unknown field", async () => {
     const settings = fakeSettings();
     app = buildApp({ auth, supplierSettings: settings.service });
     for (const payload of [
       { ...body, discountPercent: 100 }, { ...body, discountPercent: -1 }, { ...body, discountPercent: 12.5 },
       { ...body, weekdays: [] }, { ...body, weekdays: [0] }, { ...body, weekdays: [8] }, { ...body, extra: 1 },
-      { ...body, notes: "x".repeat(2001) }, { isPaused: false, weekdays: [1], discountPercent: 30 },
+      { ...body, notes: "x".repeat(2001) }, { isPaused: false, weekdays: [1], importHour: 1, discountPercent: 30 },
+      { ...body, importHour: 24 }, { ...body, importHour: -1 }, { ...body, importHour: 7.5 },
+      { isPaused: false, weekdays: [1], discountPercent: 30, notes: null },
     ]) {
       expect((await put("axpol", "admin", payload))?.statusCode).toBe(400);
     }

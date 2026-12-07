@@ -15,8 +15,8 @@ import { catalogParamsOf, EMPTY_CATALOG_FORM, EMPTY_CATALOG_STATE } from "@/core
 import { hasDiscount } from "@/core/supplier-settings";
 import type { SupplierCard, SupplierSettings } from "@/core/suppliers-api";
 import {
-  capitalized, catalogLines, categoryLines, type CellLine, importLines, scheduleLines, stockLines, supplierCardErrorText,
-  vectorLines, weekdaysText,
+  capitalized, catalogLines, categoryLines, type CellLine, importLines, importTimeText, scheduleLines, stockLines,
+  supplierCardErrorText, vectorLines, weekdaysText,
 } from "@/core/suppliers-text";
 import { errorTextFor } from "@/core/text";
 import { fetchSupplierCard } from "@/app/api";
@@ -68,6 +68,7 @@ function SettingsView({ settings, discountNote }: { settings: SupplierSettings; 
   const rows: [string, ReactNode][] = [
     [t("supplier.paused"), settings.isPaused ? t("supplier.pausedOn") : t("supplier.pausedOff")],
     [t("supplier.weekdays"), capitalized(weekdaysText(settings.weekdays))],
+    [t("supplier.importHour"), t("supplier.importHourView", { time: importTimeText(settings.importHour) })],
     ...(hasDiscount(settings) ? [[
       t("supplier.discount"),
       <>
@@ -138,7 +139,7 @@ function useCardRefresh(refresh: () => Promise<void>) {
   return { isRefreshing, refreshCard };
 }
 
-// One supplier's card (decision 2026-11-29): its state as in the suppliers' table, the settings of its nightly import,
+// One supplier's card (decision 2026-11-29): its state as in the suppliers' table, the settings of its import,
 // which an admin changes and a manager sees, and its last runs. Read fresh on each opening, and again after a save.
 export function SupplierPage() {
   const { t } = useTranslation();

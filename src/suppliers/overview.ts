@@ -11,7 +11,7 @@ import { type FreshRuns, freshStock } from "../search/store.js";
 import { type CardRuns, readCardRuns } from "./card.js";
 import { isRecord } from "./normalize.js";
 import {
-  ISO_WEEKDAYS, readSchedules, type SourceSchedule, type SupplierSettings, type SupplierSettingsService,
+  DEFAULT_IMPORT_HOUR, ISO_WEEKDAYS, readSchedules, type SourceSchedule, type SupplierSettings, type SupplierSettingsService,
 } from "./settings.js";
 
 export type RunStatus = "running" | "succeeded" | "failed";
@@ -64,8 +64,8 @@ export interface SupplierStatus {
   // Distinct English paths of active models; those no mapping covers; active models outside every shared category,
   // those without an English path included
   categories: { paths: number; pathsWithout: number; modelsWithout: number };
-  // When the nightly import reads it (src/suppliers/settings.ts): read fresh, so a saved card shows at once
-  schedule: { isSetUp: boolean; isPaused: boolean; weekdays: number[] };
+  // When the import reads it (src/suppliers/settings.ts): read fresh, so a saved card shows at once
+  schedule: { isSetUp: boolean; isPaused: boolean; weekdays: number[]; importHour: number };
 }
 
 export interface SuppliersOverview {
@@ -161,8 +161,9 @@ const NO_PHOTOS: PhotoTotals = { inScope: 0, ready: 0, failed: 0, pending: 0, th
 
 // A source without a settings row is paused every day, as the import takes it (src/suppliers/settings.ts)
 function scheduleOf(schedule: SourceSchedule | undefined): SupplierStatus["schedule"] {
-  return schedule ? { isSetUp: true, isPaused: schedule.isPaused, weekdays: schedule.weekdays }
-    : { isSetUp: false, isPaused: true, weekdays: [...ISO_WEEKDAYS] };
+  return schedule
+    ? { isSetUp: true, isPaused: schedule.isPaused, weekdays: schedule.weekdays, importHour: schedule.importHour }
+    : { isSetUp: false, isPaused: true, weekdays: [...ISO_WEEKDAYS], importHour: DEFAULT_IMPORT_HOUR };
 }
 
 export function supplierOverview(rows: OverviewRows, schedules: ReadonlyMap<string, SourceSchedule> = new Map()):

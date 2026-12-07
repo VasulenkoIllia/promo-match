@@ -105,6 +105,9 @@ model SourceSettings {
   // ISO days of the week in Europe/Kyiv, Monday 1; CHECK of migration source_settings: 1 to 7, at least one
   // No default: each row says its days (a default on a list column reads back as drift to Prisma)
   weekdays        Int[]    @db.SmallInt
+  // The hour in Europe/Kyiv the import reads the source from, 0 to 23 (CHECK); the job runs every hour at :17
+  // (src/suppliers/settings.ts, nightlyPlan). 1 for the rows of before: the night run at 01:17 they had
+  importHour      Int      @default(1) @map("import_hour") @db.SmallInt
   // A whole percent, 0 to 99 (CHECK); null for a supplier whose adapter takes none (src/suppliers/registry.ts)
   discountPercent Int?     @map("discount_percent") @db.SmallInt
   // Up to 2000 characters (CHECK)

@@ -92,16 +92,17 @@ describe("supplierOverview", () => {
         lastRun: { status: "succeeded", startedAt: EARLIER.toISOString(), finishedAt: EARLIER.toISOString() },
       },
       categories: { paths: 211, pathsWithout: 1, modelsWithout: 4 },
-      schedule: { isSetUp: false, isPaused: true, weekdays: [1, 2, 3, 4, 5, 6, 7] },
+      schedule: { isSetUp: false, isPaused: true, weekdays: [1, 2, 3, 4, 5, 6, 7], importHour: 1 },
     });
     expect(macma?.catalog).toEqual({ models: 1192, variants: 0, photos: 0 });
   });
 
-  it("shows each supplier's nightly days and pause from its settings", () => {
-    const schedules = new Map([["macma", { isPaused: false, weekdays: [1, 4], discountPercent: null }]]);
+  it("shows each supplier's import days, hour and pause from its settings", () => {
+    const schedules = new Map([["macma", { isPaused: false, weekdays: [1, 4], importHour: 7, discountPercent: null }]]);
     const overview = supplierOverview(rows(), schedules);
     expect(overview.suppliers.map((supplier) => supplier.schedule)).toEqual([
-      { isSetUp: false, isPaused: true, weekdays: [1, 2, 3, 4, 5, 6, 7] }, { isSetUp: true, isPaused: false, weekdays: [1, 4] },
+      { isSetUp: false, isPaused: true, weekdays: [1, 2, 3, 4, 5, 6, 7], importHour: 1 },
+      { isSetUp: true, isPaused: false, weekdays: [1, 4], importHour: 7 },
     ]);
   });
 

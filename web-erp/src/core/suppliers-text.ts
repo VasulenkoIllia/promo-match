@@ -98,17 +98,32 @@ export const WEEKDAY_NAMES: Readonly<Record<number, { short: string; long: strin
   7: { short: "Нд", long: "неділя" },
 };
 const ALL_DAYS = 7;
+// The minute of each hour the server's cron starts the import at (docs/deployment.md, «Розклад»)
+const IMPORT_MINUTE = 17;
 
 export function weekdaysText(weekdays: number[]): string {
-  if (weekdays.length >= ALL_DAYS) return "щоночі";
-  return `вночі на ${weekdays.map((day) => WEEKDAY_NAMES[day]?.short ?? String(day)).join(", ")}`;
+  if (weekdays.length >= ALL_DAYS) return "щодня";
+  return weekdays.map((day) => WEEKDAY_NAMES[day]?.short ?? String(day)).join(", ");
 }
 
-// The nightly import of the supplier in a line of the table; a pause and a card not saved need someone's attention
+// When the import of an hour starts, Kyiv's: 07:17
+export function importTimeText(hour: number): string {
+  return `${String(hour).padStart(2, "0")}:${IMPORT_MINUTE}`;
+}
+
+// «об одинадцятій» before the vowel, «о» before every other hour
+const ELEVEN = 11;
+
+function scheduleText(weekdays: number[], importHour: number): string {
+  return `${weekdaysText(weekdays)} ${importHour === ELEVEN ? "об" : "о"} ${importTimeText(importHour)}`;
+}
+
+// The import of the supplier in a line of the table; a pause and a card not saved need someone's attention
 export function scheduleLines({ schedule }: SupplierStatus): CellLine[] {
-  if (!schedule.isSetUp) return [line("Не налаштовано: вночі не оновлюється", true)];
-  if (schedule.isPaused) return [line("На паузі", true), line(`Коли відновити: ${weekdaysText(schedule.weekdays)}`)];
-  return [line(capitalized(weekdaysText(schedule.weekdays)))];
+  if (!schedule.isSetUp) return [line("Не налаштовано: за розкладом не оновлюється", true)];
+  const when = scheduleText(schedule.weekdays, schedule.importHour);
+  if (schedule.isPaused) return [line("На паузі", true), line(`Коли відновити: ${when}`)];
+  return [line(capitalized(when))];
 }
 
 function durationText(startedAt: string, finishedAt: string | null): string {

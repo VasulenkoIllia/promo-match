@@ -29,6 +29,9 @@ RUN ./node_modules/.bin/prisma version
 
 # Runtime stage: production dependencies and compiled code only, as the unprivileged node user.
 FROM node:26-alpine
+# The import picks the suppliers due this hour (src/worker.ts): deploy/nightly.sh runs an image without this label at
+# the night hour only
+LABEL promo-match.import-schedule=hourly
 ENV NODE_ENV=production
 ENV HOST=0.0.0.0
 WORKDIR /app

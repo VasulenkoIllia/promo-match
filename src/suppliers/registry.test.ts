@@ -23,7 +23,7 @@ describe("adapterFor", () => {
   it("gives Axpol and Blue Collection the discount of their settings, and no discount to the others", () => {
     for (const name of ["AXPOL_LOGIN", "AXPOL_PASSWORD", "AXPOL_API_KEY", "BLUECOLLECTION_USERNAME", "BLUECOLLECTION_PASSWORD",
       "MIDOCEAN_API_KEY"]) vi.stubEnv(name, "x");
-    const schedule = { isPaused: false, weekdays: [1], discountPercent: 30 };
+    const schedule = { isPaused: false, weekdays: [1], importHour: 1, discountPercent: 30 };
     expect(adapterFor("axpol", schedule).discountPercent).toBe(30);
     expect(adapterFor("axpol").discountPercent).toBe(25);
     expect(adapterFor("bluecollection", schedule).discountPercent).toBe(30);

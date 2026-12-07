@@ -3,16 +3,16 @@ import { draftOf, hasDiscount, invalidSettingsFields, settingsInputOf, toggledDa
 import type { SupplierSettings } from "./suppliers-api";
 
 const settings = (patch: Partial<SupplierSettings> = {}): SupplierSettings => ({
-  isSetUp: true, isPaused: false, weekdays: [5, 1], discountPercent: 25, defaultDiscountPercent: 25, notes: null,
+  isSetUp: true, isPaused: false, weekdays: [5, 1], importHour: 7, discountPercent: 25, defaultDiscountPercent: 25, notes: null,
   updatedAt: null, updatedBy: null, ...patch,
 });
 
 describe("draftOf and settingsInputOf", () => {
   it("puts the days in order and sends back what was typed, an empty note as none", () => {
     const draft = draftOf(settings());
-    expect(draft).toEqual({ isPaused: false, weekdays: [1, 5], discount: "25", notes: "" });
-    expect(settingsInputOf({ ...draft, discount: " 30 ", notes: "  " }, true))
-      .toEqual({ isPaused: false, weekdays: [1, 5], discountPercent: 30, notes: null });
+    expect(draft).toEqual({ isPaused: false, weekdays: [1, 5], importHour: 7, discount: "25", notes: "" });
+    expect(settingsInputOf({ ...draft, importHour: 0, discount: " 30 ", notes: "  " }, true))
+      .toEqual({ isPaused: false, weekdays: [1, 5], importHour: 0, discountPercent: 30, notes: null });
     expect(settingsInputOf({ ...draft, notes: " Знижка лише від 100 шт. " }, true).notes).toBe("Знижка лише від 100 шт.");
   });
 

@@ -4,12 +4,15 @@ import type { SettingsInput, SupplierSettings } from "./suppliers-api";
 
 // The API's bounds (src/suppliers/settings.ts)
 export const MAX_NOTES_CHARS = 2000;
+// The hours of a day, Kyiv's, the import may start at
+export const IMPORT_HOURS: readonly number[] = Array.from({ length: 24 }, (_, hour) => hour);
 const DISCOUNT = /^\d{1,2}$/;
 
 export interface SettingsDraft {
   isPaused: boolean;
   // ISO days, Monday 1, in order
   weekdays: number[];
+  importHour: number;
   // As typed; only a supplier with a discount of ours has the field
   discount: string;
   notes: string;
@@ -21,6 +24,7 @@ export function draftOf(settings: SupplierSettings): SettingsDraft {
   return {
     isPaused: settings.isPaused,
     weekdays: [...settings.weekdays].sort((a, b) => a - b),
+    importHour: settings.importHour,
     discount: settings.discountPercent === null ? "" : String(settings.discountPercent),
     notes: settings.notes ?? "",
   };
@@ -50,6 +54,7 @@ export function settingsInputOf(draft: SettingsDraft, isDiscounted: boolean): Se
   return {
     isPaused: draft.isPaused,
     weekdays: draft.weekdays,
+    importHour: draft.importHour,
     discountPercent: isDiscounted ? Number(draft.discount.trim()) : null,
     notes: notes ? notes : null,
   };

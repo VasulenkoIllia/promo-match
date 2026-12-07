@@ -2,7 +2,8 @@ import { describe, expect, it } from "vitest";
 import type { SupplierStatus } from "./suppliers-api";
 import type { RunView } from "./suppliers-api";
 import {
-  catalogLines, categoryLines, importLines, runResultText, runTimeText, scheduleLines, stockLines, vectorLines, weekdaysText,
+  catalogLines, categoryLines, importLines, importTimeText, runResultText, runTimeText, scheduleLines, stockLines, vectorLines,
+  weekdaysText,
 } from "./suppliers-text";
 import { formatNumber as n } from "./text";
 import { momentText } from "./users-text";
@@ -28,7 +29,7 @@ function supplier(overrides: Partial<SupplierStatus> = {}): SupplierStatus {
       lastRun: { status: "succeeded", startedAt: EARLIER, finishedAt: EARLIER },
     },
     categories: { paths: 214, pathsWithout: 0, modelsWithout: 0 },
-    schedule: { isSetUp: true, isPaused: false, weekdays: [1, 2, 3, 4, 5, 6, 7] },
+    schedule: { isSetUp: true, isPaused: false, weekdays: [1, 2, 3, 4, 5, 6, 7], importHour: 1 },
     ...overrides,
   };
 }
@@ -128,14 +129,22 @@ describe("categoryLines", () => {
 });
 
 describe("scheduleLines", () => {
-  it("says every night, some nights, a pause and a card not saved, the last two marked", () => {
-    expect(texts(scheduleLines(supplier()))).toEqual(["Щоночі"]);
-    expect(texts(scheduleLines(supplier({ schedule: { isSetUp: true, isPaused: false, weekdays: [1, 4] } })))).toEqual(["Вночі на Пн, Чт"]);
-    const paused = scheduleLines(supplier({ schedule: { isSetUp: true, isPaused: true, weekdays: [1, 2, 3, 4, 5, 6, 7] } }));
+  it("says every day, some days with the time, a pause and a card not saved, the last two marked", () => {
+    expect(texts(scheduleLines(supplier()))).toEqual(["Щодня о 01:17"]);
+    const someDays = { isSetUp: true, isPaused: false, weekdays: [1, 4], importHour: 7 };
+    expect(texts(scheduleLines(supplier({ schedule: someDays })))).toEqual(["Пн, Чт о 07:17"]);
+    const paused = scheduleLines(supplier({
+      schedule: { isSetUp: true, isPaused: true, weekdays: [1, 2, 3, 4, 5, 6, 7], importHour: 14 },
+    }));
     expect(warned(paused)).toEqual(["На паузі"]);
-    expect(texts(paused)[1]).toBe("Коли відновити: щоночі");
-    expect(warned(scheduleLines(supplier({ schedule: { isSetUp: false, isPaused: true, weekdays: [1] } })))).toHaveLength(1);
-    expect(weekdaysText([6, 7])).toBe("вночі на Сб, Нд");
+    expect(texts(paused)[1]).toBe("Коли відновити: щодня о 14:17");
+    const notSetUp = { isSetUp: false, isPaused: true, weekdays: [1], importHour: 1 };
+    expect(warned(scheduleLines(supplier({ schedule: notSetUp })))).toHaveLength(1);
+    expect(weekdaysText([6, 7])).toBe("Сб, Нд");
+    const eleven = { isSetUp: true, isPaused: false, weekdays: [2], importHour: 11 };
+    expect(texts(scheduleLines(supplier({ schedule: eleven })))).toEqual(["Вт об 11:17"]);
+    expect(importTimeText(0)).toBe("00:17");
+    expect(importTimeText(23)).toBe("23:17");
   });
 });
 
