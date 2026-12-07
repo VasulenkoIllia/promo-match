@@ -82,10 +82,15 @@ describe("normalizeMacmaFeed", () => {
     BILDNAME: photos, DRUCK1: "T1", NETTOPREIS: "0.07", LIEFERZEIT: "5", UPSELLING: "1062006  |1112801 ",
   });
 
+  const stock = (records: Record<string, string>[]) => ({
+    tag: "STOCK_MACMA", dataSet: { records, unreadRecords: 0, repairedValues: 0 }, updatedAt: null, readAt: "2026-12-07T03:37:32.000Z",
+  });
+
   it("groups the variants by INTERNETNR and keeps only the photos the archive has", () => {
     const catalog = normalizeMacmaFeed({
       source: "macma", feed: "macma", photoNames: new Set(["1261803.jpg", "1261804.jpg"]),
       dataSet: { records: [record("1261804", "1261804"), record("1261803", "1261803|1261803_9")], unreadRecords: 0, repairedValues: 0 },
+      stock: stock([]),
     });
     const [model] = catalog.models;
     expect(catalog.models).toHaveLength(1);
@@ -99,6 +104,24 @@ describe("normalizeMacmaFeed", () => {
     ]);
     expect(model?.variants.map((variant) => [variant.sku, variant.colorCode, variant.stock])).toEqual([["1261803", "03", null], ["1261804", "04", null]]);
     expect(model?.variants[0]?.attributes).toEqual({ LIEFERZEIT: "5", UPSELLING: ["1062006", "1112801"] });
-    expect(catalog.checks).toEqual({ "photos not in the archive": 1 });
+    expect(catalog.checks).toEqual({ "photos not in the archive": 1, "variants without a stock record": 2 });
+  });
+
+  // Owner's choice 2026-12-07: one record to one variant by ARTIKELNR as written, the base code's not taken for F or H
+  it("joins the stock file by ARTIKELNR alone, case and all, and counts what is left on either side", () => {
+    const totals = { KW1: "50", STOCK1: "5", KW2: "51", STOCK2: "5", KW3: "52", STOCK3: "5", KW4: "53", STOCK4: "5" };
+    const catalog = normalizeMacmaFeed({
+      source: "macma", feed: "macma", photoNames: new Set(["1261803.jpg", "1261803F.jpg"]),
+      dataSet: { records: [record("1261803", "1261803"), record("1261803F", "1261803F")], unreadRecords: 0, repairedValues: 0 },
+      stock: stock([
+        { ARTIKELNR: "1261803", ...totals, NEAR_FUTURE: "5", FUTURE: "5", RESERVATION: "0" },
+        { ARTIKELNR: "1261803f", ...totals, NEAR_FUTURE: "5", FUTURE: "5", RESERVATION: "0" },
+      ]),
+    });
+    expect(catalog.models[0]?.variants.map((variant) => [variant.sku, variant.stock?.inStock ?? null]))
+      .toEqual([["1261803", 5], ["1261803F", null]]);
+    expect(catalog.raw.map((raw) => [raw.feed, raw.externalId])).toEqual([["macma", "1261803"], ["macma", "1261803F"], ["STOCK_MACMA", "1261803"]]);
+    expect(catalog.checks).toEqual({ "variants without a stock record": 1, "stock records without a variant": 1 });
+    expect(catalog.fetched).toMatchObject({ macma: 2, STOCK_MACMA: 2 });
   });
 });

@@ -1,15 +1,16 @@
 // The DataSet feeds of Macma and Easy Gifts in the shared model (docs/integrations.md, «Macma і Easy Gifts»): one flat
 // record per variant (ARTIKELNR), the model is INTERNETNR. Both brands write the same 120 fields, so one normalizer
-// serves both. No stock in either feed (owner's decision 2026-11-05: imported without it, the delivery time LIEFERZEIT
-// stays in the variant's attributes). Photos are entries of the brand's ZIP archive (./archive.ts), kept only when the
-// archive has them.
+// serves both. No stock in either feed: it comes from the brand's stock file (./stock.ts, owner's choice 2026-12-07),
+// the delivery time LIEFERZEIT stays in the variant's attributes. Photos are entries of the brand's ZIP archive
+// (./archive.ts), kept only when the archive has them.
 import { Checks, compareCodes, hasLeftoverEntity, uniqueRecords, weightInGrams } from "../checks.js";
 import { cleanText, localized, parseMinQuantity, rawRecords, restOf } from "../normalize.js";
-import type { Localized, ModelInput, NormalizedCatalog, PhotoInput, PriceInput, VariantInput } from "../types.js";
+import type { Localized, ModelInput, NormalizedCatalog, PhotoInput, PriceInput, StockInput, VariantInput } from "../types.js";
 import { type ArchiveSource, archivePhotoUrl } from "./archive.js";
 import type { DataSet } from "./dataset.js";
 import { COUNTRIES, macmaPrintTechniques, MATERIALS_EN } from "./dictionaries.js";
 import { kindOf } from "./kinds.js";
+import { type StockFile, stockFileWarning, variantStocks } from "./stock.js";
 
 // Not in the feed: the supplier is German and its price lists are in EUR (docs/integrations.md)
 const CURRENCY = "EUR";
@@ -50,6 +51,7 @@ export interface MacmaFeed {
   dataSet: DataSet;
   // The entries of the source's photo archive
   photoNames: ReadonlySet<string>;
+  stock: StockFile;
 }
 
 type Row = Record<string, unknown>;
@@ -131,7 +133,8 @@ function attributesOf(row: Row): Record<string, unknown> {
   return { ...restOf(row, MAPPED_FIELDS), ...(related.length ? { UPSELLING: related } : {}) };
 }
 
-function variantOf(sku: string, code: string, row: Row, feed: MacmaFeed, photos: Map<string, PhotoInput>, checks: Checks): VariantInput {
+function variantOf(sku: string, code: string, row: Row, feed: MacmaFeed, stocks: ReadonlyMap<string, StockInput>,
+  photos: Map<string, PhotoInput>, checks: Checks): VariantInput {
   const names = (cleanText(row.BILDNAME) ?? "").split(LIST_MARK).map((name) => name.trim()).filter(Boolean);
   let position = 0;
   for (const name of names) {
@@ -160,14 +163,15 @@ function variantOf(sku: string, code: string, row: Row, feed: MacmaFeed, photos:
     color: { ...(english ? { en: english } : {}), ...(german ? { de: german } : {}) },
     colorCode: sku.startsWith(code) && sku.length > code.length ? sku.slice(code.length) : null,
     colorGroup: null, size: null, status: null, offer: null, printing: null, attributes: attributesOf(row), prices,
-    stock: null,
+    stock: stocks.get(sku) ?? null,
   };
 }
 
-function modelOf(code: string, group: [string, Row][], feed: MacmaFeed, checks: Checks): ModelInput {
+function modelOf(code: string, group: [string, Row][], feed: MacmaFeed, stocks: ReadonlyMap<string, StockInput>,
+  checks: Checks): ModelInput {
   const [, first] = group[0] ?? ["", {}];
   const photos = new Map<string, PhotoInput>();
-  const variants = group.map(([sku, row]) => variantOf(sku, code, row, feed, photos, checks));
+  const variants = group.map(([sku, row]) => variantOf(sku, code, row, feed, stocks, photos, checks));
   const name = localized({ en: first.HEADLINE_EN, de: first.HEADLINE_DE, pl: first.HEADLINE_PL });
   const path = categoryPath(first, name.en, checks, code);
   const country = cleanText(first.URSPRLAND);
@@ -194,6 +198,7 @@ export function normalizeMacmaFeed(feed: MacmaFeed): NormalizedCatalog {
   for (let index = 0; index < feed.dataSet.unreadRecords; index += 1) checks.add(`${feed.feed} records with content not read`);
   for (let index = 0; index < feed.dataSet.repairedValues; index += 1) checks.add("values with double-encoded UTF-8, repaired");
   const variants = uniqueRecords(feed.dataSet.records, "ARTIKELNR", new Set(), `${feed.feed} records`, checks);
+  const stock = variantStocks(feed.stock, variants.map(([sku]) => sku), checks);
   const groups = new Map<string, [string, Row][]>();
   for (const [sku, row] of variants.sort(([left], [right]) => compareCodes(left, right))) {
     const code = cleanText(row.INTERNETNR);
@@ -204,14 +209,17 @@ export function normalizeMacmaFeed(feed: MacmaFeed): NormalizedCatalog {
     groups.set(code, [...(groups.get(code) ?? []), [sku, row]]);
   }
   const models = [...groups].sort(([left], [right]) => compareCodes(left, right))
-    .map(([code, group]) => modelOf(code, group, feed, checks));
+    .map(([code, group]) => modelOf(code, group, feed, stock.stocks, checks));
   return {
     models,
     techniques: [],
-    raw: rawRecords(feed.feed, new Map(variants)),
-    fetched: { [feed.feed]: feed.dataSet.records.length, models: models.length, "archive entries": feed.photoNames.size },
+    raw: [...rawRecords(feed.feed, new Map(variants)), ...rawRecords(feed.stock.tag, stock.records)],
+    fetched: {
+      [feed.feed]: feed.dataSet.records.length, [feed.stock.tag]: feed.stock.dataSet.records.length, models: models.length,
+      "archive entries": feed.photoNames.size,
+    },
     checks: checks.counts,
     examples: checks.examples,
-    warnings: [],
+    warnings: [stockFileWarning(feed.stock)].filter((warning) => warning !== undefined),
   };
 }

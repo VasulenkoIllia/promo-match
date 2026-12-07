@@ -557,8 +557,8 @@ export interface SourceOption {
   name: string;
   // The search and the catalogue list the sources of their scope (src/search/scope.ts)
   kind: SourceKind;
-  // false: no active variant has fresh stock, so minStock leaves out every model of the source (Macma and Easy Gifts,
-  // whose feeds have none, 2026-11-05)
+  // false: no active variant has fresh stock, so minStock leaves out every model of the source (Macma and Easy Gifts
+  // till their stock files, 2026-12-07)
   hasStock: boolean;
 }
 

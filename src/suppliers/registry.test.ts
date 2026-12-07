@@ -42,6 +42,11 @@ describe("adapterFor", () => {
     vi.stubEnv("EASYGIFTS_FEED_URL", "shop.example/easy.xml");
     expect(() => adapterFor("easygifts")).toThrow("EASYGIFTS_FEED_URL is not a URL");
     vi.stubEnv("MACMA_FEED_URL", "https://shop.example/import/macma/macma.xml");
+    vi.stubEnv("MACMA_STOCK_URL", "");
+    expect(() => adapterFor("macma")).toThrow("MACMA_STOCK_URL is not set");
+    vi.stubEnv("MACMA_STOCK_URL", "http://shop.example/import/macma/stock.xml");
+    expect(() => adapterFor("macma")).toThrow("MACMA_STOCK_URL must be an https address without a login");
+    vi.stubEnv("MACMA_STOCK_URL", "https://shop.example/import/macma/stock.xml");
     expect(adapterFor("macma").source.code).toBe("macma");
   });
 

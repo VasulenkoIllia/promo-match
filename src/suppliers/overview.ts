@@ -58,7 +58,7 @@ export interface SupplierStatus {
   lastImport: ImportSummary | null;
   // The last import that succeeded: the search takes stock and the minStock filter by it
   lastSucceededAt: string | null;
-  // Active variants with a fresh stock row; 0 for a feed without stock (Macma and Easy Gifts)
+  // Active variants with a fresh stock row; 0 for a feed without stock (Macma and Easy Gifts till 2026-12-07)
   stock: { variants: number };
   vectors: { photos: PhotoTotals; texts: TextTotals; lastRun: RunSummary | null };
   // Distinct English paths of active models; those no mapping covers; active models outside every shared category,

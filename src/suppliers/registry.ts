@@ -10,8 +10,8 @@ import { axpolAdapter } from "./axpol/adapter.js";
 import { bluecollectionAdapter } from "./bluecollection/adapter.js";
 import { AXPOL_DISCOUNT_PERCENT, BLUECOLLECTION_DISCOUNT_PERCENT } from "./discounts.js";
 import { inspirionAdapter } from "./inspirion/adapter.js";
-import { easygiftsAdapter, macmaAdapter } from "./macma/adapter.js";
-import { FEED_URL_VARIABLES, feedUrl } from "./macma/api.js";
+import { easygiftsAdapter, type FeedUrls, macmaAdapter } from "./macma/adapter.js";
+import { FEED_URL_VARIABLES, feedUrl, STOCK_URL_VARIABLES } from "./macma/api.js";
 import { ArchiveReader, archivePhotoFetch } from "./macma/archive.js";
 import type { UrlFetch } from "./http.js";
 import { makitoAdapter } from "./makito/adapter.js";
@@ -47,15 +47,24 @@ export function adapterFor(code: SupplierCode, schedule?: SourceSchedule): Suppl
     case "makito":
       return makitoAdapter(makitoCredentials());
     case "macma":
-      return macmaAdapter(feedUrl(FEED_URL_VARIABLES.macma, required(FEED_URL_VARIABLES.macma)));
+      return macmaAdapter(macmaUrls(code));
     case "easygifts":
-      return easygiftsAdapter(feedUrl(FEED_URL_VARIABLES.easygifts, required(FEED_URL_VARIABLES.easygifts)));
+      return easygiftsAdapter(macmaUrls(code));
     // Read daily with the others (owner's decision 2026-11-09); ANDA_FEED_DIR reads saved files away from the server
     case "anda":
       return andaAdapter(andaSource(
         process.env.ANDA_FEED_DIR || undefined, () => required("ANDA_FEED_TOKEN"), process.env.NODE_ENV === "production",
       ));
   }
+}
+
+// The catalogue and stock feeds of Macma or Easy Gifts: both are required, the stock is read every night with the
+// catalogue (owner's choice 2026-12-07)
+function macmaUrls(code: "macma" | "easygifts"): FeedUrls {
+  return {
+    catalog: feedUrl(FEED_URL_VARIABLES[code], required(FEED_URL_VARIABLES[code])),
+    stock: feedUrl(STOCK_URL_VARIABLES[code], required(STOCK_URL_VARIABLES[code])),
+  };
 }
 
 export function makitoCredentials(): Credentials {
