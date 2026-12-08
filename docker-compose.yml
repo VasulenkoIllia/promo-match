@@ -107,7 +107,12 @@ services:
     stop_grace_period: 60s
     security_opt:
       - no-new-privileges:true
-    mem_limit: ${DB_MEM_LIMIT:-2g}
+    # The whole database has to fit into the file cache of this container: a search through the index reads most of the
+    # photo HNSW index, and an exact list reads the vectors themselves. Under 2g, with 3.4 GB of data (prod, 2026-12-08),
+    # the kernel kept evicting pages: one photo list took 1.6-6.0 s there, 69-88% of it reading from disk, against
+    # 0.35-0.65 s on the dev copy. shared_buffers stays the default: the cache is the kernel's, as on the dev copy.
+    # To be raised before the data outgrows it (docs/deployment.md, «Пам'ять бази»).
+    mem_limit: ${DB_MEM_LIMIT:-5g}
     # Parallel queries and index builds work in shared memory: Docker's 64 MB ends an HNSW build with
     # "could not resize shared memory segment" (seen on the dev copy, 2026-11-07)
     shm_size: 256m
