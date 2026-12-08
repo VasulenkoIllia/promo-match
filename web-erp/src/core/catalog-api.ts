@@ -2,6 +2,7 @@
 // src/catalog/store.ts and request.ts rather than imported. No paid call: a page is a few reads of the database.
 import {
   call, JSON_HEADERS, type OfferKind, type PriceTerms, type ResultVariant, type SearchFilters, type SourceKind, type SourceScope,
+  type TextLanguage,
 } from "./api";
 
 const CATALOG_TIMEOUT_MS = 20_000;
@@ -35,8 +36,11 @@ export interface CatalogItem {
   modelId: number;
   source: CatalogSource;
   code: string;
+  // German where the source gives it, as SearchResult's; the languages absent from a server of before it
   name: string | null;
   category: string[];
+  textLanguage?: TextLanguage;
+  categoryLanguage?: TextLanguage;
   isActive: boolean;
   photo: CatalogPhoto | null;
   variants: number;
@@ -63,9 +67,12 @@ export interface CatalogModel {
   modelId: number;
   source: CatalogSource;
   code: string;
+  // German where the source gives it, as SearchResult's; the languages absent from a server of before it
   name: string | null;
   description: string | null;
   material: string | null;
+  textLanguage?: TextLanguage;
+  categoryLanguage?: TextLanguage;
   brand: string | null;
   dimensions: string | null;
   weightGrams: string | null;

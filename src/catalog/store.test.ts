@@ -8,14 +8,14 @@ vi.mock("../config.js", () => ({ ConfigError: class extends Error {}, required: 
 describe("catalogItem", () => {
   const row = {
     modelId: 4, sourceCode: "axpol", sourceName: "Axpol", sourceKind: "supplier" as const, code: "V0001", name: "Pen", category: ["WRITING", "pens"],
-    isActive: true, photoUrl: "https://cdn.example/1.jpg", thumbSha256: null, variants: 3, stock: 120, offers: ["sale", "promotion"],
+    textLanguage: "de" as const, categoryLanguage: "en" as const, isActive: true, photoUrl: "https://cdn.example/1.jpg", thumbSha256: null, variants: 3, stock: 120, offers: ["sale", "promotion"],
     priceAmount: "0.5500", priceCurrency: "EUR", priceMinQuantity: 1,
   };
 
   it("gives the lowest price with its lot, the stock and the offers in order", () => {
     expect(catalogItem(row)).toEqual({
       modelId: 4, source: { code: "axpol", name: "Axpol", kind: "supplier" }, code: "V0001", name: "Pen", category: ["WRITING", "pens"],
-      isActive: true, photo: { url: "https://cdn.example/1.jpg", thumbUrl: null }, variants: 3,
+      textLanguage: "de", categoryLanguage: "en", isActive: true, photo: { url: "https://cdn.example/1.jpg", thumbUrl: null }, variants: 3,
       price: { amount: "0.5500", currency: "EUR", minQuantity: 1 }, stock: 120, offers: ["promotion", "sale"],
     });
   });

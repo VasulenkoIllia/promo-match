@@ -9,7 +9,7 @@ import type { ConditionMatch, ConfidenceLevel, Grade, Match, ModelLink, SearchRe
 import { askedMatches, categoryLine, photoSrc, variantSummary } from "@/core/format";
 import { conditionText, confidenceText, matchedCodeText, offerText, stockText } from "@/core/text";
 import { useWords } from "@/core/words";
-import { CompetitorBadge, textLang } from "@/catalog/CatalogItemCard";
+import { CompetitorBadge } from "@/catalog/CatalogItemCard";
 import { ModelMatches } from "@/catalog/ModelMatches";
 import { ModelLinks } from "./ModelLinks";
 import { CardPrices } from "./PriceLadder";
@@ -164,7 +164,7 @@ export const ResultCard = memo(function ResultCard({ result, grade, links, quant
           {result.matchedCode
             ? <p className="text-foreground">{matchedCodeText(words, result.matchedCode, matchedColor(result), result.matchedCodeModels)}</p>
             : null}
-          {category ? <p lang={textLang(result.source)} className="truncate" title={category}>{category}</p> : null}
+          {category ? <p lang={result.categoryLanguage} className="truncate" title={category}>{category}</p> : null}
           <p>{summary.stock === null ? t("results.noStock") : stockText(words, summary.stock, summary.hasUnknownStock)}</p>
           {competitorTerms ? <p>{competitorTerms}</p> : null}
         </>

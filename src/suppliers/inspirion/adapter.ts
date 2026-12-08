@@ -5,6 +5,8 @@ import { normalizeInspirion } from "./normalize.js";
 const BYTES_PER_MB = 1_048_576;
 const FEEDS = {
   products: { name: "products", path: "v2/products", query: { language: "en" } },
+  // Its texts for the screen (src/suppliers/languages.ts): about 17 MB, as the English one
+  productsDe: { name: "products de", path: "v2/products", query: { language: "de" } },
   stock: { name: "stock", path: "v1/stock", query: {} },
   pricelist: { name: "pricelist", path: "v2/pricelist", query: {} },
 } satisfies Record<string, InspirionFeed>;
@@ -15,10 +17,12 @@ async function fetchCatalog(apiKey: string, context: FetchContext): Promise<Cata
   const files: Record<string, unknown> = {};
   for (const [name, feed] of Object.entries(FEEDS)) {
     const file = await client.read(feed);
-    context.log(`inspirion ${name}: ${(file.bytes / BYTES_PER_MB).toFixed(1)} MB`);
+    context.log(`inspirion ${feed.name}: ${(file.bytes / BYTES_PER_MB).toFixed(1)} MB`);
     files[name] = file.json;
   }
-  const snapshot = normalizeInspirion({ products: files.products, stock: files.stock, pricelist: files.pricelist });
+  const snapshot = normalizeInspirion({
+    products: files.products, productsDe: files.productsDe, stock: files.stock, pricelist: files.pricelist,
+  });
   return { ...snapshot, isComplete: true };
 }
 

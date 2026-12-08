@@ -6,7 +6,7 @@ import { ProductCard } from "@/components/erp/product-grid";
 import { StatusBadge } from "@/components/erp/status-badge";
 import { Badge } from "@/components/ui/badge";
 import { buttonVariants } from "@/components/ui/button";
-import type { CatalogItem, CatalogPhoto, CatalogSource } from "@/core/catalog-api";
+import type { CatalogItem, CatalogPhoto } from "@/core/catalog-api";
 import { photoSrc } from "@/core/format";
 import { capitalized } from "@/core/suppliers-text";
 import { offerName, priceText, stockText } from "@/core/text";
@@ -20,11 +20,6 @@ export function galleryPhoto(photo: CatalogPhoto & { urlLarge?: string | null })
 
 export function itemPriceText(words: Words, item: CatalogItem, lowest: (price: string) => string): string {
   return item.price ? lowest(priceText(words, item.price)) : capitalized(words.t("results.noPrice"));
-}
-
-// The language of a model's texts: the suppliers' are English, a competitor's site writes German (stage 8)
-export function textLang(source: CatalogSource): string {
-  return source.kind === "competitor" ? "de" : "en";
 }
 
 export function CompetitorBadge() {
@@ -71,7 +66,7 @@ export const CatalogItemCard = memo(function CatalogItemCard({ item, href }: Cat
       eyebrow={`${item.source.name} · ${item.code}`}
       description={
         <>
-          {item.category.length ? <p lang={textLang(item.source)}>{item.category.join(" > ")}</p> : null}
+          {item.category.length ? <p lang={item.categoryLanguage}>{item.category.join(" > ")}</p> : null}
           <p>{itemStockText(words, item)}</p>
           <p>{capitalized(t("results.variants", { count: item.variants }))}</p>
         </>

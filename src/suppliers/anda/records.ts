@@ -1,4 +1,4 @@
-// The records of the four Anda Present feeds the import reads, out of their XML nodes (./xml.ts) as plain data: texts as
+// The records of the Anda Present feeds the import reads, out of their XML nodes (./xml.ts) as plain data: texts as
 // the feed writes them, lists as arrays, the whole record beside for raw_record. Field names are those of the live files
 // of 2026-11-09, which differ from the manual's in places (docs/integrations.md). Pure.
 import { isRecord } from "../normalize.js";
@@ -6,6 +6,7 @@ import { child, listOf, plainOf, textOf, type FeedShape, type XmlNode } from "./
 
 export const FEED_SHAPES = {
   products: { root: "products", record: "product" },
+  productsDe: { root: "products", record: "product" },
   prices: { root: "prices", record: "price" },
   inventories: { root: "inventories", record: "record" },
   labeling: { root: "labelings", record: "labeling" },

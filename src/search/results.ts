@@ -2,6 +2,7 @@
 // matched (or its cover when only its text did) and its active variants with stock and the primary price. Prices are
 // purchase prices in the supplier's currency (confidential: never in logs, git or dumps).
 import { isCompetitorCode, PRICE_TERMS, type PriceTerms } from "../competitors/supplier-codes.js";
+import type { TextLanguage } from "../catalog/shown-texts.js";
 import { thumbUrl } from "../photos/thumbs.js";
 import { supplierPageUrl } from "../suppliers/page-url.js";
 import type { OfferKind, SourceKind } from "../suppliers/types.js";
@@ -68,8 +69,12 @@ export interface SearchResult {
   modelId: number;
   source: { code: string; name: string; kind: SourceKind };
   code: string;
+  // The texts in German where the source gives it (src/catalog/shown-texts.ts); textLanguage is the name's and
+  // categoryLanguage the path's, for the screen's lang attribute
   name: string | null;
   category: string[];
+  textLanguage: TextLanguage;
+  categoryLanguage: TextLanguage;
   // The model's page on its supplier's site (src/suppliers/page-url.ts), a competitor's own page; null: none can be named
   pageUrl: string | null;
   // A competitor's product: when the collection service last saw its page, ISO, and what its prices hold
@@ -137,7 +142,7 @@ export function variantOf(row: VariantRow): ResultVariant {
   return {
     sku: row.sku,
     color: row.color,
-    colorGroups: row.color ? colorGroupsOf(row.color) : [],
+    colorGroups: row.groupColor ? colorGroupsOf(row.groupColor) : [],
     size: row.size,
     inStock: row.inStock,
     nextArrival: hasArrival ? { date: row.nextArrivalDate, quantity: row.nextArrivalQuantity } : null,
@@ -250,6 +255,8 @@ export function assembleResults(fused: FusedModel[], models: ModelRow[], variant
       code: model.code,
       name: model.name,
       category: categoryOf(model.category),
+      textLanguage: model.textLanguage,
+      categoryLanguage: model.categoryLanguage,
       ...pageOf(model, paged),
       photos: shownPhotos(model.sourceKind, cardPhotos),
       colorPhotos: colorFirstPhotos(model.sourceKind, cardPhotos, rows, colorCards.photos.byGroup.get(model.id)),

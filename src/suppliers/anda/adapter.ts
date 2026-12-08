@@ -18,15 +18,18 @@ async function fetchCatalog(source: AndaSource, context: FetchContext): Promise<
   if (source.kind === "network") context.secrets.push(source.token);
   else context.log("anda: reading the saved feeds in ANDA_FEED_DIR, not the network");
   const products = await readRecords(source, "products", productOf, context);
+  const productsDe = await readRecords(source, "productsDe", productOf, context);
   const prices = await readRecords(source, "prices", priceOf, context);
   const inventories = await readRecords(source, "inventories", stockOf, context);
   const labeling = await readRecords(source, "labeling", labelingOf, context);
   const snapshot = normalizeAnda({
-    products: products.records, prices: prices.records, inventories: inventories.records, labeling: labeling.records,
+    products: products.records, productsDe: productsDe.records, prices: prices.records, inventories: inventories.records,
+    labeling: labeling.records,
     stockUpdatedAt: isoTime(inventories.file.lastModified),
   });
   // Saved files are as old as they are: the report says so beside the counts
-  const saved = [products, prices, inventories, labeling].map(({ file }) => file.savedAt).filter((time) => time !== null).sort();
+  const saved = [products, productsDe, prices, inventories, labeling].map(({ file }) => file.savedAt)
+    .filter((time) => time !== null).sort();
   if (saved[0]) snapshot.warnings.push(`read from saved feeds, the oldest saved ${saved[0]}, not the live ones`);
   return { ...snapshot, isComplete: true };
 }

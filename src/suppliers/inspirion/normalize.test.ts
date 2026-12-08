@@ -29,6 +29,14 @@ const products = [
   },
   { sku: "3176378", name: "EMPTY", variants: [variant("56-1101115", "repeated", {})] },
 ];
+// The German file of 2026-12-08: the same shape, the first model only
+const productsDe = [
+  {
+    sku: "3176377", name: "MODERN - Kugelschreiber", description: "<b>Kugelschreiber MODERN</b>: mit Clip",
+    materials: ["Kunststoff", "Metall"], categories: { parent: "Stifte & Schreiben", child: "Kugelschreiber" },
+    variants: [{ article_id: "56-1101117", colour: "dunkelmagenta, weiß" }, { article_id: "56-1101115", colour: "lila, weiß" }],
+  },
+];
 const stock = [
   {
     article_id: "56-1101117", stock_dach: 5468, stock_czechia: 6735, stock_in_production: 108,
@@ -111,7 +119,7 @@ describe("inspirionPrintTechniques", () => {
 
 describe("normalizeInspirion", () => {
   it("builds models with variants, photos linked to colours, sizes and print techniques", () => {
-    const catalog = normalizeInspirion({ products, stock, pricelist });
+    const catalog = normalizeInspirion({ products, productsDe, stock, pricelist });
     const [model] = catalog.models;
     expect(model).toMatchObject({
       code: "3176377", name: { en: "MODERN - Ballpoint pen" }, description: { en: "Ballpoint pen MODERN with a clip" },
@@ -130,11 +138,28 @@ describe("normalizeInspirion", () => {
       "variants with a repeated article_id": 1, "models without variants": 1, "variants without a price": 1,
       "variants without stock": 1, "stock records without a variant": 1,
     });
-    expect(catalog.fetched).toEqual({ products: 2, "products variants": 2, stock: 2, pricelist: 1 });
+    expect(catalog.fetched).toEqual({ products: 2, "products variants": 2, "products de": 1, stock: 2, pricelist: 1 });
+  });
+
+  it("adds the German file's texts by model code and article id, read by the English rule", () => {
+    const catalog = normalizeInspirion({ products, productsDe, stock, pricelist });
+    const [model, empty] = catalog.models;
+    expect(model).toMatchObject({
+      name: { en: "MODERN - Ballpoint pen", de: "MODERN - Kugelschreiber" },
+      description: { en: "Ballpoint pen MODERN with a clip", de: "Kugelschreiber MODERN : mit Clip" },
+      category: { en: ["Pens & Writing", "Ballpoint Pens"], de: ["Stifte & Schreiben", "Kugelschreiber"] },
+      material: { en: "Plastic, Metal", de: "Kunststoff, Metall" },
+    });
+    expect(model?.variants.map((item) => item.color)).toEqual([
+      { en: "dark magenta, white", de: "dunkelmagenta, weiß" }, { en: "purple, white", de: "lila, weiß" },
+    ]);
+    expect(empty?.name).toEqual({ en: "EMPTY" });
+    expect(catalog.checks).toMatchObject({ "models without German texts": 1 });
+    expect(() => normalizeInspirion({ products, productsDe: [], stock, pricelist })).toThrow("products de: no records");
   });
 
   it("stops on an empty or missing feed instead of marking everything inactive", () => {
-    expect(() => normalizeInspirion({ products, stock: [], pricelist })).toThrow(FeedError);
-    expect(() => normalizeInspirion({ products: { data: products }, stock, pricelist })).toThrow("products: no array of records");
+    expect(() => normalizeInspirion({ products, productsDe, stock: [], pricelist })).toThrow(FeedError);
+    expect(() => normalizeInspirion({ products: { data: products }, productsDe, stock, pricelist })).toThrow("products: no array of records");
   });
 });

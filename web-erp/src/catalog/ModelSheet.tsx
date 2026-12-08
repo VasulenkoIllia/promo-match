@@ -16,7 +16,7 @@ import { ErrorNote } from "@/app/ErrorNote";
 import { useLoad } from "@/app/use-load";
 import { variantColumns } from "@/search/variant-columns";
 import { CatalogModelLinks } from "./CatalogModelLinks";
-import { CompetitorBadge, galleryPhoto, textLang } from "./CatalogItemCard";
+import { CompetitorBadge, galleryPhoto } from "./CatalogItemCard";
 import { ModelMatches } from "./ModelMatches";
 
 // The panel's own scroll: a focusable region, so the keys scroll a long card too
@@ -31,9 +31,10 @@ function weightText({ t, format }: Words, grams: string | null): string | null {
 function Facts({ model }: { model: CatalogModel }) {
   const words = useWords();
   const { t, format } = words;
-  const inLang = (value: string | null) => (value ? <span lang={textLang(model.source)}>{value}</span> : null);
+  // The texts in the language the source gives them (src/catalog/shown-texts.ts)
+  const inLang = (value: string | null, lang = model.textLanguage) => (value ? <span lang={lang}>{value}</span> : null);
   const rows: [string, ReactNode][] = [
-    [t("catalog.model.category"), inLang(model.category.join(" > "))],
+    [t("catalog.model.category"), inLang(model.category.join(" > "), model.categoryLanguage)],
     [t("catalog.model.material"), inLang(model.material)],
     [t("catalog.model.brand"), inLang(model.brand)],
     [t("catalog.model.dimensions"), inLang(model.dimensions)],
@@ -101,7 +102,7 @@ function ModelCard({ model, hrefOf }: { model: CatalogModel; hrefOf?: (modelId: 
         {model.description ? (
           <section className="space-y-2">
             <h3 className="font-medium">{t("catalog.model.description")}</h3>
-            <p className="text-sm break-words whitespace-pre-line" lang={textLang(model.source)}>{model.description}</p>
+            <p className="text-sm break-words whitespace-pre-line" lang={model.textLanguage}>{model.description}</p>
           </section>
         ) : null}
         <section className="space-y-2">

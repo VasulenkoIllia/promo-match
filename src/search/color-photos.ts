@@ -37,14 +37,14 @@ const FIRST_SLOT = "";
 // The variants of a colour asked, by model and SKU
 export function colorVariants(variants: VariantRow[], asked: ColorGroup[]): ColorVariant[] {
   if (!asked.length) return [];
-  return variants.filter((row) => row.color !== null && colorGroupsOf(row.color).some((group) => asked.includes(group)))
+  return variants.filter((row) => row.groupColor !== null && colorGroupsOf(row.groupColor).some((group) => asked.includes(group)))
     .map(({ id, modelId, sku }) => ({ id, modelId, sku }));
 }
 
 // Every variant by each colour group of its name; a name the rule does not know gives none
 export function groupVariants(variants: VariantRow[]): GroupVariant[] {
-  return variants.flatMap(({ id, modelId, sku, color }) => (color === null ? []
-    : colorGroupsOf(color).map((group) => ({ id, modelId, sku, group }))));
+  return variants.flatMap(({ id, modelId, sku, groupColor }) => (groupColor === null ? []
+    : colorGroupsOf(groupColor).map((group) => ({ id, modelId, sku, group }))));
 }
 
 // One read for both: of each model and slot, the first active photo of the slot's variants, in the order the supplier

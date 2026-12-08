@@ -208,6 +208,9 @@ export interface ConditionMatch {
 
 export type ConfidenceLevel = "high" | "medium" | "low";
 
+// The language of a model's texts (src/catalog/shown-texts.ts)
+export type TextLanguage = "de" | "en";
+
 export interface SearchResult {
   rank: number;
   // The code the query named this model by, as written; null: found by its look or description
@@ -222,10 +225,14 @@ export interface SearchResult {
   modelId: number;
   source: { code: string; name: string; kind: SourceKind };
   code: string;
-  // A competitor's in German until its import has the English
+  // The texts in German where the source gives it, English otherwise, whatever the interface language (owner's decision
+  // 2026-12-08); textLanguage is the name's and categoryLanguage the path's, for the lang attribute, absent from a
+  // server of before it
   name: string | null;
-  // The supplier's English category path, a competitor's German one
+  // The source's own category path
   category: string[];
+  textLanguage?: TextLanguage;
+  categoryLanguage?: TextLanguage;
   // The model's page on its supplier's site, built by the site's rule: it may be gone; a competitor's own page. null:
   // none can be named.
   pageUrl: string | null;

@@ -3,13 +3,15 @@
 import {
   Checks, arrivalsInOrder, compareCodes, hasLeftoverEntity, recordsByKey, requiredRecords, uniqueRecords, weightInGrams,
 } from "../checks.js";
+import { addGerman, colorsBySku, type ModelTexts } from "../languages.js";
 import {
   cleanText, isRecord, localized, parseDate, parseDecimal, parseInteger, parseMinQuantity, parseUrl, rawRecords, restOf,
 } from "../normalize.js";
 import type { ArrivalInput, ModelInput, NormalizedCatalog, PhotoInput, PriceInput, StockInput, VariantInput } from "../types.js";
 import { inspirionPrintTechniques } from "./print-keys.js";
 
-// The catalogue is read in English only, as the other suppliers'
+// The catalogue in English for the search and the category mapping, its German file beside it for the screen
+// (src/suppliers/languages.ts)
 const LANGUAGE = "en";
 const CURRENCY_CODE = /^[A-Z]{3}$/;
 // "2026-11-09 00:00:00": the date part
@@ -26,6 +28,8 @@ const VARIANT_FIELDS = new Set(["article_id", "colour", "ean", "size", "weight",
 
 export interface InspirionFeeds {
   products: unknown;
+  // The same catalogue in German: its texts only
+  productsDe: unknown;
   stock: unknown;
   pricelist: unknown;
 }
@@ -165,20 +169,29 @@ function variantsOf(row: Row, code: string, joined: Joined, photos: Map<string, 
   return rows.map(([sku, variant]) => variantOf(variant, sku, joined, photos, checks));
 }
 
+// The texts of a model as the file of each language gives them
+function inspirionTexts(row: Row): ModelTexts {
+  const categories = isRecord(row.categories) ? row.categories : {};
+  const materials = Array.isArray(row.materials) ? row.materials.map(cleanText).filter((name) => name !== null) : [];
+  return {
+    name: row.name, description: row.description, material: materials.join(", "),
+    path: [categories.parent, categories.child].map(cleanText).filter((name): name is string => name !== null),
+    colors: colorsBySku(Array.isArray(row.variants) ? row.variants.filter(isRecord) : [], "article_id", "colour"),
+  };
+}
+
 function modelOf(row: Row, code: string, joined: Joined, checks: Checks): ModelInput {
   const photos = new Map<string, PhotoInput>();
   const variants = variantsOf(row, code, joined, photos, checks);
   addPhotos(photos, linksOf(row.details_images, "detail photos", code, checks),
     new Set(linksOf(row.details_images_300, "detail large photos", code, checks)));
   const first = Array.isArray(row.variants) && isRecord(row.variants[0]) ? row.variants[0] : {};
-  const categories = isRecord(row.categories) ? row.categories : {};
-  const path = [categories.parent, categories.child].map(cleanText).filter((name): name is string => name !== null);
-  const materials = Array.isArray(row.materials) ? row.materials.map(cleanText).filter((name) => name !== null) : [];
+  const { name, description, material, path } = inspirionTexts(row);
   const model: ModelInput = {
     code, externalId: null,
-    name: localized({ [LANGUAGE]: row.name }), description: localized({ [LANGUAGE]: row.description }),
+    name: localized({ [LANGUAGE]: name }), description: localized({ [LANGUAGE]: description }),
     category: path.length ? { [LANGUAGE]: path } : {}, categoryCode: null,
-    material: localized({ [LANGUAGE]: materials.join(", ") }), brand: cleanText(row.brand),
+    material: localized({ [LANGUAGE]: material }), brand: cleanText(row.brand),
     dimensions: dimensionsOf(first.size),
     specFields: { volume: null, texts: [cleanText(row.short_description)].filter((text) => text !== null) },
     weightGrams: isRecord(first.weight) ? weightInGrams(first.weight.net, first.weight.unit, checks, code) : null, countryOfOrigin: cleanText(row.origin_country),
@@ -198,8 +211,10 @@ export function normalizeInspirion(feeds: InspirionFeeds): NormalizedCatalog {
     stock: recordsByKey(requiredRecords(feeds.stock, "stock", checks), "article_id", "stock", checks),
     seenSkus: new Set(),
   };
-  const normalized = [...models].sort(([left], [right]) => compareCodes(left, right))
-    .map(([code, row]) => modelOf(row, code, joined, checks));
+  const german = new Map([...recordsByKey(requiredRecords(feeds.productsDe, "products de", checks), "sku", "products de", checks)]
+    .map(([code, row]) => [code, inspirionTexts(row)]));
+  const { models: normalized, warnings } = addGerman([...models].sort(([left], [right]) => compareCodes(left, right))
+    .map(([code, row]) => modelOf(row, code, joined, checks)), german, checks);
   for (const sku of joined.stock.keys()) if (!joined.seenSkus.has(sku)) checks.add("stock records without a variant");
   for (const sku of joined.prices.keys()) if (!joined.seenSkus.has(sku)) checks.add("prices without a variant");
   const variants = normalized.reduce((sum, model) => sum + model.variants.length, 0);
@@ -207,9 +222,12 @@ export function normalizeInspirion(feeds: InspirionFeeds): NormalizedCatalog {
     models: normalized,
     techniques: [],
     raw: [...rawRecords("products", models), ...rawRecords("stock", joined.stock), ...rawRecords("pricelist", joined.prices)],
-    fetched: { products: models.size, "products variants": variants, stock: joined.stock.size, pricelist: joined.prices.size },
+    fetched: {
+      products: models.size, "products variants": variants, "products de": german.size, stock: joined.stock.size,
+      pricelist: joined.prices.size,
+    },
     checks: checks.counts,
     examples: checks.examples,
-    warnings: [],
+    warnings,
   };
 }

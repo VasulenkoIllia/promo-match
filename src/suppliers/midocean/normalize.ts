@@ -2,6 +2,7 @@
 // printing by master_code. Each feed is a full dump.
 import { Checks, compareCodes, hasLeftoverEntity } from "../checks.js";
 import { FeedError } from "../errors.js";
+import { addGerman, colorsBySku, type ModelTexts } from "../languages.js";
 import {
   cleanText, isBlank, isRecord, localized, parseDate, parseDecimal, parseGrams, parseInteger, parseMinQuantity, parseTimestamp,
   parseUrl, rawRecords, restOf,
@@ -11,7 +12,8 @@ import type {
 } from "../types.js";
 import { midoceanPrintTechniques } from "./print-names.js";
 
-// The catalogue is read in English only (docs/integrations.md)
+// The catalogue in English for the search and the category mapping, its German file beside it for the screen
+// (src/suppliers/languages.ts)
 const LANGUAGE = "en";
 const GRAMS_PER_KILOGRAM_PLACES = 3;
 const CURRENCY_CODE = /^[A-Z]{3}$/;
@@ -26,6 +28,8 @@ const VARIANT_FIELDS = new Set([
 
 export interface MidoceanFeeds {
   products: unknown;
+  // The same catalogue in German: its texts only
+  productsDe: unknown;
   stock: unknown;
   pricelist: unknown;
   printdata: unknown;
@@ -191,6 +195,18 @@ function variantsOf(row: Record<string, unknown>, code: string, joined: Joined, 
   return variants;
 }
 
+// The texts of a model as the file of each language gives them: the name is a brand word in most models (2767 of 2786),
+// the path is the first variant's
+function midoceanTexts(row: Record<string, unknown>): ModelTexts {
+  const first = Array.isArray(row.variants) && isRecord(row.variants[0]) ? row.variants[0] : {};
+  const path = [first.category_level1, first.category_level2, first.category_level3].map(cleanText)
+    .filter((name): name is string => name !== null);
+  return {
+    name: row.product_name ?? row.short_description, description: row.long_description, material: row.material, path,
+    colors: colorsBySku(Array.isArray(row.variants) ? row.variants.filter(isRecord) : [], "sku", "color_description"),
+  };
+}
+
 function modelOf(row: Record<string, unknown>, code: string, joined: Joined, checks: Checks): ModelInput {
   const photos = new Map<string, PhotoInput>();
   const assets = assetsOf(row, code, checks);
@@ -198,17 +214,15 @@ function modelOf(row: Record<string, unknown>, code: string, joined: Joined, che
     if (!addPhoto(photos, asset)) checks.add("model photo links that are not https URLs", code);
   }
   const variants = variantsOf(row, code, joined, photos, checks);
-  const first = Array.isArray(row.variants) && isRecord(row.variants[0]) ? row.variants[0] : {};
-  const path = [first.category_level1, first.category_level2, first.category_level3].map(cleanText)
-    .filter((name): name is string => name !== null);
+  const { name, description, material, path } = midoceanTexts(row);
   const documents = assets.filter((item) => item.type !== "image").map((item) => ({ subtype: cleanText(item.subtype), url: parseUrl(item.url) }));
   const printing = printingOf(joined.printing.get(code), code, checks);
   const model: ModelInput = {
     code, externalId: cleanText(row.master_id),
-    name: localized({ [LANGUAGE]: row.product_name ?? row.short_description }),
-    description: localized({ [LANGUAGE]: row.long_description }),
+    name: localized({ [LANGUAGE]: name }),
+    description: localized({ [LANGUAGE]: description }),
     category: path.length ? { [LANGUAGE]: path } : {}, categoryCode: cleanText(row.category_code),
-    material: localized({ [LANGUAGE]: row.material }), brand: cleanText(row.brand), dimensions: cleanText(row.dimensions),
+    material: localized({ [LANGUAGE]: material }), brand: cleanText(row.brand), dimensions: cleanText(row.dimensions),
     specFields: {
       volume: [cleanText(row.liquid_volume), cleanText(row.liquid_volume_unit)].join(" ").trim() || null,
       texts: [cleanText(row.short_description)].filter((text) => text !== null),
@@ -242,8 +256,10 @@ export function normalizeMidocean(feeds: MidoceanFeeds): NormalizedCatalog {
     stockUpdatedAt: isRecord(feeds.stock) ? checks.read("stock timestamps", feeds.stock.modified_at, parseTimestamp) : null,
     seenSkus: new Set(),
   };
-  const normalized = [...models].sort(([left], [right]) => compareCodes(left, right))
-    .map(([code, row]) => modelOf(row, code, joined, checks));
+  const german = new Map([...byKey(feedRecords(feeds.productsDe, null, "products de", checks), "master_code", checks, "products de")]
+    .map(([code, row]) => [code, midoceanTexts(row)]));
+  const { models: normalized, warnings } = addGerman([...models].sort(([left], [right]) => compareCodes(left, right))
+    .map(([code, row]) => modelOf(row, code, joined, checks)), german, checks);
   for (const sku of joined.stock.keys()) if (!joined.seenSkus.has(sku)) checks.add("stock records without a variant");
   for (const sku of joined.prices.keys()) if (!joined.seenSkus.has(sku)) checks.add("prices without a variant");
   for (const code of joined.printing.keys()) if (!models.has(code)) checks.add("printdata records without a model", code);
@@ -254,11 +270,11 @@ export function normalizeMidocean(feeds: MidoceanFeeds): NormalizedCatalog {
     raw: [...rawRecords("products", models), ...rawRecords("stock", joined.stock), ...rawRecords("pricelist", joined.prices),
       ...rawRecords("printdata", joined.printing)],
     fetched: {
-      products: models.size, "products variants": variants, stock: joined.stock.size, pricelist: joined.prices.size,
-      printdata: joined.printing.size,
+      products: models.size, "products variants": variants, "products de": german.size, stock: joined.stock.size,
+      pricelist: joined.prices.size, printdata: joined.printing.size,
     },
     checks: checks.counts,
     examples: checks.examples,
-    warnings: [],
+    warnings,
   };
 }

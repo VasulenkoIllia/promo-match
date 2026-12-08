@@ -15,7 +15,8 @@ const product: ProductRow = {
   same: 2, analog: 1, suppliers: 2, competitors: 1,
 };
 const item = (modelId: number, kind: "supplier" | "competitor", code = kind === "supplier" ? "axpol" : "competitor-a"): CatalogItem => ({
-  modelId, source: { code, name: code, kind }, code: `V${modelId}`, name: "Mug", category: [], isActive: true, photo: null,
+  modelId, source: { code, name: code, kind }, code: `V${modelId}`, name: "Mug", category: [], textLanguage: "en", categoryLanguage: "en", isActive: true,
+  photo: null,
   variants: 1, stock: null, offers: [], price: { amount: "1.20", currency: "EUR", minQuantity: 250 },
 });
 const link = (modelId: number, sourceCode = "axpol", type: LinkRow["type"] = "same"): LinkRow => ({

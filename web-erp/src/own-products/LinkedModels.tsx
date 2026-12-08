@@ -13,7 +13,7 @@ import { type ErrorText, linkTypeName, ownProductErrorOf } from "@/core/text";
 import { useWords } from "@/core/words";
 import { useOwnProducts } from "@/app/own-products";
 import { ErrorNote } from "@/app/ErrorNote";
-import { itemPriceText, itemStockText, textLang } from "@/catalog/CatalogItemCard";
+import { itemPriceText, itemStockText } from "@/catalog/CatalogItemCard";
 
 type ShownItem = LinkedItem | SuggestedItem;
 
@@ -71,7 +71,7 @@ function ModelRow({ item, badge, actions, error }: { item: ShownItem; badge: Rea
       </div>
       <div className="min-w-40 flex-1 space-y-1 text-sm">
         <p className="text-muted-foreground">{item.source.name} · {item.code}</p>
-        <p className="font-medium break-words" lang={textLang(item.source)}>{title}</p>
+        <p className="font-medium break-words" lang={item.textLanguage}>{title}</p>
         <p className="text-muted-foreground">{facts}</p>
         {item.isActive ? null : (
           <p className="flex items-center gap-1.5 text-warning-foreground">

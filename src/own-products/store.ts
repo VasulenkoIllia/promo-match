@@ -1,6 +1,7 @@
 // The own products of stages 6 and 9 and their links to the models of sources (docs/integrations.md, «Наш склад»). The
 // list and the marks hold no purchase prices: a linked model is shown by its name and photo; the card of stage 9 does
 // (src/own-products/assortment.ts).
+import { shownPath, shownText } from "../catalog/shown-texts.js";
 import { Prisma, type PrismaClient } from "../generated/prisma/client.js";
 import type { OwnProductLinkType } from "../generated/prisma/enums.js";
 import { thumbUrl } from "../photos/thumbs.js";
@@ -99,12 +100,13 @@ export function prismaCode(error: unknown): string | undefined {
 
 // The photos of a deactivated model stay in their table, so it keeps its picture; its active ones come first otherwise,
 // one that failed last (src/search/store.ts).
-// A competitor's model shows its German texts and only our copy of a photo, as the catalogue (src/catalog/store.ts)
+// The texts in German where the source gives it, and a competitor's photo only as our copy, as the catalogue
+// (src/catalog/store.ts)
 function readLinkedModels(db: PrismaClient, ownProductIds: number[]): Promise<LinkedModelRow[]> {
   return db.$queryRaw<LinkedModelRow[]>`
     SELECT l.own_product_id AS "ownProductId", l.model_id AS "modelId", l.type::text AS type,
       s.code AS "sourceCode", s.name AS "sourceName", s.kind::text AS "sourceKind", m.code,
-      coalesce(m.name->>'en', m.name->>'de') AS name, coalesce(m.category->'en', m.category->'de') AS category,
+      ${shownText("m.name")} AS name, ${shownPath("m.category")} AS category,
       m.is_active AS "isActive", cover.url AS "photoUrl", cover.thumb_sha256 AS "photoThumbSha256"
     FROM own_product_link l
     JOIN product_model m ON m.id = l.model_id

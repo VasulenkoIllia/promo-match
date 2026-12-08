@@ -4,7 +4,7 @@ import { categoryOf, colorOf, materialOf, nameOf, normalizeAnda } from "./normal
 import { FEED_SHAPES, labelingOf, priceOf, productOf, stockOf } from "./records.js";
 import { parseRecords } from "./xml.js";
 
-// Records shaped like the four feeds of 2026-11-09; codes, names and prices made up
+// Records shaped like the feeds of 2026-11-09; codes, names and prices made up
 const CDN = "https://data.cdn.example/web_product_images_low-res";
 
 function product(itemNumber: string, root: string, extra = ""): string {
@@ -30,6 +30,18 @@ function product(itemNumber: string, root: string, extra = ""): string {
     + `<relatedProducts/><productCertificate><conformity><![CDATA[https://data.cdn.example/certificate/${root}.pdf]]></conformity>`
     + `</productCertificate>${extra}</product>`;
 }
+
+// The German file: the same records with German texts, the cup only
+function germanProduct(itemNumber: string, root: string): string {
+  return product(itemNumber, root).replace("<name>thermo cup", "<name>Thermobecher")
+    .replace("Double-wall thermo cup &amp; lid.", "Doppelwandiger Thermobecher &amp; Deckel.")
+    .replace("<primaryColor>black", "<primaryColor>schwarz").replace("<value>Plastic", "<value>Kunststoff")
+    .replace("<value>Stainless steel", "<value>Edelstahl").replace("Thermo mugs &amp; cups", "Thermobecher")
+    .replace("Food &amp; Drinkware", "Essen &amp; Trinken").replace("Mugs, Cups &amp; Glasses", "Tassen &amp; Becher");
+}
+
+const PRODUCTS_DE = `<products>${germanProduct("AP100001-10", "AP100001")}`
+  + `${germanProduct("AP100001-06A", "AP100001").replace("<primaryColor>schwarz", "<primaryColor>dunkelblau")}</products>`;
 
 const PRODUCTS = `<?xml version="1.0" encoding="UTF-8"?><products>`
   + product("AP100001-10", "AP100001")
@@ -57,6 +69,7 @@ const LABELING = `<labelings><labeling><itemNumber>AP100001-10</itemNumber><last
 function catalog() {
   return normalizeAnda({
     products: parseRecords(PRODUCTS, "products", FEED_SHAPES.products, productOf),
+    productsDe: parseRecords(PRODUCTS_DE, "productsDe", FEED_SHAPES.productsDe, productOf),
     prices: parseRecords(PRICES, "prices", FEED_SHAPES.prices, priceOf),
     inventories: parseRecords(INVENTORIES, "inventories", FEED_SHAPES.inventories, stockOf),
     labeling: parseRecords(LABELING, "labeling", FEED_SHAPES.labeling, labelingOf),
@@ -82,6 +95,21 @@ describe("normalizeAnda", () => {
       specification: { "Dishwasher safe": "Yes" }, certificate: "https://data.cdn.example/certificate/AP100001.pdf",
       tariffNumber: "3924100090",
     });
+  });
+
+  it("adds the German file's texts by the English rule, by model and item number, and counts a model it lacks", () => {
+    const { models, checks, fetched } = catalog();
+    const [cup, shirt] = models;
+    expect(cup).toMatchObject({
+      name: { en: "Teston thermo cup", de: "Teston Thermobecher" },
+      description: { en: "Double-wall thermo cup & lid.", de: "Doppelwandiger Thermobecher & Deckel." },
+      category: { en: ["Food & Drinkware", "Mugs, Cups & Glasses", "Thermo mugs & cups"], de: ["Essen & Trinken", "Tassen & Becher", "Thermobecher"] },
+      material: { en: "Stainless steel, Plastic", de: "Edelstahl, Kunststoff" },
+    });
+    expect(cup?.variants.map((variant) => variant.color)).toEqual([{ en: "dark blue", de: "dunkelblau" }, { en: "black", de: "schwarz" }]);
+    expect(shirt?.name).toEqual({ en: "Teston thermo cup" });
+    expect(checks).toMatchObject({ "models without German texts": 1 });
+    expect(fetched).toMatchObject({ products: 4, "products de": 2 });
   });
 
   it("joins prices, stock and print positions by item number", () => {
@@ -120,7 +148,7 @@ describe("normalizeAnda", () => {
     expect(shirt).toMatchObject({ size: "XL", colorCode: "03", prices: [], stock: null, attributes: { customProduction: "1" } });
     expect(result.checks).toEqual({
       "products with a repeated itemNumber": 1, "variants without a price": 2, "variants without print positions": 2,
-      "made-to-order variants without stock": 1, "price codes without a product": 1,
+      "made-to-order variants without stock": 1, "price codes without a product": 1, "models without German texts": 1,
     });
     expect(result.examples["price codes without a product"]).toEqual(["AP999999"]);
   });
@@ -131,6 +159,7 @@ describe("normalizeAnda", () => {
     const result = normalizeAnda({
       products: parseRecords(`<products>${assembled("AP5001-01_XL", "AP5001")}${assembled("AP5002-01_B", "AP5002")}</products>`,
         "products", FEED_SHAPES.products, productOf),
+      productsDe: parseRecords(PRODUCTS_DE, "productsDe", FEED_SHAPES.productsDe, productOf),
       prices: parseRecords(PRICES, "prices", FEED_SHAPES.prices, priceOf),
       inventories: parseRecords(INVENTORIES, "inventories", FEED_SHAPES.inventories, stockOf),
       labeling: parseRecords(LABELING, "labeling", FEED_SHAPES.labeling, labelingOf),
@@ -150,7 +179,7 @@ describe("normalizeAnda", () => {
       "products AP100001-10", "products AP100001-06A", "products AP4001-03_XL", "prices AP100001-10", "prices AP999999",
       "inventories AP100001-10", "inventories AP100001-06A", "labeling AP100001-10",
     ]);
-    expect(result.fetched).toEqual({ products: 4, prices: 3, inventories: 3, labeling: 1, models: 2 });
+    expect(result.fetched).toEqual({ products: 4, "products de": 2, prices: 3, inventories: 3, labeling: 1, models: 2 });
   });
 });
 

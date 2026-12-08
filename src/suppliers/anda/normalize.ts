@@ -1,8 +1,10 @@
 // The Anda Present feeds in the shared model (docs/integrations.md, «Anda Present XML»): products is one record per
 // variant (itemNumber) with its model (rootItemNumber); prices, inventories and labeling join by itemNumber. The model's
 // texts come from its own code when it is a variant too, else from its first variant by code: names differ in 106 of
-// 3444 models (an assembled product names its part). Pure.
+// 3444 models (an assembled product names its part). The German file gives the same texts in German for the screen
+// (src/suppliers/languages.ts). Pure.
 import { Checks, compareCodes, hasLeftoverEntity } from "../checks.js";
+import { addGerman, type ModelTexts } from "../languages.js";
 import { cleanText, isBlank, localized, parseDecimal, parseGrams, parseUrl, rawRecords, restOf } from "../normalize.js";
 import type { ModelInput, NormalizedCatalog, PhotoInput, PrintTechniqueInput, VariantInput } from "../types.js";
 import { splitItemNumber } from "./codes.js";
@@ -24,6 +26,8 @@ const MAPPED_FIELDS = new Set([
 
 export interface AndaFeeds {
   products: ProductRecord[];
+  // The same catalogue in German: its texts only
+  productsDe: ProductRecord[];
   prices: PriceRecord[];
   inventories: StockRecord[];
   labeling: LabelingRecord[];
@@ -50,9 +54,14 @@ function groupBy<T>(records: T[], keyOf: (record: T) => string): Map<string, T[]
 }
 
 // "green/white" for a two-coloured variant: the colour groups of a search read both names
-export function colorOf(fields: Record<string, string>): Record<string, string> {
+function colorName(fields: Record<string, string>): string | null {
   const names = [cleanText(fields.primaryColor), cleanText(fields.secondaryColor)].filter((name) => name !== null);
-  return names.length ? { [LANGUAGE]: [...new Set(names)].join("/") } : {};
+  return names.length ? [...new Set(names)].join("/") : null;
+}
+
+export function colorOf(fields: Record<string, string>): Record<string, string> {
+  const name = colorName(fields);
+  return name ? { [LANGUAGE]: name } : {};
 }
 
 // "CreaCup customisable thermo cup": the product line's name and the kind of product, which alone says little
@@ -181,9 +190,15 @@ function modelAttributes(head: ProductRecord, checks: Checks): Record<string, un
   };
 }
 
-function modelOf(code: string, group: ProductRecord[], joined: Joined, checks: Checks): ModelInput {
+// The variant a model's texts come from: its own code, else its first by code
+function headOf(code: string, group: ProductRecord[]): ProductRecord {
   const head = group.find((product) => product.fields.itemNumber === code) ?? group[0];
   if (!head) throw new Error(`anda model ${code} has no variants`);
+  return head;
+}
+
+function modelOf(code: string, group: ProductRecord[], joined: Joined, checks: Checks): ModelInput {
+  const head = headOf(code, group);
   if (new Set(group.map((product) => cleanText(product.fields.name))).size > 1) checks.add("models whose variants have different names", code);
   const photos = new Map<string, PhotoInput>();
   const variants = group.map((product) => {
@@ -225,6 +240,31 @@ export function andaTechniques(labeling: LabelingRecord[], checks: Checks): Prin
     else if (!names.has(code)) names.set(code, name);
   }
   return [...names].sort(([left], [right]) => compareCodes(left, right)).map(([code, name]) => ({ code, name: { [LANGUAGE]: name } }));
+}
+
+// A model's texts in the German file, by the rule of the English one (modelOf). A category level that does not read
+// leaves the path short, which addGerman counts and keeps the English path for (src/suppliers/languages.ts)
+function andaTexts(code: string, group: ProductRecord[]): ModelTexts {
+  const head = headOf(code, group);
+  return {
+    name: nameOf(head.fields), description: head.fields.descriptions, material: materialOf(head.specification),
+    path: categoryOf(head, new Checks()).path,
+    colors: new Map(group.map((product) => [product.fields.itemNumber ?? "", colorName(product.fields)])),
+  };
+}
+
+// The German file by model, as the English one: a record without its codes or with a repeated item number is counted
+function germanTexts(products: ProductRecord[], checks: Checks): Map<string, ModelTexts> {
+  const byCode = new Map<string, ProductRecord>();
+  for (const product of products) {
+    const sku = cleanText(product.fields.itemNumber);
+    if (!sku || cleanText(product.fields.rootItemNumber) === null) checks.add("German products without itemNumber or rootItemNumber", sku ?? undefined);
+    else if (byCode.has(sku)) checks.add("German products with a repeated itemNumber", sku);
+    else byCode.set(sku, { ...product, fields: { ...product.fields, itemNumber: sku } });
+  }
+  const sorted = [...byCode.values()].sort((left, right) => compareCodes(left.fields.itemNumber ?? "", right.fields.itemNumber ?? ""));
+  const groups = groupBy(sorted, (product) => cleanText(product.fields.rootItemNumber) ?? "");
+  return new Map([...groups].map(([code, group]) => [code, andaTexts(code, group)]));
 }
 
 function uniqueProducts(products: ProductRecord[], checks: Checks): Map<string, ProductRecord> {
@@ -271,8 +311,8 @@ export function normalizeAnda(feeds: AndaFeeds): NormalizedCatalog {
     if (!hasRoot) checks.add("products without rootItemNumber", product.fields.itemNumber);
     return hasRoot;
   }), (product) => cleanText(product.fields.rootItemNumber) ?? "");
-  const models = [...groups].sort(([left], [right]) => compareCodes(left, right))
-    .map(([code, group]) => modelOf(code, group, joined, checks));
+  const { models, warnings } = addGerman([...groups].sort(([left], [right]) => compareCodes(left, right))
+    .map(([code, group]) => modelOf(code, group, joined, checks)), germanTexts(feeds.productsDe, checks), checks);
   unjoined(joined.prices.keys(), products, "price codes without a product", checks);
   unjoined(joined.stock.keys(), products, "stock codes without a product", checks);
   unjoined(labeling.keys(), products, "labeling codes without a product", checks);
@@ -289,11 +329,11 @@ export function normalizeAnda(feeds: AndaFeeds): NormalizedCatalog {
       ...rawRecords("labeling", new Map([...labeling].map(([sku, record]) => [sku, record.raw]))),
     ],
     fetched: {
-      products: feeds.products.length, prices: feeds.prices.length, inventories: feeds.inventories.length,
-      labeling: feeds.labeling.length, models: models.length,
+      products: feeds.products.length, "products de": feeds.productsDe.length, prices: feeds.prices.length,
+      inventories: feeds.inventories.length, labeling: feeds.labeling.length, models: models.length,
     },
     checks: checks.counts,
     examples: checks.examples,
-    warnings: [],
+    warnings,
   };
 }

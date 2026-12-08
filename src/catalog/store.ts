@@ -17,13 +17,15 @@ import { supplierPageUrl } from "../suppliers/page-url.js";
 import type { OfferKind, SourceKind } from "../suppliers/types.js";
 import { type ModelMatches, readMatches } from "./matches.js";
 import { CATALOG_PAGE_SIZE, type CatalogOrder, type CatalogQuery, containsPattern } from "./request.js";
+import { shownLanguage, shownPath, shownPathLanguage, shownText, type TextLanguage } from "./shown-texts.js";
 
 // As a search's query: locally the slowest page (by price) takes 270 ms on 18 thousand models (2026-11-29)
 const STATEMENT_TIMEOUT = "4s";
-// The suppliers' texts are English; a competitor's site writes German only (stage 8). No supplier row has German
-// without English (2026-11-30), so the fallback changes none of theirs.
-const NAME = Prisma.sql`coalesce(m.name->>'en', m.name->>'de')`;
-const CATEGORY = Prisma.sql`coalesce(m.category->'en', m.category->'de')`;
+// German where the source gives it, English otherwise (src/catalog/shown-texts.ts)
+const NAME = shownText("m.name");
+const CATEGORY = shownPath("m.category");
+const TEXT_LANGUAGE = shownLanguage("m.name");
+const CATEGORY_LANGUAGE = shownPathLanguage("m.category");
 // Of photo p of a model of source s: a competitor's photo only as our reduced copy, so the screen never loads it from
 // the competitor's site (decision 2026-11-30); the copies come with its vectors in stage 8b. The own products' covers
 // keep to it too (src/own-products/assortment.ts)
@@ -39,8 +41,12 @@ export interface CatalogItem {
   modelId: number;
   source: CatalogSource;
   code: string;
+  // The texts in German where the source gives it; textLanguage is the name's and categoryLanguage the path's, for
+  // the screen's lang attribute
   name: string | null;
   category: string[];
+  textLanguage: TextLanguage;
+  categoryLanguage: TextLanguage;
   isActive: boolean;
   // The first active photo, a photo of an inactive model else; null: none
   photo: { url: string; thumbUrl: string | null } | null;
@@ -64,9 +70,13 @@ export interface CatalogModel {
   modelId: number;
   source: CatalogSource;
   code: string;
+  // The texts in German where the source gives it; textLanguage is the name's (the description and the material come
+  // in it as a rule) and categoryLanguage the path's, for the screen's lang attribute
   name: string | null;
   description: string | null;
   material: string | null;
+  textLanguage: TextLanguage;
+  categoryLanguage: TextLanguage;
   brand: string | null;
   dimensions: string | null;
   // Decimal as text
@@ -156,6 +166,8 @@ interface ItemRow {
   code: string;
   name: string | null;
   category: unknown;
+  textLanguage: TextLanguage;
+  categoryLanguage: TextLanguage;
   isActive: boolean;
   photoUrl: string | null;
   thumbSha256: string | null;
@@ -186,6 +198,8 @@ export function catalogItem(row: ItemRow): CatalogItem {
     code: row.code,
     name: row.name,
     category: categoryOf(row.category),
+    textLanguage: row.textLanguage,
+    categoryLanguage: row.categoryLanguage,
     isActive: row.isActive,
     photo: coverOf(row),
     variants: row.variants,
@@ -244,7 +258,8 @@ export function coverOrder(words: string[]): Prisma.Sql {
 function itemsSql(modelIds: number[], freshRuns: FreshRuns, words: string[]): Prisma.Sql {
   return Prisma.sql`
     SELECT m.id AS "modelId", s.code AS "sourceCode", s.name AS "sourceName", s.kind::text AS "sourceKind", m.code,
-      ${NAME} AS name, ${CATEGORY} AS category, m.is_active AS "isActive", cover.url AS "photoUrl",
+      ${NAME} AS name, ${CATEGORY} AS category, ${TEXT_LANGUAGE} AS "textLanguage", ${CATEGORY_LANGUAGE} AS "categoryLanguage",
+      m.is_active AS "isActive", cover.url AS "photoUrl",
       cover.thumb_sha256 AS "thumbSha256",
       agg.variants, agg.stock, agg.offers, low.amount::text AS "priceAmount", low.currency AS "priceCurrency",
       low.min_quantity AS "priceMinQuantity"
@@ -276,6 +291,8 @@ interface ModelRow {
   name: string | null;
   description: string | null;
   material: string | null;
+  textLanguage: TextLanguage;
+  categoryLanguage: TextLanguage;
   brand: string | null;
   dimensions: string | null;
   weightGrams: string | null;
@@ -291,8 +308,9 @@ async function readModel(db: PrismaClient, modelId: number): Promise<CatalogMode
   const [models, photos, freshRuns] = await Promise.all([
     db.$queryRaw<ModelRow[]>`
       SELECT m.id AS "modelId", s.code AS "sourceCode", s.name AS "sourceName", s.kind::text AS "sourceKind", m.code,
-        m.external_id AS "externalId", ${NAME} AS name, coalesce(m.description->>'en', m.description->>'de') AS description,
-        coalesce(m.material->>'en', m.material->>'de') AS material, m.brand, m.dimensions,
+        m.external_id AS "externalId", ${NAME} AS name, ${shownText("m.description")} AS description,
+        ${shownText("m.material")} AS material, ${TEXT_LANGUAGE} AS "textLanguage", ${CATEGORY_LANGUAGE} AS "categoryLanguage",
+        m.brand, m.dimensions,
         m.weight_grams::text AS "weightGrams", m.country_of_origin AS "countryOfOrigin", ${CATEGORY} AS category,
         m.attributes->>'pageUrl' AS "ownPageUrl", m.attributes->>'seenAt' AS "seenAt",
         coalesce(m.print_techniques, '{}') AS "printTechniques", m.is_active AS "isActive", m.first_seen_at AS "firstSeenAt",

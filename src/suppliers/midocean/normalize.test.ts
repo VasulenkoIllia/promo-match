@@ -32,6 +32,15 @@ const products = [
     ],
   },
 ];
+// The German file: the same shape, the T-shirt in one size only, and a model the English file lacks
+const productsDe = [
+  {
+    master_code: "A03272", master_id: "1", product_name: "LEON", short_description: "LEON T-SHIRT 150",
+    long_description: "T-Shirt &amp; mehr", material: "Baumwolle",
+    variants: [{ ...variant("A03272-WH-L", "Weiß", []), category_level1: "Kleidung & Wearables", category_level2: "T-Shirts" }],
+  },
+  { master_code: "ZZ0001", product_name: "NEU", variants: [] },
+];
 const stock = {
   modified_at: "2026-10-28T18:45:09+01:00",
   stock: [
@@ -107,7 +116,7 @@ describe("midoceanTechniques", () => {
 });
 
 describe("normalizeMidocean", () => {
-  const snapshot = normalizeMidocean({ products, stock, pricelist, printdata });
+  const snapshot = normalizeMidocean({ products, productsDe, stock, pricelist, printdata });
   const [tshirt, mug] = snapshot.models;
 
   it("sorts models by code and keeps each sku once", () => {
@@ -141,6 +150,17 @@ describe("normalizeMidocean", () => {
     expect(mug?.attributes.documents).toEqual([{ subtype: "declaration", url: "https://cdn1.midocean.com/document/x.pdf" }]);
   });
 
+  it("adds the German file's texts by model code and SKU, read by the English rule, and counts what it lacks", () => {
+    expect(tshirt).toMatchObject({
+      name: { en: "LEON", de: "LEON" }, description: { en: "T-shirt", de: "T-Shirt & mehr" },
+      material: { en: "Cotton", de: "Baumwolle" },
+      category: { en: ["Clothing & wearables", "T-shirts"], de: ["Kleidung & Wearables", "T-Shirts"] },
+    });
+    expect(tshirt?.variants.map((item) => item.color)).toEqual([{ en: "White", de: "Weiß" }, { en: "White" }]);
+    expect(mug).toMatchObject({ name: { en: "MUG" }, material: { en: "Ceramic" } });
+    expect(snapshot.checks).toMatchObject({ "models without German texts": 1, "German records without an English model": 1 });
+  });
+
   it("joins prices and stock by sku and counts what is missing", () => {
     expect(tshirt?.variants[0]?.prices).toHaveLength(2);
     expect(tshirt?.variants[1]?.stock?.inStock).toBe(0);
@@ -151,22 +171,23 @@ describe("normalizeMidocean", () => {
   });
 
   it("reports the feeds it read and keeps their raw records", () => {
-    expect(snapshot.fetched).toEqual({ products: 2, "products variants": 3, stock: 3, pricelist: 2, printdata: 2 });
+    expect(snapshot.fetched).toEqual({ products: 2, "products variants": 3, "products de": 2, stock: 3, pricelist: 2, printdata: 2 });
     expect(snapshot.raw.filter((raw) => raw.feed === "stock").map((raw) => raw.externalId)).toContain("KC2694-03");
   });
 
   it("refuses feeds without their arrays or a currency", () => {
-    expect(() => normalizeMidocean({ products: {}, stock, pricelist, printdata })).toThrow("products: no array of records");
-    expect(() => normalizeMidocean({ products, stock, pricelist: { ...pricelist, currency: "euro" }, printdata }))
+    expect(() => normalizeMidocean({ products: {}, productsDe, stock, pricelist, printdata })).toThrow("products: no array of records");
+    expect(() => normalizeMidocean({ products, productsDe, stock, pricelist: { ...pricelist, currency: "euro" }, printdata }))
       .toThrow("pricelist: no ISO currency code");
-    expect(() => normalizeMidocean({ products, stock: { stock: null }, pricelist, printdata })).toThrow("stock: no array of records in stock");
+    expect(() => normalizeMidocean({ products, productsDe, stock: { stock: null }, pricelist, printdata })).toThrow("stock: no array of records in stock");
   });
 
   it("refuses an empty feed, which would mark everything in it inactive", () => {
-    expect(() => normalizeMidocean({ products, stock, pricelist: { currency: "EUR", price: [] }, printdata }))
+    expect(() => normalizeMidocean({ products, productsDe, stock, pricelist: { currency: "EUR", price: [] }, printdata }))
       .toThrow("pricelist: no records");
-    expect(() => normalizeMidocean({ products: [], stock, pricelist, printdata })).toThrow("products: no records");
-    expect(() => normalizeMidocean({ products, stock, pricelist, printdata: { ...printdata, printing_technique_descriptions: [] } }))
+    expect(() => normalizeMidocean({ products: [], productsDe, stock, pricelist, printdata })).toThrow("products: no records");
+    expect(() => normalizeMidocean({ products, productsDe: [], stock, pricelist, printdata })).toThrow("products de: no records");
+    expect(() => normalizeMidocean({ products, productsDe, stock, pricelist, printdata: { ...printdata, printing_technique_descriptions: [] } }))
       .toThrow("printdata: no print techniques");
   });
 });

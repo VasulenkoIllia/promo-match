@@ -3,6 +3,7 @@
 // candidate when the filters leave few: the index's name and cast are literals (src/search/models.ts), the query
 // vector is a parameter.
 import type { CategoryName } from "../categories/codes.js";
+import { shownLanguage, shownPath, shownPathLanguage, shownText, type TextLanguage } from "../catalog/shown-texts.js";
 import { Prisma, type PrismaClient } from "../generated/prisma/client.js";
 import { IN_CATALOGUE, IN_SCOPE, IN_SEARCH, vectorText } from "../embeddings/store.js";
 import { jsonParam } from "../import/write.js";
@@ -396,6 +397,8 @@ export interface ModelRow {
   externalId: string | null;
   name: string | null;
   category: unknown;
+  textLanguage: TextLanguage;
+  categoryLanguage: TextLanguage;
   coverPhotoUrl: string | null;
   coverThumbSha256: string | null;
 }
@@ -406,7 +409,11 @@ export interface VariantRow {
   modelId: number;
   sku: string;
   externalId: string | null;
+  // The colour shown (src/catalog/shown-texts.ts)
   color: string | null;
+  // The colour the colour groups read (src/search/colors.ts): English, a competitor's German until its import has the
+  // English
+  groupColor: string | null;
   size: string | null;
   inStock: number | null;
   nextArrivalDate: string | null;
@@ -441,16 +448,16 @@ export interface PhotoRow {
 
 // The models found, at most the search's limit, still active (an import may deactivate one between the reads); the
 // cover is the first photo in the search (by variant position), one that failed last, and a photo of no active variant
-// only when the model has no other (11 Makito models on prod 2026-12-06 had no cover so). A competitor's name in German
-// until its import has the English (src/competitors/translations.ts), its category the German path of its site, as in
-// the catalogue. Its cover is the first photo with our copy, the only one a card shows (shownPhotos, results.ts).
+// only when the model has no other (11 Makito models on prod 2026-12-06 had no cover so). The texts in German where the
+// source gives it (src/catalog/shown-texts.ts), as in the catalogue. A competitor's cover is the first photo with our
+// copy, the only one a card shows (shownPhotos, results.ts).
 export async function readModels(db: PrismaClient, modelIds: number[]): Promise<ModelRow[]> {
   if (!modelIds.length) return [];
   return db.$queryRaw<ModelRow[]>`
     SELECT m.id, s.code AS "sourceCode", s.name AS "sourceName", s.kind::text AS "sourceKind",
       m.attributes->>'pageUrl' AS "ownPageUrl", m.attributes->>'seenAt' AS "seenAt", m.code, m.external_id AS "externalId",
-      coalesce(m.name->>'en', m.name->>'de') AS name, coalesce(m.category->'en', m.category->'de') AS category,
-      cover.url AS "coverPhotoUrl", cover.thumb_sha256 AS "coverThumbSha256"
+      ${shownText("m.name")} AS name, ${shownPath("m.category")} AS category, ${shownLanguage("m.name")} AS "textLanguage",
+      ${shownPathLanguage("m.category")} AS "categoryLanguage", cover.url AS "coverPhotoUrl", cover.thumb_sha256 AS "coverThumbSha256"
     FROM product_model m JOIN source s ON s.id = m.source_id
     LEFT JOIN LATERAL (
       SELECT p.url, p.thumb_sha256 FROM photo p
@@ -516,13 +523,13 @@ export async function readSharedCategoryIds(db: PrismaClient, codes: string[]): 
 
 // Active variants of the models found, with fresh stock (none: inStock null), the primary price, its further steps and
 // the price without a promotion: bounded by the models (tens of variants each, a few steps each and up to a few dozen at
-// a competitor, by the price's unique index, which holds one regular price per lot). The colour in English, a
-// competitor's in German (the catalogue's card, stage 8).
+// a competitor, by the price's unique index, which holds one regular price per lot). The colour shown in German where
+// the source gives it; the colour groups read the English, a competitor's German until translated (stage 8).
 export async function readVariants(db: PrismaClient, modelIds: number[], freshRuns: FreshRuns): Promise<VariantRow[]> {
   if (!modelIds.length) return [];
   return db.$queryRaw<VariantRow[]>`
-    SELECT v.id, v.model_id AS "modelId", v.sku, v.external_id AS "externalId", coalesce(v.color->>'en', v.color->>'de') AS color,
-      v.size,
+    SELECT v.id, v.model_id AS "modelId", v.sku, v.external_id AS "externalId", ${shownText("v.color")} AS color,
+      coalesce(v.color->>'en', v.color->>'de') AS "groupColor", v.size,
       st.in_stock AS "inStock",
       st.next_arrival_date::text AS "nextArrivalDate", st.next_arrival_quantity AS "nextArrivalQuantity",
       pr.amount::text AS price, pr.currency, pr.min_quantity AS "priceMinQuantity",

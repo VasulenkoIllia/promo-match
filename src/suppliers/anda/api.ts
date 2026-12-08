@@ -1,7 +1,7 @@
 // Anda Present XML feeds (docs/integrations.md, «Anda Present XML»): https://xml.andapresent.com/export/<feed>[/<lang>]/<token>,
 // one token for all feeds, answered only to the IP addresses on Anda's list (the owner's server since 2026-11-09). The
 // token is part of the address, so the address is a secret: it is built here for one request and never logged, and the
-// adapter adds the token to the run's secrets. Read only, these four feeds alone. Away from the server (owner's decision
+// adapter adds the token to the run's secrets. Read only, these feeds alone. Away from the server (owner's decision
 // 2026-11-09) the same feeds are read from files saved through the owner's tunnel: ANDA_FEED_DIR names their folder.
 import { readFile, stat } from "node:fs/promises";
 import { join } from "node:path";
@@ -11,10 +11,12 @@ import { scrub } from "../secrets.js";
 
 const ANDA_ORIGIN = "https://xml.andapresent.com";
 // The address path of each feed and the file name it is saved under (as the smoke test of 2026-11-09 saved them). The
-// import reads the last four; categories (22 KB) only checks the access (--probe), the models carry their own path.
+// import reads all but categories (22 KB), which only checks the access (--probe): the models carry their own path.
+// products/de gives the German texts for the screen (src/suppliers/languages.ts).
 const ANDA_FEEDS = {
   categories: { path: "categories/en", file: "categories-en.xml" },
   products: { path: "products/en", file: "products-en.xml" },
+  productsDe: { path: "products/de", file: "products-de.xml" },
   prices: { path: "prices", file: "prices.xml" },
   inventories: { path: "inventories", file: "inventories.xml" },
   labeling: { path: "labeling/en", file: "labeling-en.xml" },
@@ -65,7 +67,13 @@ export function feedUrl(feed: AndaFeed, token: string): URL {
 
 async function readFromFile(directory: string, feed: AndaFeed, signal: AbortSignal): Promise<FeedFile> {
   const path = join(directory, ANDA_FEEDS[feed].file);
-  const { size, mtime } = await stat(path);
+  // A folder saved before 2026-12-08 has no products-de.xml: the error names the file and where the command is
+  const { size, mtime } = await stat(path).catch((error: unknown) => {
+    if (error instanceof Error && "code" in error && error.code === "ENOENT") {
+      throw new AndaError(`anda ${feed}: no ${ANDA_FEEDS[feed].file} in ANDA_FEED_DIR, save the feeds as docs/integrations.md says («Anda Present XML»)`);
+    }
+    throw error;
+  });
   if (size > MAX_BYTES) throw new AndaError(`anda ${feed}: ${path} is over ${MAX_BYTES / BYTES_PER_MB} MB`);
   const body = await readFile(path, { signal });
   return { xml: body.toString("utf8"), bytes: body.length, lastModified: null, etag: null, savedAt: mtime.toISOString() };

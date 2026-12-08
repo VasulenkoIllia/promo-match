@@ -3,13 +3,14 @@ import { colorVariants, groupVariants } from "./color-photos.js";
 import type { ColorGroup } from "./query-parse-contract.js";
 import {
   assembleResults, cardFirstVariants, cardGroupVariants, colorFirstPhotos, firstShownVariants, type ResultPhoto, shownPhotos,
-  withColorFirst,
+  variantOf, withColorFirst,
 } from "./results.js";
 import type { ModelRow, PhotoRow, VariantRow } from "./store.js";
 
 const model = (id: number, coverPhotoUrl: string | null = null, coverThumbSha256: string | null = null): ModelRow => ({
   id, sourceCode: "axpol", sourceName: "Axpol", sourceKind: "supplier", ownPageUrl: null, seenAt: null, code: `M${id}`,
-  externalId: null, name: `Mug ${id}`, category: ["DRINKWARE", "mugs"], coverPhotoUrl, coverThumbSha256,
+  externalId: null, name: `Mug ${id}`, category: ["DRINKWARE", "mugs"], textLanguage: "en", categoryLanguage: "en",
+  coverPhotoUrl, coverThumbSha256,
 });
 const SHA = "ab".repeat(32);
 
@@ -18,7 +19,7 @@ const against = { volumeMl: "against", materials: null, sizeCm: null, printTechn
 const query = { model: "gemini-embedding-2/1536", isRead: true, isByText: true, isLong: false, hasCloseMatch: true } as const;
 
 const variant: VariantRow = {
-  id: 105, modelId: 1, sku: "M1-05", externalId: null, color: "red", size: null, inStock: 120, nextArrivalDate: "2026-11-10",
+  id: 105, modelId: 1, sku: "M1-05", externalId: null, color: "red", groupColor: "red", size: null, inStock: 120, nextArrivalDate: "2026-11-10",
   nextArrivalQuantity: 500, price: "2.5000", currency: "PLN", priceMinQuantity: 50,
   priceSteps: [{ minQuantity: 100, amount: "2.2000" }, { minQuantity: 250, amount: "2.0000" }], offer: "promotion",
   regularPrice: "3.1000",
@@ -140,8 +141,8 @@ describe("withColorFirst", () => {
 });
 
 describe("the variant a code named, first on the card", () => {
-  const white = { ...variant, id: 701, modelId: 7, sku: "16225-01", color: "white" };
-  const black = { ...variant, id: 702, modelId: 7, sku: "16225-02", color: "black" };
+  const white = { ...variant, id: 701, modelId: 7, sku: "16225-01", color: "white", groupColor: "white" };
+  const black = { ...variant, id: 702, modelId: 7, sku: "16225-02", color: "black", groupColor: "black" };
   const photoOf = (id: number, sku: string) =>
     ({ id, url: `https://cdn.test/${sku}.jpg`, urlLarge: null, thumbSha256: null, skus: [sku] });
 
@@ -156,7 +157,7 @@ describe("the variant a code named, first on the card", () => {
     expect(cardFirstVariants([
       { modelId: 7, score: 0, lists: {}, photos: [], matchedCode: "16225-02" },
       { modelId: 1, score: 0, lists: {}, photos: [] },
-    ], [white, black, { ...variant, id: 109, sku: "M1-09", color: "black" }], ["black"]))
+    ], [white, black, { ...variant, id: 109, sku: "M1-09", color: "black", groupColor: "black" }], ["black"]))
       .toEqual([{ id: 702, modelId: 7, sku: "16225-02" }, { id: 109, modelId: 1, sku: "M1-09" }]);
   });
 
@@ -173,16 +174,25 @@ describe("the variant a code named, first on the card", () => {
 
 describe("colorVariants", () => {
   it("takes the variants of a colour asked by the search's own rule of colour names", () => {
-    const rows = [variant, { ...variant, id: 109, sku: "M1-09", color: "Dark green" }, { ...variant, id: 110, sku: "M1-10", color: null }];
+    const rows = [variant, { ...variant, id: 109, sku: "M1-09", color: "Dark green", groupColor: "Dark green" }, { ...variant, id: 110, sku: "M1-10", color: null, groupColor: null }];
     expect(colorVariants(rows, ["green"])).toEqual([{ id: 109, modelId: 1, sku: "M1-09" }]);
     expect(colorVariants(rows, [])).toEqual([]);
   });
 });
 
+describe("a colour shown in German (owner's decision 2026-12-08)", () => {
+  it("keeps to the English name for the colour groups, which the search's rule reads", () => {
+    const rot = { ...variant, color: "rot", groupColor: "red" };
+    expect(variantOf(rot)).toMatchObject({ color: "rot", colorGroups: ["red"] });
+    expect(colorVariants([rot], ["red"])).toEqual([{ id: 105, modelId: 1, sku: "M1-05" }]);
+    expect(groupVariants([rot])).toEqual([{ id: 105, modelId: 1, sku: "M1-05", group: "red" }]);
+  });
+});
+
 describe("the photo of each colour of a model, for the screen's order «спершу <колір>»", () => {
-  const red = { ...variant, sku: "M1-05", color: "red" };
-  const green = { ...variant, id: 109, sku: "M1-09", color: "Dark green" };
-  const twoTone = { ...variant, id: 111, sku: "M1-11", color: "black/white" };
+  const red = { ...variant, sku: "M1-05", color: "red", groupColor: "red" };
+  const green = { ...variant, id: 109, sku: "M1-09", color: "Dark green", groupColor: "Dark green" };
+  const twoTone = { ...variant, id: 111, sku: "M1-11", color: "black/white", groupColor: "black/white" };
   const photo = (id: number | null, skus: string[], url = `https://cdn.test/${String(id)}.jpg`): ResultPhoto => ({
     id, url, urlLarge: null, thumbUrl: null, similarity: id === null ? null : 0.9, skus,
   });
@@ -194,7 +204,7 @@ describe("the photo of each colour of a model, for the screen's order «спер
   const shown = (id: number, url = `https://cdn.test/${String(id)}.jpg`) => ({ id, url, urlLarge: null, thumbUrl: url.startsWith("/") ? url : null });
 
   it("takes each variant by every colour group of its name", () => {
-    expect(groupVariants([red, twoTone, { ...variant, sku: "M1-12", color: null }, { ...variant, sku: "M1-13", color: "S/C" }]))
+    expect(groupVariants([red, twoTone, { ...variant, sku: "M1-12", color: null, groupColor: null }, { ...variant, sku: "M1-13", color: "S/C", groupColor: "S/C" }]))
       .toEqual([
         { id: 105, modelId: 1, sku: "M1-05", group: "red" }, { id: 111, modelId: 1, sku: "M1-11", group: "black" },
         { id: 111, modelId: 1, sku: "M1-11", group: "white" },

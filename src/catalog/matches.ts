@@ -4,6 +4,7 @@
 // a verdict: the competitors' prices hold other terms than a purchase price (with printing, a quantity, VAT).
 import type { PrismaClient } from "../generated/prisma/client.js";
 import { isCompetitorCode, PRICE_TERMS, type PriceTerms } from "../competitors/supplier-codes.js";
+import { shownText } from "./shown-texts.js";
 
 // A product names one supplier's code, and a model is sold by a few competitors at most
 const MAX_MATCHES = 20;
@@ -12,6 +13,7 @@ export interface MatchedModel {
   modelId: number;
   source: { code: string; name: string };
   code: string;
+  // German where the source gives it (src/catalog/shown-texts.ts)
   name: string | null;
 }
 
@@ -66,7 +68,7 @@ export async function readMatches(db: PrismaClient, modelId: number): Promise<Mo
   const [offers, suppliers] = await Promise.all([
     db.$queryRaw<OfferRow[]>`
       SELECT c.id AS "modelId", cs.code AS "sourceCode", cs.name AS "sourceName", c.code,
-        coalesce(c.name->>'en', c.name->>'de') AS name, c.attributes->>'pageUrl' AS "pageUrl",
+        ${shownText("c.name")} AS name, c.attributes->>'pageUrl' AS "pageUrl",
         low.amount::text AS "priceAmount", low.currency AS "priceCurrency", low.min_quantity AS "priceMinQuantity",
         c.attributes->>'seenAt' AS "collectedAt"
       FROM competitor_match cm
@@ -80,7 +82,7 @@ export async function readMatches(db: PrismaClient, modelId: number): Promise<Mo
       LIMIT ${MAX_MATCHES}`,
     db.$queryRaw<ModelRow[]>`
       SELECT m.id AS "modelId", s.code AS "sourceCode", s.name AS "sourceName", m.code,
-        coalesce(m.name->>'en', m.name->>'de') AS name
+        ${shownText("m.name")} AS name
       FROM competitor_match cm
       JOIN product_model m ON m.id = cm.model_id AND m.is_active
       JOIN source s ON s.id = m.source_id
