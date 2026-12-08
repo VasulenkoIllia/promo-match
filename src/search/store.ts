@@ -120,11 +120,16 @@ export interface NearestQuery extends CandidateQuery {
 const MAX_SCAN_TUPLES = 40_000;
 // The other bound of every scan through an index, its memory: work_mem (4 MB unless the server sets it) times this, 1 by
 // pgvector's default (README v0.8.7: to be raised when raising hnsw.max_scan_tuples does not improve recall). With 1 a
-// scan ended at 22-31 thousand tuples, short of MAX_SCAN_TUPLES; with 2, 4 and 8 alike at 42-50 thousand, where
-// MAX_SCAN_TUPLES ends it (approximately, as pgvector says), in 160-350 ms when no row passes (the copy of prod, 205
-// thousand photo vectors, EXPLAIN 2026-12-08). So 2, the least that lets the bound above hold: up to 8 MB for a list
-// while it scans.
-const SCAN_MEM_MULTIPLIER = 2;
+// scan ends at 22-31 thousand tuples, short of MAX_SCAN_TUPLES; with 2, 4 and 8 alike at 42-50 thousand, where
+// MAX_SCAN_TUPLES ends it (approximately, as pgvector says). With 2 the lists of over 20 thousand candidates found
+// 97.3-98.8% of the exact rows against 88.7-97.1% with 1 (the copy of prod on a warm cache, 205 thousand photo
+// vectors, EXPLAIN 2026-12-08). 2 went to prod that day and was taken back to 1 in the code: prod reads the index
+// from disk (shared_buffers 128 MB, the photo index 729 MB), and there a photo list under a minimum stock alone read
+// 43 thousand index pages with 2 against 21 thousand with 1 and took 4.0-6.0 s against 1.6 s (one run with 1, after
+// a run with 2), past STATEMENT_TIMEOUT, so the search answered 504 three times of three (docs «Пошук», «Постачальник
+// і залишок»). To be raised again only by a measurement on prod, once the database keeps the index in memory. Set
+// though it is the default, so that the bound stays the code's own.
+const SCAN_MEM_MULTIPLIER = 1;
 // The most candidates an exact list ranks, about 100 ms locally (EXPLAIN 2026-10-30): the bound of before stage 4, so an
 // exact list costs what it did
 export const EXACT_MAX_ROWS = 20_000;

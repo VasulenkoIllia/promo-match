@@ -173,10 +173,11 @@ describe("readNearestPhotos", () => {
     await readNearestPhotos(db, { ...query, scan: "exact" });
     const [index, exact] = settings;
     expect(index?.text).toContain("set_config('enable_sort', 'off', true)");
-    // Both bounds of the scan: with the memory left at pgvector's default the scan ends short of its tuples
+    // Both bounds of the scan are the code's own. The memory is at pgvector's default: with twice as much a list on prod
+    // read twice the index pages from disk and ran past its statement_timeout (2026-12-08)
     expect(index?.text).toContain("set_config('hnsw.max_scan_tuples', $2, true)");
     expect(index?.text).toContain("set_config('hnsw.scan_mem_multiplier', $3, true)");
-    expect(index?.values.slice(0, 3)).toEqual(["100", "40000", "2"]);
+    expect(index?.values.slice(0, 3)).toEqual(["100", "40000", "1"]);
     expect(exact?.text).not.toContain("enable_sort");
     expect(exact?.text).not.toContain("hnsw");
     expect(exact?.text).toContain("statement_timeout");

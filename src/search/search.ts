@@ -54,8 +54,9 @@ const ALL_PHOTOS_LIST_ROWS: Record<ListKind, number> = { photo: 1_000, text: LIS
 // A list that exactMaxRows gives no larger bound is exact up to this many candidates per row it asks for: with more, the
 // index fills it from the nearest ones that pass, no slower than a sort of them all (the copy of prod 2026-12-08: the
 // 100 texts under a minimum stock in 7-9 ms against 87-102 exact, those of a source in 8-32 ms against 7-29, none of
-// 310 lists short, 97-99% of the exact rows; docs «Пошук»). That holds while the index has up to about 200 thousand
-// vectors (hnsw.max_scan_tuples × 5 of them, src/search/store.ts; the texts' had 19 thousand then): with more, such a
+// 310 lists short, 97-99% of the exact rows; docs «Пошук»). That holds while the index has up to about 110-155 thousand
+// vectors: 5 times the 22-31 thousand tuples at which its memory ends a scan (src/search/store.ts, SCAN_MEM_MULTIPLIER;
+// the texts' index had 19 thousand then, fewer than a scan reaches, so the bound does not touch it). With more, such a
 // list may stop short (isComplete false), as the photo lists of a source did, and this rule is to be weighed again.
 const EXACT_ROWS_PER_ROW_ASKED = 5;
 
@@ -245,7 +246,7 @@ function kindOf(name: ListName): ListKind {
 // The most candidates a list ranks exactly. A category follows what a photo shows, so under it the index both stops
 // short (hnsw.max_scan_tuples) and passes over near candidates: clothing with a mug photo, 110-136 of the 288 nearest
 // (EXPLAIN 2026-10-30). The suppliers' marks pass about one vector in a hundred (decision 2026-12-07): the index would
-// scan its 40 000 tuples and still come short, so they go as a category does, exact while the count fits. A source and a
+// scan to its bound and still come short, so they go as a category does, exact while the count fits. A source and a
 // minimum stock do not follow the photo, but a photo list that fits has a tenth of the photo index's vectors at most
 // (205 thousand): on the copy of prod 2026-12-08, of 370 such lists through the index 43 stopped short (5 of Easy
 // Gifts' 20), and they found 47-98% of the exact rows in 96-433 ms at the median of a filter, where the exact list
