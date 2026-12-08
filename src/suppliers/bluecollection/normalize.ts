@@ -12,7 +12,7 @@ import { cleanText, isRecord, parseDate, parseDecimal, parseInteger, parseUrl, r
 import type {
   ArrivalInput, Localized, ModelInput, NormalizedCatalog, OfferKind, PhotoInput, PriceInput, StockInput, VariantInput,
 } from "../types.js";
-import { bluecollectionPrintTechniques, COLOURS_EN, COUNTRIES } from "./dictionaries.js";
+import { bluecollectionPrintTechniques, COLOURS, COUNTRIES } from "./dictionaries.js";
 
 // The supplier's language codes as ISO 639-1: cz is Czech
 const LANGUAGES: Readonly<Record<string, string>> = { pl: "pl", en: "en", de: "de", fr: "fr", cz: "cs", it: "it", nl: "nl" };
@@ -288,9 +288,9 @@ function markingTexts(row: Row, checks: Checks, code: string): string[] {
 function colourOf(additional: Record<string, unknown>, checks: Checks): Localized {
   const polish = cleanText(additional.color_product);
   if (!polish) return {};
-  const english = COLOURS_EN[polish.toLowerCase()];
-  if (!english) checks.add("colours without an English name", polish);
-  return english ? { en: english, pl: polish } : { pl: polish };
+  const names = COLOURS[polish.toLowerCase()];
+  if (!names) checks.add("colours without an English name", polish);
+  return names ? { en: names.en, de: names.de, pl: polish } : { pl: polish };
 }
 
 function variantOf(sku: string, row: Row, photos: Map<string, PhotoInput>, lists: Lists, checks: Checks): VariantInput {

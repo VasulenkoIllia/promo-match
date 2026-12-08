@@ -199,7 +199,7 @@ describe("normalizeBluecollection", () => {
     expect(plain?.prices.map((price) => price.kind)).toEqual(["net", "catalog"]);
   });
 
-  it("groups the colours of a model, translates the Polish colour and reads sizes, weight and country", () => {
+  it("groups the colours of a model, translates the Polish colour into English and German and reads sizes, weight and country", () => {
     const products = [
       product("02003-03", "niebieski", [{ language: "pl", text: "Tampodruk(60.00x50.00)(Przód)" }]),
       product("02003-12", "czarny", [], ["G5"]),
@@ -215,11 +215,14 @@ describe("normalizeBluecollection", () => {
       weightGrams: "1", countryOfOrigin: "CN", printTechniques: ["laser", "pad"],
     });
     expect(model?.variants[0]).toMatchObject({
-      color: { en: "blue", pl: "niebieski" }, colorCode: "13", ean: "5905179623393", externalId: "2247",
+      colorCode: "13", ean: "5905179623393", externalId: "2247",
       stock: { inStock: 1733, nextArrivalDate: "2026-12-11", nextArrivalQuantity: 200 },
     });
     expect(model?.photos.find((photo) => photo.url.endsWith("shared.jpg"))?.variantLinks)
       .toEqual([{ sku: "02003-03", position: 1 }, { sku: "02003-12", position: 1 }]);
+    expect(model?.variants.map((variant) => variant.color)).toEqual([
+      { en: "blue", de: "blau", pl: "niebieski" }, { en: "black", de: "schwarz", pl: "czarny" },
+    ]);
     expect(catalog.models[1]?.variants[0]?.color).toEqual({ pl: "fuksjowy" });
     expect(catalog.checks).toMatchObject({ "colours without an English name": 1, "categories without an English name": 2 });
   });
