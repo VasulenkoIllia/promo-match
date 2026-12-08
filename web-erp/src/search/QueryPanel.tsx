@@ -31,6 +31,7 @@ interface QueryPanelProps {
   isPending: boolean;
   formError: string | null;
   onSearch: () => void;
+  onClear: () => void;
 }
 
 // The search options could not be read: the filters say so, with the screen's words of the failure
@@ -42,7 +43,7 @@ function optionsError(error: unknown): ErrorText {
 // The query of a search: photos, the text, the filters and this page's own setting (Filters.tsx, «Додатково»)
 export function QueryPanel(props: QueryPanelProps) {
   const { t } = useTranslation();
-  const { formRef, photos, query, onQuery, options, filters, onFilters, settings, isPending, formError, onSearch } = props;
+  const { formRef, photos, query, onQuery, options, filters, onFilters, settings, isPending, formError, onSearch, onClear } = props;
   const queryId = useId();
   const scope = filters.scope ?? "suppliers";
   // The sources of the scope, and the shared categories counting its models
@@ -63,7 +64,22 @@ export function QueryPanel(props: QueryPanelProps) {
 
   return (
     <form ref={formRef} className="space-y-6" aria-label={t("search.formLabel")} noValidate onSubmit={onSubmit}>
-      <PhotoInput photos={photos} label={text.photo.heading} hint={text.photo.hint} />
+      {/* «Очистити» in the photo field's top corner, on the line of its name, where the managers asked for it (feedback
+          2026-12-02, item 5): the kit's field has no place for an action, so it sits over it */}
+      <div className="relative">
+        <PhotoInput photos={photos} label={text.photo.heading} hint={text.photo.hint} />
+        <Button
+          type="button"
+          variant="outline"
+          size="sm"
+          className="absolute top-3 right-3 touch-target"
+          disabled={isPending}
+          focusableWhenDisabled
+          onClick={onClear}
+        >
+          {text.search.clear}
+        </Button>
+      </div>
       <Field>
         <FieldLabel htmlFor={queryId}>{text.query.heading}</FieldLabel>
         <Textarea

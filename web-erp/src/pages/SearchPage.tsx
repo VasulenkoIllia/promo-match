@@ -1,7 +1,6 @@
 import { type RefObject, useEffect, useEffectEvent, useId, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { PageHeader } from "@/components/erp/page-header";
-import { Button } from "@/components/ui/button";
 import { useFocusHeadingOnNavigation } from "@/hooks/use-focus-heading";
 import { usePhotoChoice } from "@/hooks/use-photo-choice";
 import { announce } from "@/lib/announce";
@@ -107,9 +106,10 @@ export function SearchPage({ isActive }: { isActive: boolean }) {
     setForm(next);
     void search.run(next);
   };
-  // «Очистити» (feedback 2026-12-02, item 5): photos, text, filters, «Додатково» and the results; the run size, the
-  // order and the count of the cards stay, as from one search to the next. The form mounts anew, so the photo field's own notes and an
-  // unadded category pick go too. The menu keeps the search as it was (Shell.tsx).
+  // «Очистити» (feedback 2026-12-02, item 5; over the photo field, QueryPanel.tsx): photos, text, filters, «Додатково»
+  // and the results; the run size, the order and the count of the cards stay, as from one search to the next. The form
+  // mounts anew, so the photo field's own notes and an unadded category pick go too, and the button with them: the focus
+  // goes to the heading. The menu keeps the search as it was (Shell.tsx).
   const [formKey, setFormKey] = useState(0);
   const clear = () => {
     photos.clear();
@@ -118,15 +118,8 @@ export function SearchPage({ isActive }: { isActive: boolean }) {
     settings.reset();
     search.clear();
     setFormKey((current) => current + 1);
+    heading.current?.focus({ preventScroll: true });
     announce(text.search.cleared);
-  };
-  const clearAction = {
-    id: "clear",
-    node: (
-      <Button variant="outline" className="relative touch-target" disabled={search.isBusy} focusableWhenDisabled onClick={clear}>
-        {text.search.clear}
-      </Button>
-    ),
   };
   // The manager may have added the suggested one by hand meanwhile
   const applyCategory = (code: string) => searchWith({
@@ -135,7 +128,7 @@ export function SearchPage({ isActive }: { isActive: boolean }) {
 
   return (
     <div className="space-y-6">
-      <PageHeader title={t("search.title")} headingRef={heading} actions={[clearAction]} />
+      <PageHeader title={t("search.title")} headingRef={heading} />
       <div className="grid gap-6 @4xl:grid-cols-3">
         <QueryPanel
           key={formKey}
@@ -161,6 +154,7 @@ export function SearchPage({ isActive }: { isActive: boolean }) {
             // Enter submits the form before the options come: as the button, it sends nothing then
             if (loaded) void search.run(filters);
           }}
+          onClear={clear}
         />
         <section className="min-w-0 @4xl:col-span-2" aria-labelledby={resultsHeadingId}>
           <h2 id={resultsHeadingId} className="sr-only">{text.results.heading}</h2>
