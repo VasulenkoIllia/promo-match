@@ -4,11 +4,10 @@
 // src/grades/request.ts and src/own-products/store.ts rather than imported, since those modules load Node's types.
 // Fields the UI does not show are left out.
 import type { SearchSettings, SettingKey } from "./search-settings";
+import type { Language } from "@/lib/i18n";
 
-interface CategoryName {
-  uk: string;
-  en: string;
-}
+// A shared category's name by the interface's languages (src/categories/taxonomy.json); Ukrainian always
+export type CategoryName = { uk: string } & Partial<Record<Exclude<Language, "uk">, string>>;
 
 interface ModelOption {
   name: string;

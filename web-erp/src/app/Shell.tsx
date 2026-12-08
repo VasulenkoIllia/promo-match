@@ -1,3 +1,4 @@
+import type { TFunction } from "i18next";
 import { Suspense, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Link, Outlet, useLocation } from "react-router";
@@ -27,7 +28,7 @@ export const PATHS = {
 } as const;
 
 type PageId = keyof typeof PATHS;
-type Translate = ReturnType<typeof useTranslation>["t"];
+type Translate = TFunction<"app">;
 
 function activeOf(pathname: string): PageId | undefined {
   const first = `/${pathname.split("/")[1] ?? ""}`;

@@ -1,10 +1,12 @@
 import { createContext, type ReactNode, useContext, useMemo, useState } from "react";
 import type { CreatedLink, LinkKind } from "@/core/users-api";
+import type { Message } from "@/core/words";
 
 // A one-time link the admin has just made. The server keeps only its hash, so it cannot be shown again: it stays on
 // screen until the next one or the end of the session, also while the admin looks at another page.
 export interface ShownLink {
-  title: string;
+  // Put together when shown: the link outlives a change of the interface's language
+  title: Message;
   url: string;
   // ISO time
   expiresAt: string;
@@ -16,7 +18,7 @@ export function linkHref(origin: string, base: string, kind: LinkKind, token: st
   return `${origin}${base.endsWith("/") ? base : `${base}/`}${kind}#${token}`;
 }
 
-export function shownLink(link: CreatedLink, title: string): ShownLink {
+export function shownLink(link: CreatedLink, title: Message): ShownLink {
   return { title, url: linkHref(window.location.origin, import.meta.env.BASE_URL, link.kind, link.token), expiresAt: link.expiresAt };
 }
 

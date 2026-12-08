@@ -14,7 +14,8 @@ import {
   EMPTY_CATALOG_FORM, EMPTY_CATALOG_STATE, hasFilters, withModel,
 } from "@/core/catalog-query";
 import { sharedCategoryIndex } from "@/core/format";
-import { errorTextFor, searchErrorText, text } from "@/core/text";
+import { errorTextFor, searchErrorText } from "@/core/text";
+import { useLanguage } from "@/lib/i18n";
 import { fetchCatalogPage, fetchSearchOptions } from "@/app/api";
 import { ErrorNote } from "@/app/ErrorNote";
 import { ScopeSwitch } from "@/app/ScopeSwitch";
@@ -140,7 +141,8 @@ export function CatalogPage() {
   const heading = usePageHeading(catalog.state.kind !== "loading");
   const allOptions = options.state.kind === "ok" ? options.state.value : null;
   const loaded = useMemo(() => (allOptions ? optionsOfKinds(allOptions, SCOPE_KINDS[state.scope]) : null), [allOptions, state.scope]);
-  const categories = useMemo(() => sharedCategoryIndex(loaded?.sharedCategories ?? []), [loaded]);
+  const { language } = useLanguage();
+  const categories = useMemo(() => sharedCategoryIndex(loaded?.sharedCategories ?? [], language), [loaded, language]);
 
   // After «Показати», a reset or another page the focus and the view go to the list, whose new state is said there; on
   // a phone the filters fold away first, so the list's top is measured where it will be
@@ -171,7 +173,7 @@ export function CatalogPage() {
             {t("catalog.filters")}
           </Button>
           <div id={filtersId} className={isFiltersOpen ? "block" : "hidden @4xl:block"}>
-            {options.state.kind === "loading" ? <p className="text-sm text-muted-foreground">{text.options.loading}</p> : null}
+            {options.state.kind === "loading" ? <p className="text-sm text-muted-foreground">{t("options.loading")}</p> : null}
             {options.state.kind === "error" ? (
               <ErrorNote error={errorTextFor(options.state.error, searchErrorText)}>
                 <Button variant="outline" size="sm" className="relative touch-target" onClick={options.reload}>{t("common.retry")}</Button>

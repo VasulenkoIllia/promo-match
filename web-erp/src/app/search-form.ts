@@ -1,10 +1,10 @@
-// The search form as data: what it sends and what a refusal says. The rules are the old screen's, its words in
-// core/format.ts and core/text.ts; the photos come from the kit's field, so their encoding is given by the caller. Pure.
+// The search form as data: what it sends and what a refusal says. The rules are the old screen's, its words in i18n
+// (search, filters) put together when shown (core/words.ts); the photos come from the kit's field, so their encoding is given by the caller. Pure.
 import { ApiError, type FactFilters, type SearchBody, type SearchFilters, type SearchOptions, type SearchResponse } from "@/core/api";
-import { apiFilters, type FilterState, MAX_RESULTS, parseMinStock } from "@/core/format";
+import { apiFilters, type FilterState, MAX_MIN_STOCK, MAX_RESULTS, parseMinStock } from "@/core/format";
 import { hasNoListFor, type SearchSettings } from "@/core/search-settings";
-import { settingsText } from "@/core/settings-text";
-import { type ErrorText, errorTextFor, searchErrorText, text } from "@/core/text";
+import { type ErrorText, errorTextFor, searchErrorText } from "@/core/text";
+import type { Message } from "@/core/words";
 
 // The API's bound for the text (src/search/request.ts)
 export const MAX_TEXT_CHARS = 1_000;
@@ -98,28 +98,30 @@ export function isPageSearchKey(key: PageKey): boolean {
 
 // What the form lacks for a search, if anything: said at the press, before its photos are encoded, so a search that sends
 // nothing shows no busy spinner over the results either
-export function formIssue<Photo>(form: Pick<SearchForm<Photo>, "query" | "photos" | "filters">): string | null {
-  if (!form.query.trim() && !form.photos.length) return text.search.needInput;
-  if (!form.filters.model) return text.search.noModel;
-  return parseMinStock(form.filters.minStock) === "invalid" ? text.filters.minStockInvalid : null;
+export function formIssue<Photo>(form: Pick<SearchForm<Photo>, "query" | "photos" | "filters">): Message | null {
+  if (!form.query.trim() && !form.photos.length) return ({ t }) => t("search.needInput");
+  if (!form.filters.model) return ({ t }) => t("search.noModel");
+  return parseMinStock(form.filters.minStock) === "invalid" ? minStockInvalid : null;
 }
+
+export const minStockInvalid: Message = ({ t }) => t("filters.minStockInvalid", { max: MAX_MIN_STOCK });
 
 // The body of a search from the form, or what is missing from it. encode: a photo in its frame as a data URL of a JPEG.
 export async function searchBody<Photo>(
   form: SearchForm<Photo>, encode: (photo: Photo) => Promise<string>,
-): Promise<SearchBody | string> {
+): Promise<SearchBody | Message> {
   const issue = formIssue(form);
   if (issue) return issue;
   const trimmed = form.query.trim();
   const minStock = parseMinStock(form.filters.minStock);
   // Said by formIssue already: this narrows the type only
-  if (minStock === "invalid") return text.filters.minStockInvalid;
+  if (minStock === "invalid") return minStockInvalid;
   let images: string[];
   try {
     images = await Promise.all(form.photos.map(encode));
   } catch (error) {
     console.error(error);
-    return text.search.imageFailed;
+    return ({ t }) => t("search.imageFailed");
   }
   return {
     ...(trimmed ? { text: trimmed } : {}),
@@ -136,7 +138,7 @@ export async function searchBody<Photo>(
 export function searchFailure(error: unknown, settings: SearchSettings | null, hasPhoto: boolean): ErrorText {
   const isRefused = error instanceof ApiError && error.failure.kind === "status" && error.failure.status === BAD_REQUEST;
   return isRefused && settings && hasNoListFor(settings, hasPhoto)
-    ? { message: settingsText.noList, detail: null }
+    ? { message: ({ t }) => t("settings.noList"), detail: null }
     : errorTextFor(error, searchErrorText);
 }
 

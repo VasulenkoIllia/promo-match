@@ -3,43 +3,43 @@
 import type { VariantColumn } from "@/components/erp/product-grid";
 import type { ResultVariant } from "@/core/api";
 import { regularPriceOf, variantLadder } from "@/core/quantity-price";
-import { formatNumber, priceText, text } from "@/core/text";
+import { arrivalText, offerName, priceText } from "@/core/text";
+import type { Words } from "@/core/words";
 import { PriceLadder } from "./PriceLadder";
-
-const table = text.results.table;
 
 // Sizes, arrivals, steps, regular prices and the supplier's offers are often empty for a whole model (mugs, pens): a
 // column empty in every row is left out, as the kit's table of variants does. With the search's run size the price is
 // the run size's (core/quantity-price.ts) and says only a supplier's minimum above it, and its step is in bold. The
 // steps wrap in their cell, two or three a line, rather than stretch the table.
-export function variantColumns(quantity?: number): VariantColumn<ResultVariant>[] {
+export function variantColumns(words: Words, quantity?: number): VariantColumn<ResultVariant>[] {
+  const { t, format } = words;
   return [
-    { id: "sku", header: table.sku, value: (variant) => variant.sku, keep: true },
-    { id: "color", header: table.color, value: (variant) => variant.color ?? "", keep: true },
-    { id: "size", header: table.size, value: (variant) => variant.size ?? "" },
+    { id: "sku", header: t("results.table.sku"), value: (variant) => variant.sku, keep: true },
+    { id: "color", header: t("results.table.color"), value: (variant) => variant.color ?? "", keep: true },
+    { id: "size", header: t("results.table.size"), value: (variant) => variant.size ?? "" },
     {
-      id: "stock", header: table.stock, numeric: true, keep: true,
-      value: (variant) => (variant.inStock === null ? text.results.unknown : formatNumber(variant.inStock)),
+      id: "stock", header: t("results.table.stock"), numeric: true, keep: true,
+      value: (variant) => (variant.inStock === null ? t("results.unknown") : format.number(variant.inStock)),
     },
     {
-      id: "arrival", header: table.arrival,
-      value: (variant) => (variant.nextArrival ? text.results.arrival(variant.nextArrival.date, variant.nextArrival.quantity) : ""),
+      id: "arrival", header: t("results.table.arrival"),
+      value: (variant) => (variant.nextArrival ? arrivalText(words, variant.nextArrival.date, variant.nextArrival.quantity) : ""),
     },
     {
-      id: "price", header: table.price, numeric: true, keep: true,
-      value: (variant) => (variant.price ? priceText(variant.price, quantity) : ""),
+      id: "price", header: t("results.table.price"), numeric: true, keep: true,
+      value: (variant) => (variant.price ? priceText(words, variant.price, quantity) : ""),
     },
     {
-      id: "regular", header: table.regular, numeric: true,
+      id: "regular", header: t("results.table.regular"), numeric: true,
       value: (variant) => {
         const regular = regularPriceOf(variant);
-        return regular ? priceText(regular) : "";
+        return regular ? priceText(words, regular) : "";
       },
     },
-    { id: "offer", header: table.offer, value: (variant) => (variant.offer ? text.results.offerName(variant.offer) : "") },
+    { id: "offer", header: t("results.table.offer"), value: (variant) => (variant.offer ? offerName(words, variant.offer) : "") },
     // The widest last: in the narrow side panel it scrolls in, the price and the offer stay in sight
     {
-      id: "steps", header: table.steps,
+      id: "steps", header: t("results.table.steps"),
       value: (variant) => {
         const ladder = variantLadder(variant, quantity);
         return ladder ? <PriceLadder {...ladder} className="block min-w-48 whitespace-normal" /> : "";
@@ -48,4 +48,3 @@ export function variantColumns(quantity?: number): VariantColumn<ResultVariant>[
   ];
 }
 
-export const VARIANT_COLUMNS = variantColumns();

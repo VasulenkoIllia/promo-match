@@ -16,7 +16,7 @@ import { ErrorNote } from "@/app/ErrorNote";
 import { useOwnProducts } from "@/app/own-products";
 import { useLoad } from "@/app/use-load";
 import { galleryPhoto } from "@/catalog/CatalogItemCard";
-import { ArchivedBadge, categoryText } from "./AssortmentResults";
+import { ArchivedBadge, categoryText, useCategoryIndex } from "./AssortmentResults";
 import { LinkedRow, SuggestionRow } from "./LinkedModels";
 import { ProductForm } from "./ProductForm";
 
@@ -91,7 +91,8 @@ function ProductCardBody({ card, groups, onSaved, onChanged }: CardProps) {
   const { t } = useTranslation();
   const format = useFormat();
   const cover = card.links.find((item) => item.modelId === card.coverModelId)?.photo;
-  const category = categoryText(card.category);
+  const index = useCategoryIndex(groups);
+  const category = categoryText(card.category, index);
   return (
     <>
       <SheetHeader className="pr-12">

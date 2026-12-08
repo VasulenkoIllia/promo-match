@@ -1,0 +1,27 @@
+{
+  "errors": {
+    "unreachable": "The search server is not responding. Try again in a minute.",
+    "limited": "Too many searches in a minute. Try again in {{seconds, number}} s.",
+    "timeout": "The server took too long to answer. Try again.",
+    "badAnswer": "The server's answer was not what I expected. Try reloading the page.",
+    "browser": "Something went wrong in the browser, details are in the console.",
+    "status": "The server answered with error {{status}}. Try again.",
+    "search": {
+      "400": "The request was not accepted. Check the photo, the description and the filters.",
+      "403": "The server did not accept the request from this page. Reload it and try again.",
+      "413": "The photo is too large for the search.",
+      "422": "The external search service did not accept the photo or the description. Try another photo or other wording.",
+      "429": "The daily spending limit for the search is used up. It resets tomorrow.",
+      "502": "The external search service answered with an error. Try again in a minute.",
+      "503": "The search is not available now: no search model is set up on the server. Tell the administrator.",
+      "504": "The search ran out of time. Try again or narrow the filters."
+    },
+    "own": {
+      "400": "The request was not accepted. Check the fields and try again.",
+      "403": "The server did not accept the request from this page. Reload it and try again.",
+      "404": "I could not find this product or model.",
+      "409": "An own product with this name or code already exists, possibly in the archive.",
+      "504": "The product card took too long to read. Try again."
+    }
+  }
+}

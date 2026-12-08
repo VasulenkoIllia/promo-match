@@ -1,19 +1,18 @@
-// The words and the months of the «Витрати» page (pages/CostsPage.tsx; its other words are in i18n/uk.json), kept
-// beside text.ts, whose rules they follow. Pure.
+// The words and the months of the costs page (pages/CostsPage.tsx), its strings in i18n costs, beside text.ts, whose
+// rules they follow. Pure.
 import type { ApiFailure } from "./api";
 import type { AiAction, AiProvider } from "./costs-api";
-import type { ErrorText } from "./text";
+import { defaultStatusText, type ErrorText, isOneOf, statusErrorText } from "./text";
+import type { Words } from "./words";
 import { isTimeZone } from "@/lib/time-zone";
-import { defaultStatusText, statusErrorText } from "./users-text";
 
-const ACTION_NAMES: Record<AiAction, string> = {
-  search_reading: "Пошук: читання тексту",
-  search_vectors: "Пошук: вектори фото й тексту",
-  search_feature_check: "Пошук: перевірка ознак",
-  catalog_vectors: "Вектори нових товарів постачальників",
-  competitor_translation: "Переклад текстів конкурентів",
-  competitor_vectors: "Вектори товарів конкурентів",
+// The actions the page names in words of its own (i18n costs.actions), every one of the type; one a newer server adds
+// is shown as it is
+const ACTIONS: Record<AiAction, true> = {
+  search_reading: true, search_vectors: true, search_feature_check: true, catalog_vectors: true, competitor_translation: true,
+  competitor_vectors: true,
 };
+// Names, the same in every language
 const PROVIDER_NAMES: Record<AiProvider, string> = { claude: "Claude", gemini: "Gemini", voyage: "Voyage" };
 
 // The months the page offers, this one first
@@ -25,8 +24,8 @@ const COSTS_TIME_ZONE_OLD = "Europe/Kiev";
 const MIDDLE_DAY = 15;
 const MIDDLE_HOUR_UTC = 12;
 
-export function actionName(action: AiAction): string {
-  return ACTION_NAMES[action] ?? action;
+export function actionName({ t }: Words, action: AiAction): string {
+  return Object.hasOwn(ACTIONS, action) ? t(`costs.actions.${action}`) : action;
 }
 
 export function providerName(provider: AiProvider): string {
@@ -43,6 +42,7 @@ export interface CostMonth {
 // This month of Kyiv and the ones before it
 export function costMonths(now: Date, count = MONTHS_SHOWN): CostMonth[] {
   const timeZone = isTimeZone(COSTS_TIME_ZONE) ? COSTS_TIME_ZONE : COSTS_TIME_ZONE_OLD;
+  // Only reads Kyiv's year and month as numbers: no text of it is shown
   const parts = new Intl.DateTimeFormat("en", { timeZone, year: "numeric", month: "numeric" }).formatToParts(now);
   const year = Number(parts.find((part) => part.type === "year")?.value);
   const month = Number(parts.find((part) => part.type === "month")?.value);
@@ -53,8 +53,11 @@ export function costMonths(now: Date, count = MONTHS_SHOWN): CostMonth[] {
   });
 }
 
+// The statuses the page names in words of its own (i18n costs.errors)
+const COSTS_STATUSES = [403] as const;
+
 export function costsErrorText(failure: ApiFailure): ErrorText {
-  return statusErrorText(failure, (status) => (status === 403
-    ? "Цей розділ лише для адміністратора. Оновіть сторінку."
+  return statusErrorText(failure, (status) => (isOneOf(COSTS_STATUSES, status)
+    ? ({ t }) => t(`costs.errors.${status}`)
     : defaultStatusText(status)));
 }

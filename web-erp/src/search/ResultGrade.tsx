@@ -1,8 +1,8 @@
 import { useState } from "react";
+import { useTranslation } from "react-i18next";
 import { FieldError } from "@/components/ui/field";
 import { Button } from "@/components/ui/button";
 import type { Grade } from "@/core/api";
-import { text } from "@/core/text";
 
 const GRADES: Grade[] = ["exact", "suitable", "wrong"];
 
@@ -17,6 +17,7 @@ interface ResultGradeProps {
 // A manager's grade of one result; the grade picked again is taken back, so a click by mistake
 // leaves nothing behind
 export function ResultGrade({ modelName, grade, onChange }: ResultGradeProps) {
+  const { t } = useTranslation();
   const [isPending, setIsPending] = useState(false);
   const [hasFailed, setHasFailed] = useState(false);
 
@@ -35,7 +36,7 @@ export function ResultGrade({ modelName, grade, onChange }: ResultGradeProps) {
 
   return (
     <div className="w-full space-y-1">
-      <div role="group" aria-label={text.grades.label(modelName)} className="flex flex-wrap gap-1.5">
+      <div role="group" aria-label={t("grades.label", { name: modelName })} className="flex flex-wrap gap-1.5">
         {GRADES.map((each) => (
           <Button
             key={each}
@@ -48,11 +49,11 @@ export function ResultGrade({ modelName, grade, onChange }: ResultGradeProps) {
             focusableWhenDisabled
             onClick={() => void pick(each)}
           >
-            {text.grades.names[each]}
+            {t(`grades.names.${each}`)}
           </Button>
         ))}
       </div>
-      {hasFailed ? <FieldError>{text.grades.failed}</FieldError> : null}
+      {hasFailed ? <FieldError>{t("grades.failed")}</FieldError> : null}
     </div>
   );
 }

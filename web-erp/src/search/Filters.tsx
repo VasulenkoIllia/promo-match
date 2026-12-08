@@ -6,11 +6,12 @@ import {
 } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { OFFER_KINDS, type OfferKind, type SearchOptions } from "@/core/api";
-import { factKeysOf, type FilterState, isFactKey, parseMinStock, type SharedCategoryEntry, withoutFact } from "@/core/format";
+import { factKeysOf, type FilterState, isFactKey, MAX_MIN_STOCK, parseMinStock, type SharedCategoryEntry, withoutFact } from "@/core/format";
 import { SCREEN_SETTING } from "@/core/search-settings";
 import { withSources } from "@/core/supplier-categories";
-import { factText, text } from "@/core/text";
+import { factText, moreFiltersText, offerName } from "@/core/text";
 import type { SearchSettingsChoice } from "@/core/useSearchSettings";
+import { useWords } from "@/core/words";
 import { CategoryPicker, SupplierCategoryPicker } from "./CategoryPickers";
 import { Chips } from "./Chips";
 import { SettingsBlock } from "./SettingsBlock";
@@ -30,20 +31,21 @@ type Change = (next: FilterState) => void;
 // (src/catalog/CatalogFilters.tsx)
 type SourcesValue = Pick<FilterState, "sources" | "supplierCategories">;
 
-export function Sources<Value extends SourcesValue>({ options, value, onChange, legend = text.filters.sources }: {
+export function Sources<Value extends SourcesValue>({ options, value, onChange, legend }: {
   options: SearchOptions;
   value: Value;
   onChange: (next: Value) => void;
   // The catalogue lists the competitors here too (stage 8), named after the side it shows
   legend?: string;
 }) {
+  const { t } = useTranslation();
   const id = useId();
   const toggle = (code: string, isChecked: boolean) => onChange(withSources(value,
     isChecked ? [...value.sources, code] : value.sources.filter((each) => each !== code)));
   return (
     <FieldSet>
-      <FieldLegend variant="label">{legend}</FieldLegend>
-      <FieldDescription>{text.filters.sourcesHint}</FieldDescription>
+      <FieldLegend variant="label">{legend ?? t("filters.sources")}</FieldLegend>
+      <FieldDescription>{t("filters.sourcesHint")}</FieldDescription>
       <FieldGroup className="gap-2">
         {options.sources.map((source) => (
           <Field key={source.code} orientation="horizontal">
@@ -69,22 +71,23 @@ interface AppliedFactsProps {
 
 // The hard filters added from what a query asked; a model the catalogue says nothing of does not pass them
 function AppliedFacts({ value, onChange, fallbackFocus }: AppliedFactsProps) {
+  const words = useWords();
   const keys = factKeysOf(value.facts);
   if (!keys.length) return null;
   return (
     <FieldSet>
-      <FieldLegend variant="label">{text.filters.facts}</FieldLegend>
+      <FieldLegend variant="label">{words.t("filters.facts")}</FieldLegend>
       <Chips
         chips={keys.map((key) => {
-          const name = factText({ [key]: value.facts[key] });
-          return { key, name, removeLabel: text.filters.removeFact(name) };
+          const name = factText(words, { [key]: value.facts[key] });
+          return { key, name, removeLabel: words.t("filters.removeFact", { name }) };
         })}
         onRemove={(key) => {
           if (isFactKey(key)) onChange({ ...value, facts: withoutFact(value.facts, key) });
         }}
         fallbackFocus={fallbackFocus}
       />
-      <FieldDescription>{text.filters.factsHint}</FieldDescription>
+      <FieldDescription>{words.t("filters.factsHint")}</FieldDescription>
     </FieldSet>
   );
 }
@@ -97,13 +100,14 @@ export function MinStock<Value extends Pick<FilterState, "minStock">>({
   onChange: (next: Value) => void;
   isMinStockInvalid: boolean;
 }) {
+  const { t } = useTranslation();
   const id = useId();
   // A server without the field says nothing of stock, rather than that no one has it
   const withoutStock = options.sources.filter((source) => source.hasStock === false).map((source) => source.name);
   const describedBy = [`${id}-hint`, withoutStock.length ? `${id}-nostock` : null].filter(Boolean).join(" ");
   return (
     <Field data-invalid={isMinStockInvalid || undefined}>
-      <FieldLabel htmlFor={id}>{text.filters.minStock}</FieldLabel>
+      <FieldLabel htmlFor={id}>{t("filters.minStock")}</FieldLabel>
       {/* Text, not number: a number field reports "" for "-" or "1e", and the filter would drop silently */}
       <Input
         id={id}
@@ -115,9 +119,9 @@ export function MinStock<Value extends Pick<FilterState, "minStock">>({
         onChange={(event) => onChange({ ...value, minStock: event.target.value })}
       />
       {isMinStockInvalid
-        ? <FieldError id={`${id}-hint`}>{text.filters.minStockInvalid}</FieldError>
-        : <FieldDescription id={`${id}-hint`}>{text.filters.minStockHint}</FieldDescription>}
-      {withoutStock.length ? <FieldDescription id={`${id}-nostock`}>{text.filters.minStockNoData(withoutStock)}</FieldDescription> : null}
+        ? <FieldError id={`${id}-hint`}>{t("filters.minStockInvalid", { max: MAX_MIN_STOCK })}</FieldError>
+        : <FieldDescription id={`${id}-hint`}>{t("filters.minStockHint")}</FieldDescription>}
+      {withoutStock.length ? <FieldDescription id={`${id}-nostock`}>{t("filters.minStockNoData", { names: withoutStock.join(", ") })}</FieldDescription> : null}
     </Field>
   );
 }
@@ -127,7 +131,8 @@ export function Offers<Value extends Pick<FilterState, "offers">>({ value, onCha
   value: Value;
   onChange: (next: Value) => void;
 }) {
-  const { t } = useTranslation();
+  const words = useWords();
+  const { t } = words;
   const id = useId();
   const toggle = (offer: OfferKind, isChecked: boolean) => onChange({
     ...value, offers: OFFER_KINDS.filter((each) => (each === offer ? isChecked : value.offers.includes(each))),
@@ -144,7 +149,7 @@ export function Offers<Value extends Pick<FilterState, "offers">>({ value, onCha
               checked={value.offers.includes(offer)}
               onCheckedChange={(checked) => toggle(offer, checked)}
             />
-            <FieldLabel htmlFor={`${id}-${offer}`} className="font-normal">{text.results.offerName(offer)}</FieldLabel>
+            <FieldLabel htmlFor={`${id}-${offer}`} className="font-normal">{offerName(words, offer)}</FieldLabel>
           </Field>
         ))}
       </FieldGroup>
@@ -163,20 +168,21 @@ interface MoreProps {
 
 // «Додатково», folded (owner's decision 2026-12-01): what a manager seldom needs, on the native disclosure, as the kit has none
 function More({ count, hasError, summaryRef, children }: MoreProps) {
+  const words = useWords();
   return (
     <details className="rounded-md border" data-slot="search-more">
       <summary
         ref={summaryRef}
         className="min-h-touch cursor-pointer rounded-md px-3 py-2 text-sm font-medium outline-none select-none focus-visible:ring-2 focus-visible:ring-ring"
       >
-        {text.filters.more(count, hasError)}
+        {moreFiltersText(words, count, hasError)}
       </summary>
       <FieldGroup className="border-t p-3">{children}</FieldGroup>
     </details>
   );
 }
 
-// The search's filters on the kit's fields, in the words of core/text.ts: the scope's sources, the shared category and the
+// The search's filters on the kit's fields, in the words of i18n filters: the scope's sources, the shared category and the
 // exact conditions open, the rest in «Додатково»
 export function Filters({ options, value, onChange, categories, isMinStockInvalid, settings }: FiltersProps) {
   const { t } = useTranslation();

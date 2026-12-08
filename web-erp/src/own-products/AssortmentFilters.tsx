@@ -6,17 +6,24 @@ import { Field, FieldContent, FieldDescription, FieldError, FieldGroup, FieldLab
 import { Input } from "@/components/ui/input";
 import { Switch } from "@/components/ui/switch";
 import type { SharedGroupOption } from "@/core/api";
+import { categoryName } from "@/core/format";
+import { type Language, useLanguage } from "@/lib/i18n";
 import { LINK_FILTERS, type LinkFilter } from "@/core/assortment-api";
 import { type AssortmentForm, isTextInvalid, MAX_ASSORTMENT_TEXT_CHARS, MAX_ASSORTMENT_WORDS } from "@/core/assortment-query";
 
 // The groups and their categories of the shared list as one select; `null` for none chosen
-export function categoryItems(groups: SharedGroupOption[], noneLabel: string, isGroupTaken: boolean): FormSelectItem<string | null>[] {
+export function categoryItems(
+  groups: SharedGroupOption[], noneLabel: string, isGroupTaken: boolean, language: Language,
+): FormSelectItem<string | null>[] {
   return [
     { value: null, label: noneLabel },
-    ...groups.flatMap((group) => [
-      ...(isGroupTaken ? [{ value: group.code, label: group.name.uk }] : []),
-      ...group.categories.map((category) => ({ value: category.code, label: `${group.name.uk} > ${category.name.uk}` })),
-    ]),
+    ...groups.flatMap((group) => {
+      const groupName = categoryName(group.name, language);
+      return [
+        ...(isGroupTaken ? [{ value: group.code, label: groupName }] : []),
+        ...group.categories.map((category) => ({ value: category.code, label: `${groupName} > ${categoryName(category.name, language)}` })),
+      ];
+    }),
   ];
 }
 
@@ -32,9 +39,12 @@ interface AssortmentFiltersProps {
 // «Наш склад»'s filters: they apply on «Показати», not as typed, as the catalogue's
 export function AssortmentFilters({ groups, value, onChange, onApply, onReset }: AssortmentFiltersProps) {
   const { t } = useTranslation();
+  const { language } = useLanguage();
   const id = useId();
   const isInvalid = isTextInvalid(value.text);
-  const categories = useMemo(() => (groups ? categoryItems(groups, t("own.allCategories"), true) : null), [groups, t]);
+  const categories = useMemo(
+    () => (groups ? categoryItems(groups, t("own.allCategories"), true, language) : null), [groups, t, language],
+  );
   const links: FormSelectItem<LinkFilter | null>[] = [
     { value: null, label: t("own.linkFilters.all") },
     ...LINK_FILTERS.map((each) => ({ value: each, label: t(`own.linkFilters.${each}`) })),

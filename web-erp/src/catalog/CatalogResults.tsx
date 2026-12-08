@@ -8,7 +8,8 @@ import { Button } from "@/components/ui/button";
 import type { CatalogItem, CatalogPage } from "@/core/catalog-api";
 import type { CatalogView } from "@/core/catalog-query";
 import { catalogErrorText } from "@/core/catalog-text";
-import { errorTextFor, formatNumber } from "@/core/text";
+import { errorTextFor } from "@/core/text";
+import { useFormat } from "@/lib/format";
 import { ErrorNote } from "@/app/ErrorNote";
 import type { LoadState } from "@/app/use-load";
 import { useCatalogColumns } from "./catalog-columns";
@@ -34,6 +35,7 @@ interface CatalogResultsProps {
 export function CatalogResults(props: CatalogResultsProps) {
   const { state, isRefreshing, view, isFiltered, onResetFilters, onRetry, onPageChange, hrefOf } = props;
   const { t } = useTranslation();
+  const format = useFormat();
   const columns = useCatalogColumns(hrefOf);
   const renderItem = useCallback((item: CatalogItem) => <CatalogItemCard item={item} href={hrefOf(item.modelId)} />, [hrefOf]);
   if (state.kind === "error") {
@@ -73,7 +75,7 @@ export function CatalogResults(props: CatalogResultsProps) {
     <div className="space-y-4">
       {/* The count is said when it changes: a new filter's answer reaches a screen reader too */}
       <p role="status" className="text-sm text-muted-foreground">
-        {page && !isWaiting ? t("catalog.count", { count: page.total, formatted: formatNumber(page.total) }) : ""}
+        {page && !isWaiting ? t("catalog.count", { count: page.total, formatted: format.number(page.total) }) : ""}
       </p>
       {page && !isWaiting && page.total === 0 ? (
         isFiltered

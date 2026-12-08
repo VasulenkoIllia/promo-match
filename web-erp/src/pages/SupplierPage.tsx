@@ -8,7 +8,6 @@ import {
   Breadcrumb, BreadcrumbItem, BreadcrumbLink, BreadcrumbList, BreadcrumbPage, BreadcrumbSeparator,
 } from "@/components/ui/breadcrumb";
 import { Button, buttonVariants } from "@/components/ui/button";
-import { useFormat } from "@/lib/format";
 import { ACTION_ICONS, MODULE_ICONS, STATUS_ICONS } from "@/lib/icons";
 import { ApiError } from "@/core/api";
 import { catalogParamsOf, EMPTY_CATALOG_FORM, EMPTY_CATALOG_STATE } from "@/core/catalog-query";
@@ -19,6 +18,7 @@ import {
   supplierCardErrorText, vectorLines, weekdaysText,
 } from "@/core/suppliers-text";
 import { errorTextFor } from "@/core/text";
+import { momentText, useWords, type Words } from "@/core/words";
 import { fetchSupplierCard } from "@/app/api";
 import { ErrorNote } from "@/app/ErrorNote";
 import { usePageHeading } from "@/app/page-heading";
@@ -30,7 +30,7 @@ import { SupplierSettingsForm } from "@/suppliers/SupplierSettingsForm";
 import { Lines } from "./SuppliersPage";
 
 type StatePart = "catalog" | "import" | "stock" | "vectors" | "categories" | "schedule";
-const STATE_PARTS: [StatePart, (supplier: SupplierCard["supplier"]) => CellLine[]][] = [
+const STATE_PARTS: [StatePart, (words: Words, supplier: SupplierCard["supplier"]) => CellLine[]][] = [
   ["schedule", scheduleLines], ["import", importLines], ["catalog", catalogLines], ["stock", stockLines],
   ["vectors", vectorLines], ["categories", categoryLines],
 ];
@@ -47,14 +47,15 @@ function Section({ title, children }: { title: string; children: ReactNode }) {
 
 // The same lines as the suppliers' table, a part each
 function StateParts({ supplier }: { supplier: SupplierCard["supplier"] }) {
-  const { t } = useTranslation();
+  const words = useWords();
+  const { t } = words;
   return (
     <div className="@container">
       <dl className="grid gap-3 @xl:grid-cols-2 @4xl:grid-cols-3">
         {STATE_PARTS.map(([part, lines]) => (
           <div key={part} className="rounded-lg border bg-card p-3 text-sm">
             <dt className="font-medium">{t(`suppliers.columns.${part}`)}</dt>
-            <dd><Lines lines={lines(supplier)} /></dd>
+            <dd><Lines lines={lines(words, supplier)} /></dd>
           </div>
         ))}
       </dl>
@@ -64,10 +65,11 @@ function StateParts({ supplier }: { supplier: SupplierCard["supplier"] }) {
 
 // A manager's view of the settings: what the admin set, without the form
 function SettingsView({ settings, discountNote }: { settings: SupplierSettings; discountNote: string | null }) {
-  const { t } = useTranslation();
+  const words = useWords();
+  const { t } = words;
   const rows: [string, ReactNode][] = [
     [t("supplier.paused"), settings.isPaused ? t("supplier.pausedOn") : t("supplier.pausedOff")],
-    [t("supplier.weekdays"), capitalized(weekdaysText(settings.weekdays))],
+    [t("supplier.weekdays"), capitalized(weekdaysText(words, settings.weekdays))],
     [t("supplier.importHour"), t("supplier.importHourView", { time: importTimeText(settings.importHour) })],
     ...(hasDiscount(settings) ? [[
       t("supplier.discount"),
@@ -93,8 +95,8 @@ function SettingsView({ settings, discountNote }: { settings: SupplierSettings; 
 }
 
 function SettingsPart({ card, onSaved }: { card: SupplierCard; onSaved: () => void }) {
-  const { t } = useTranslation();
-  const format = useFormat();
+  const words = useWords();
+  const { t } = words;
   const user = useSignedInUser();
   const { settings } = card;
   const Warn = STATUS_ICONS.warning;
@@ -105,7 +107,7 @@ function SettingsPart({ card, onSaved }: { card: SupplierCard; onSaved: () => vo
     <>
       <p className="text-sm text-muted-foreground">
         {settings.updatedAt && settings.updatedBy
-          ? t("supplier.updatedAt", { at: format.date(settings.updatedAt, "dateTime"), login: settings.updatedBy })
+          ? t("supplier.updatedAt", { at: momentText(words, settings.updatedAt), login: settings.updatedBy })
           : t("supplier.neverSaved")}
         {user.role === "admin" ? null : ` ${t("supplier.settingsReadOnly")}`}
       </p>
@@ -143,7 +145,7 @@ function useCardRefresh(refresh: () => Promise<void>) {
 // which an admin changes and a manager sees, and its last runs. Read fresh on each opening, and again after a save.
 export function SupplierPage() {
   const { t } = useTranslation();
-  const format = useFormat();
+  const words = useWords();
   const { code = "" } = useParams();
   const load = useCallback((signal: AbortSignal) => fetchSupplierCard(code, signal), [code]);
   const { state, reload, refresh } = useLoad(load);
@@ -158,7 +160,7 @@ export function SupplierPage() {
       <PageState
         kind="not-found"
         headingLevel={1}
-        title={errorTextFor(state.error, supplierCardErrorText).message}
+        title={errorTextFor(state.error, supplierCardErrorText).message(words)}
         action={<Link to={PATHS.suppliers} className={buttonVariants()}>{t("supplier.back")}</Link>}
       />
     );
@@ -179,7 +181,7 @@ export function SupplierPage() {
         <PageHeader
           title={name}
           headingRef={heading}
-          description={state.kind === "ok" ? t("suppliers.readAt", { at: format.date(state.readAt, "dateTime") }) : undefined}
+          description={state.kind === "ok" ? t("suppliers.readAt", { at: words.format.date(state.readAt, "dateTime") }) : undefined}
           actions={[
             {
               id: "catalog",

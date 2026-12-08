@@ -1,0 +1,171 @@
+{
+  "suppliers": {
+    "title": "Suppliers",
+    "readAt": "Data as of {{at}}.",
+    "tableLabel": "Suppliers",
+    "count_one": "{{formatted}} supplier",
+    "count_other": "{{formatted}} suppliers",
+    "empty": "There are no suppliers in the database yet.",
+    "emptyHint": "A supplier shows up here after the first import of its catalogue on the server.",
+    "attention": "Needs attention",
+    "columns": {
+      "name": "Supplier",
+      "catalog": "Catalogue",
+      "import": "Catalogue import",
+      "stock": "Fresh stock",
+      "vectors": "Vectors",
+      "categories": "Categories",
+      "schedule": "Scheduled updates"
+    },
+    "hints": {
+      "readOnly": "The administrator changes the schedule, the pause, the discount and the supplier's notes on its card. The import and the vectors run on the server.",
+      "catalog": "Catalogue: active models, their active variants and all their photos. Stock is fresh if the supplier's last successful import saw it: the search and the \"Minimum stock\" filter use only fresh stock.",
+      "vectors": "Vectors of the model {{model}} the screen searches with. A vector is made for every active photo of the catalogue, \"Photos ready\" shows how many of them already have one. The search compares the query with the first photos of each active variant, and with the \"All product photos\" switch on, with all of them. A text is out of date when the model's description changed after its vector: the next run makes it again, at a cost.",
+      "categories": "Categories: the search finds a model without a shared category, but the shared category filter does not show it. A developer maps a path that has no match yet."
+    },
+    "openCard": "Supplier card: {{name}}",
+    "lines": {
+      "models_one": "{{count, number}} model",
+      "models_other": "{{count, number}} models",
+      "variants_one": "{{count, number}} variant",
+      "variants_other": "{{count, number}} variants",
+      "photos_one": "{{count, number}} photo",
+      "photos_other": "{{count, number}} photos",
+      "neverImported": "Not imported yet",
+      "run": {
+        "running": "started {{at}}, not finished",
+        "succeeded": "{{at}}, succeeded",
+        "failed": "{{at}}, failed"
+      },
+      "modelsChanged": "New models {{created, number}}, changed {{changed, number}}",
+      "modelsMissing": "Gone from the feed {{missing, number}}",
+      "modelsBack": "Back in the feed {{reactivated, number}}",
+      "lastSucceeded": "Last successful {{at}}",
+      "neverSucceeded": "No successful import yet",
+      "noStock": "No stock data",
+      "noStockFilter": "The stock filter hides all products",
+      "stockVariants": "Variants {{fresh, number}} of {{total, number}}",
+      "stockFrom": "From the import of {{at}}",
+      "photosReady": "Photos ready {{ready, number}} of {{total, number}}",
+      "photosFailed": "Photos failed {{failed, number}}",
+      "photosPending": "Photos waiting {{pending, number}}",
+      "textsReady": "Texts ready {{ready, number}} of {{total, number}}",
+      "textsStale": "Texts out of date {{stale, number}}",
+      "textsMissing": "Texts without a vector {{missing, number}}",
+      "withoutEnglish": "No English name {{models, number}}",
+      "vectorRun": "Run {{run}}",
+      "noVectors": "No vectors of this model yet",
+      "withoutCategory_one": "{{count, number}} model without a shared category",
+      "withoutCategory_other": "{{count, number}} models without a shared category",
+      "allInCategories": "All models are in shared categories",
+      "paths": "Supplier paths {{paths, number}}",
+      "pathsWithout": "Not mapped {{paths, number}}"
+    },
+    "schedule": {
+      "notSetUp": "Not set up: not updated on a schedule",
+      "paused": "Paused",
+      "resumeAt": "When resumed: {{when}}",
+      "everyDay": "every day",
+      "at": "{{days}} at {{time}}",
+      "atEleven": "{{days}} at {{time}}"
+    },
+    "days": {
+      "mon": {
+        "short": "Mon",
+        "long": "Monday"
+      },
+      "tue": {
+        "short": "Tue",
+        "long": "Tuesday"
+      },
+      "wed": {
+        "short": "Wed",
+        "long": "Wednesday"
+      },
+      "thu": {
+        "short": "Thu",
+        "long": "Thursday"
+      },
+      "fri": {
+        "short": "Fri",
+        "long": "Friday"
+      },
+      "sat": {
+        "short": "Sat",
+        "long": "Saturday"
+      },
+      "sun": {
+        "short": "Sun",
+        "long": "Sunday"
+      }
+    }
+  },
+  "supplier": {
+    "back": "All suppliers",
+    "toCatalog": "Supplier's products",
+    "state": "Status",
+    "settings": "Updates and notes",
+    "settingsReadOnly": "The administrator changes these.",
+    "notSetUp": "The settings have not been saved yet: this supplier is not updated on a schedule. Turn the pause off, pick the days and the time and save to turn the schedule on.",
+    "paused": "Pause updates",
+    "pausedHint": "While paused, the scheduled import skips the supplier, and the search and the catalogue show what is already imported.",
+    "pausedOn": "Paused",
+    "pausedOff": "Updated on schedule",
+    "weekdays": "Import days",
+    "weekdaysHint": "The import updates the catalogue, prices and stock together on the chosen days, Kyiv time.",
+    "weekdaysMissing": "Pick at least one day.",
+    "importHour": "Import time",
+    "importHourHint": "When the import starts, Kyiv time. If the server is busy at that time, the import starts later the same day, but not after midnight.",
+    "importHourView": "{{time}} Kyiv time",
+    "discount": "Our discount off the supplier's price, %",
+    "discountHint": "A whole number from 0 to 99. New prices show up in the database after the next import.",
+    "discountInvalid": "Discount: a whole number from 0 to 99.",
+    "discountLast": "Prices in the database are counted with a {{percent, number}}% discount.",
+    "discountLastUnknown": "The last import did not record the discount the prices in the database were counted with.",
+    "discountView": "{{percent, number}}% off the supplier's price",
+    "notes": "Supplier notes",
+    "notesHint": "Up to {{max, number}} characters. All users see them.",
+    "notesEmpty": "No notes yet.",
+    "save": "Save",
+    "saved": "Saved.",
+    "updatedAt": "Last changed {{at}}, {{login}}.",
+    "neverSaved": "Not changed on screen yet.",
+    "runs": "Run history",
+    "runsHint": "The latest import and vector runs of this supplier, newest first. Error text is shortened.",
+    "runsLabel": "Runs",
+    "runsEmpty": "No runs yet.",
+    "runsCount_one": "{{formatted}} run",
+    "runsCount_other": "{{formatted}} runs",
+    "runColumns": {
+      "kind": "Task",
+      "status": "Status",
+      "time": "Start and duration",
+      "result": "What was done",
+      "error": "Error"
+    },
+    "kinds": {
+      "catalog": "Catalogue import",
+      "embed": "Vectors"
+    },
+    "statuses": {
+      "succeeded": "Succeeded",
+      "failed": "Failed",
+      "running": "Not finished"
+    },
+    "run": {
+      "underMinute": "under a minute",
+      "minutes": "{{minutes, number}} min",
+      "embedded": "Photos {{photos, number}}, texts {{texts, number}}",
+      "models": "new {{created, number}}, changed {{changed, number}}, gone {{missing, number}}",
+      "discount": "discount {{percent, number}}%"
+    },
+    "saveErrors": {
+      "400": "The server did not accept the settings. Check the days and the discount.",
+      "403": "Only the administrator can change the settings. Reload the page.",
+      "404": "I could not find this supplier. Reload the page."
+    },
+    "cardErrors": {
+      "404": "There is no such supplier. Go back to the list."
+    }
+  }
+}

@@ -9,6 +9,7 @@ import { settingsErrorText } from "@/core/settings-text";
 import { errorTextFor } from "@/core/text";
 import type { SearchSettingsChoice } from "@/core/useSearchSettings";
 import type { SettingsSource } from "@/core/useSettingsAnswer";
+import type { Message } from "@/core/words";
 import { search } from "@/app/api";
 import { useOwnProducts } from "@/app/own-products";
 import { createSingleFlight, formIssue, searchBody, searchFailure, type SearchState, shownOf } from "@/app/search-form";
@@ -49,7 +50,7 @@ export interface SearchRun {
   state: PhotoSearchState;
   // From the press on: while its photos are encoded too, before the search is sent
   isBusy: boolean;
-  formError: string | null;
+  formError: Message | null;
   clearFormError: () => void;
   run: (filters: FilterState) => Promise<void>;
   // No search on screen: «Очистити», offered only while none is busy, since one on its way would show its results after
@@ -63,13 +64,13 @@ export function useSearchRun({ query, photos, settings, onSettingsStale }: Searc
   const [state, setState] = useState<PhotoSearchState>({ kind: "idle" });
   const [isRunning, setIsRunning] = useState(false);
   // What the form lacks, for the photos it was said of: another photo, or another crop, takes it away
-  const [formError, setFormError] = useState<{ message: string; photos: readonly ChosenPhoto[] } | null>(null);
+  const [formError, setFormError] = useState<{ message: Message; photos: readonly ChosenPhoto[] } | null>(null);
   const [once] = useState(createSingleFlight);
   const searchCount = useRef(0);
 
   const send = async (filters: FilterState, chosen: readonly ChosenPhoto[]) => {
     const body = await searchBody({ query, photos: chosen, filters, overrides: settings.overrides }, encodePhoto);
-    if (typeof body === "string") {
+    if (typeof body === "function") {
       setFormError({ message: body, photos: chosen });
       return;
     }

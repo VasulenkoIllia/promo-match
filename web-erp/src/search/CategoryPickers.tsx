@@ -4,9 +4,9 @@ import { Button } from "@/components/ui/button";
 import { Field, FieldDescription, FieldLabel } from "@/components/ui/field";
 import { Select, SelectContent, SelectGroup, SelectItem, SelectLabel, SelectTrigger, SelectValue } from "@/components/ui/select";
 import type { CategoryFilter, CategoryOption, SharedGroupOption } from "@/core/api";
-import type { SharedCategoryEntry } from "@/core/format";
+import { categoryName, type SharedCategoryEntry } from "@/core/format";
 import { pathKey, type SupplierCategoryNode, supplierCategoryTree } from "@/core/supplier-categories";
-import { text } from "@/core/text";
+import { useLanguage } from "@/lib/i18n";
 import { Chips } from "./Chips";
 
 const PATH_SEPARATOR = " > ";
@@ -27,6 +27,7 @@ interface PickerProps {
 
 // A group or a category is picked, then added with the button, as on the old screen
 function PickRow({ id, label, placeholder, items, picked, onPick, onAdd, trigger, children }: PickerProps) {
+  const { t } = useTranslation();
   return (
     <>
       <FieldLabel htmlFor={id}>{label}</FieldLabel>
@@ -38,7 +39,7 @@ function PickRow({ id, label, placeholder, items, picked, onPick, onAdd, trigger
           <SelectContent>{children}</SelectContent>
         </Select>
         <Button type="button" variant="outline" disabled={!picked} focusableWhenDisabled onClick={onAdd}>
-          {text.filters.addCategory}
+          {t("filters.addCategory")}
         </Button>
       </div>
     </>
@@ -54,13 +55,17 @@ interface CategoryPickerProps {
 
 // The shared categories of every supplier: a whole group or one of its categories
 export function CategoryPicker({ groups, chosen, categories, onChange }: CategoryPickerProps) {
+  const { t } = useTranslation();
+  const { language } = useLanguage();
   const [picked, setPicked] = useState<string | null>(null);
   const id = useId();
   const trigger = useRef<HTMLButtonElement>(null);
   const items = useMemo(() => groups.flatMap((group) => [
-    { value: group.code, label: `${group.name.uk}: ${text.filters.wholeGroup(group.models)}` },
-    ...group.categories.map((category) => ({ value: category.code, label: text.filters.category(category.name.uk, category.models) })),
-  ]), [groups]);
+    { value: group.code, label: `${categoryName(group.name, language)}: ${t("filters.wholeGroup", { models: group.models })}` },
+    ...group.categories.map((category) => ({
+      value: category.code, label: t("filters.category", { name: categoryName(category.name, language), models: category.models }),
+    })),
+  ]), [groups, language, t]);
   // A category without models would only empty the search
   const isUnavailable = (code: string, models: number) => !models || chosen.includes(code);
 
@@ -73,8 +78,8 @@ export function CategoryPicker({ groups, chosen, categories, onChange }: Categor
     <Field>
       <PickRow
         id={id}
-        label={text.filters.categories}
-        placeholder={text.filters.pickCategory}
+        label={t("filters.categories")}
+        placeholder={t("filters.pickCategory")}
         items={items}
         picked={picked}
         onPick={setPicked}
@@ -83,13 +88,13 @@ export function CategoryPicker({ groups, chosen, categories, onChange }: Categor
       >
         {groups.map((group) => (
           <SelectGroup key={group.code}>
-            <SelectLabel>{group.name.uk}</SelectLabel>
+            <SelectLabel>{categoryName(group.name, language)}</SelectLabel>
             <SelectItem value={group.code} disabled={isUnavailable(group.code, group.models)}>
-              {text.filters.wholeGroup(group.models)}
+              {t("filters.wholeGroup", { models: group.models })}
             </SelectItem>
             {group.categories.map((category) => (
               <SelectItem key={category.code} value={category.code} disabled={isUnavailable(category.code, category.models)}>
-                {text.filters.category(category.name.uk, category.models)}
+                {t("filters.category", { name: categoryName(category.name, language), models: category.models })}
               </SelectItem>
             ))}
           </SelectGroup>
@@ -98,7 +103,7 @@ export function CategoryPicker({ groups, chosen, categories, onChange }: Categor
       <Chips
         chips={chosen.map((code) => {
           const name = categories.get(code)?.name ?? code;
-          return { key: code, name, removeLabel: text.filters.removeCategory(name) };
+          return { key: code, name, removeLabel: t("filters.removeCategory", { name }) };
         })}
         onRemove={(code) => onChange(chosen.filter((each) => each !== code))}
         fallbackFocus={trigger}
@@ -123,7 +128,7 @@ export function SupplierCategoryPicker({ source, options, chosen, onChange }: Su
   const trigger = useRef<HTMLButtonElement>(null);
   const nodes = useMemo(() => supplierCategoryTree(options, source.code), [options, source.code]);
   const nameOf = (name: string) => name.trim() || t("search.unnamedNode");
-  const nodeLabel = (node: SupplierCategoryNode) => text.filters.category(nameOf(node.path.at(-1) ?? ""), node.models);
+  const nodeLabel = (node: SupplierCategoryNode) => t("filters.category", { name: nameOf(node.path.at(-1) ?? ""), models: node.models });
   const items = nodes.map((node) => ({ value: pathKey(node.path), label: nodeLabel(node) }));
   const treeKeys = new Set(items.map((item) => item.value));
   const chosenKeys = new Set(chosen.map((each) => pathKey(each.path)));
@@ -139,8 +144,8 @@ export function SupplierCategoryPicker({ source, options, chosen, onChange }: Su
     <Field>
       <PickRow
         id={id}
-        label={text.filters.supplierCategories(source.name)}
-        placeholder={text.filters.pickSupplierCategory}
+        label={t("filters.supplierCategories", { name: source.name })}
+        placeholder={t("filters.pickSupplierCategory")}
         items={items}
         picked={picked}
         onPick={setPicked}
@@ -161,13 +166,13 @@ export function SupplierCategoryPicker({ source, options, chosen, onChange }: Su
           const key = pathKey(each.path);
           const name = each.path.map(nameOf).join(PATH_SEPARATOR);
           return {
-            key, name, lang: "en", note: treeKeys.has(key) ? null : t("search.nodeGone"), removeLabel: text.filters.removeCategory(name),
+            key, name, lang: "en", note: treeKeys.has(key) ? null : t("search.nodeGone"), removeLabel: t("filters.removeCategory", { name }),
           };
         })}
         onRemove={(key) => onChange(chosen.filter((each) => pathKey(each.path) !== key))}
         fallbackFocus={trigger}
       />
-      <FieldDescription>{text.filters.supplierCategoriesHint}</FieldDescription>
+      <FieldDescription>{t("filters.supplierCategoriesHint")}</FieldDescription>
     </Field>
   );
 }

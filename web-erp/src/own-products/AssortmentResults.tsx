@@ -1,4 +1,4 @@
-import { memo, useCallback } from "react";
+import { memo, useCallback, useMemo } from "react";
 import { useTranslation } from "react-i18next";
 import { Link } from "react-router";
 import { DataTablePager } from "@/components/erp/data-table-pager";
@@ -8,16 +8,32 @@ import { ProductCard, ProductGrid } from "@/components/erp/product-grid";
 import { StatusBadge } from "@/components/erp/status-badge";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { MODULE_ICONS } from "@/lib/icons";
+import type { SharedGroupOption } from "@/core/api";
 import type { OwnCategory, OwnProductItem, OwnProductsPage } from "@/core/assortment-api";
-import { errorTextFor, formatNumber, ownProductErrorText } from "@/core/text";
+import { type SharedCategoryEntry, sharedCategoryIndex } from "@/core/format";
+import { errorTextFor, ownProductErrorText } from "@/core/text";
+import { useFormat } from "@/lib/format";
+import { useLanguage } from "@/lib/i18n";
 import { ErrorNote } from "@/app/ErrorNote";
 import type { LoadState } from "@/app/use-load";
 import { galleryPhoto } from "@/catalog/CatalogItemCard";
 import { FROM_LIST } from "@/catalog/model-link";
 
-export function categoryText(category: OwnCategory | null): string | null {
+// An own product's shared category with its group, named in the interface's language from the shared list (index), by
+// code: a category's code starts with its group's (src/categories/codes.ts). The server's Ukrainian names stand in while
+// the list is read.
+export function categoryText(category: OwnCategory | null, index: Map<string, SharedCategoryEntry> | null): string | null {
   if (!category) return null;
-  return category.groupName ? `${category.groupName} > ${category.name}` : category.name;
+  const name = index?.get(category.code)?.name ?? category.name;
+  if (category.groupName === null) return name;
+  const groupName = index?.get(category.code.split(".")[0])?.name ?? category.groupName;
+  return `${groupName} > ${name}`;
+}
+
+// The shared list by code in the interface's language, once the page has read it
+export function useCategoryIndex(groups: SharedGroupOption[] | null): Map<string, SharedCategoryEntry> | null {
+  const { language } = useLanguage();
+  return useMemo(() => (groups ? sharedCategoryIndex(groups, language) : null), [groups, language]);
 }
 
 export function ArchivedBadge() {
@@ -26,10 +42,14 @@ export function ArchivedBadge() {
 }
 
 // One own product on the kit's card; memoized, as the grid asks
-const OwnProductItemCard = memo(function OwnProductItemCard({ item, href }: { item: OwnProductItem; href: string }) {
+const OwnProductItemCard = memo(function OwnProductItemCard({ item, href, category }: {
+  item: OwnProductItem;
+  href: string;
+  category: string | null;
+}) {
   const { t } = useTranslation();
+  const format = useFormat();
   const { suppliers, competitors } = item.links;
-  const category = categoryText(item.category);
   return (
     <ProductCard
       title={item.name}
@@ -41,7 +61,7 @@ const OwnProductItemCard = memo(function OwnProductItemCard({ item, href }: { it
           {category ? <p>{category}</p> : null}
           <p>
             {suppliers + competitors
-              ? t("own.linkCounts", { suppliers: formatNumber(suppliers), competitors: formatNumber(competitors) })
+              ? t("own.linkCounts", { suppliers: format.number(suppliers), competitors: format.number(competitors) })
               : t("own.noLinksShort")}
           </p>
         </>
@@ -66,13 +86,20 @@ interface AssortmentResultsProps {
   onRetry: () => void;
   onPageChange: (page: number) => void;
   hrefOf: (productId: number) => string;
+  // The shared list, for the categories' names; null while it is read
+  groups: SharedGroupOption[] | null;
 }
 
 // A page of own products as cards, with the catalogue's states: a page past the last is the page's to move back from
 export function AssortmentResults(props: AssortmentResultsProps) {
-  const { state, isRefreshing, isFiltered, onResetFilters, onRetry, onPageChange, hrefOf } = props;
+  const { state, isRefreshing, isFiltered, onResetFilters, onRetry, onPageChange, hrefOf, groups } = props;
   const { t } = useTranslation();
-  const renderItem = useCallback((item: OwnProductItem) => <OwnProductItemCard item={item} href={hrefOf(item.id)} />, [hrefOf]);
+  const format = useFormat();
+  const index = useCategoryIndex(groups);
+  const renderItem = useCallback(
+    (item: OwnProductItem) => <OwnProductItemCard item={item} href={hrefOf(item.id)} category={categoryText(item.category, index)} />,
+    [hrefOf, index],
+  );
   if (state.kind === "error") {
     return (
       <ErrorNote error={errorTextFor(state.error, ownProductErrorText)}>
@@ -89,7 +116,7 @@ export function AssortmentResults(props: AssortmentResultsProps) {
   return (
     <div className="space-y-4">
       <p role="status" className="text-sm text-muted-foreground">
-        {page && !isWaiting ? t("own.count", { count: page.total, formatted: formatNumber(page.total) }) : ""}
+        {page && !isWaiting ? t("own.count", { count: page.total, formatted: format.number(page.total) }) : ""}
       </p>
       {page && !isWaiting && page.total === 0 ? (
         isFiltered

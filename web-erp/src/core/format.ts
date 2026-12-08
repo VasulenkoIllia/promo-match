@@ -1,10 +1,11 @@
 // What a result card and the filters compute from the API's data, apart from the words they show (text.ts)
 import {
-  type CategoryFilter, type ConditionMatch, type Conditions, type FactFilters, type Grade, type GradeBody, type Match,
+  type CategoryFilter, type CategoryName, type ConditionMatch, type Conditions, type FactFilters, type Grade, type GradeBody, type Match,
   type ModelLink, OFFER_KINDS, type OfferKind, type ResultVariant, type SearchFilters, type SearchResult,
   type SharedGroupOption, type SourceScope,
 } from "./api";
 import { supplierCategoriesOf } from "./supplier-categories";
+import type { Language } from "@/lib/i18n";
 
 // The API's bound for filters.minStock (src/search/request.ts)
 export const MAX_MIN_STOCK = 10_000_000;
@@ -16,7 +17,6 @@ export const DEFAULT_RESULT_COUNT = 24;
 const WHOLE_NUMBER = /^\d+$/;
 // numeric(12,4) as the server writes it
 const DECIMAL = /^-?\d+(?:\.\d+)?$/;
-const ISO_DATE = /^(\d{4})-(\d{2})-(\d{2})$/;
 
 export interface PriceSpan {
   currency: string;
@@ -96,10 +96,15 @@ export interface SharedCategoryEntry {
   models: number;
 }
 
-// Every shared category and group by its code: its Ukrainian name and how many active models it has
-export function sharedCategoryIndex(groups: SharedGroupOption[]): Map<string, SharedCategoryEntry> {
+// A shared category's name in the interface's language; one the list has no name in yet, or an empty one, reads Ukrainian
+export function categoryName(name: CategoryName, language: Language): string {
+  return (language === "uk" ? "" : name[language]) || name.uk;
+}
+
+// Every shared category and group by its code: its name in the interface's language and how many active models it has
+export function sharedCategoryIndex(groups: SharedGroupOption[], language: Language): Map<string, SharedCategoryEntry> {
   return new Map(groups.flatMap((group) => [group, ...group.categories])
-    .map((entry) => [entry.code, { name: entry.name.uk, models: entry.models }]));
+    .map((entry) => [entry.code, { name: categoryName(entry.name, language), models: entry.models }]));
 }
 
 // The filters as the form holds them (Filters.tsx): an empty list or field is no filter
@@ -268,12 +273,6 @@ export function keptLinks(
     kept.set(modelId, isSame ? before : links);
   }
   return kept;
-}
-
-// YYYY-MM-DD as DD.MM.YYYY, read as text: a Date would shift a bare date by the time zone
-export function formatDate(date: string): string {
-  const match = ISO_DATE.exec(date);
-  return match ? `${match[3]}.${match[2]}.${match[1]}` : date;
 }
 
 // Makito gives its photos only with a token, which the browser never gets, and Macma and Easy Gifts only inside a ZIP

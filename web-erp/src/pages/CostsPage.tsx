@@ -13,6 +13,7 @@ import { ACTION_ICONS } from "@/lib/icons";
 import type { CostAction, CostEntry } from "@/core/costs-api";
 import { actionName, costMonths, costsErrorText, providerName } from "@/core/costs-text";
 import { errorTextFor } from "@/core/text";
+import { useWords } from "@/core/words";
 import { fetchAiCosts } from "@/app/api";
 import { ErrorNote } from "@/app/ErrorNote";
 import { usePageHeading } from "@/app/page-heading";
@@ -22,25 +23,31 @@ const ENTRIES_PER_PAGE = 50;
 const USD = "USD";
 
 function useActionColumns(): DataTableColumn<CostAction>[] {
-  const { t } = useTranslation();
+  const words = useWords();
   const format = useFormat();
-  return useMemo(() => [
-    { id: "action", header: t("costs.columns.action"), cell: (row) => actionName(row.action), minWidth: 14, grow: 2 },
-    { id: "provider", header: t("costs.columns.provider"), cell: (row) => providerName(row.provider) },
-    { id: "count", header: t("costs.columns.count"), cell: (row) => format.number(row.count), align: "end" },
-    { id: "usd", header: t("costs.columns.usd"), cell: (row) => format.price(row.usd, USD), align: "end" },
-  ], [t, format]);
+  return useMemo(() => {
+    const { t } = words;
+    return [
+      { id: "action", header: t("costs.columns.action"), cell: (row) => actionName(words, row.action), minWidth: 14, grow: 2 },
+      { id: "provider", header: t("costs.columns.provider"), cell: (row) => providerName(row.provider) },
+      { id: "count", header: t("costs.columns.count"), cell: (row) => format.number(row.count), align: "end" },
+      { id: "usd", header: t("costs.columns.usd"), cell: (row) => format.price(row.usd, USD), align: "end" },
+    ];
+  }, [words, format]);
 }
 
 function useEntryColumns(): DataTableColumn<CostEntry>[] {
-  const { t } = useTranslation();
+  const words = useWords();
   const format = useFormat();
-  return useMemo(() => [
-    { id: "at", header: t("costs.columns.at"), cell: (row) => format.date(row.at, "dateTime"), card: "subtitle" },
-    { id: "action", header: t("costs.columns.action"), cell: (row) => actionName(row.action), minWidth: 14, grow: 2, card: "title" },
-    { id: "provider", header: t("costs.columns.provider"), cell: (row) => providerName(row.provider) },
-    { id: "usd", header: t("costs.columns.usd"), cell: (row) => format.price(row.usd, USD), align: "end" },
-  ], [t, format]);
+  return useMemo(() => {
+    const { t } = words;
+    return [
+      { id: "at", header: t("costs.columns.at"), cell: (row) => format.date(row.at, "dateTime"), card: "subtitle" },
+      { id: "action", header: t("costs.columns.action"), cell: (row) => actionName(words, row.action), minWidth: 14, grow: 2, card: "title" },
+      { id: "provider", header: t("costs.columns.provider"), cell: (row) => providerName(row.provider) },
+      { id: "usd", header: t("costs.columns.usd"), cell: (row) => format.price(row.usd, USD), align: "end" },
+    ];
+  }, [words, format]);
 }
 
 // The admin's alone (decision of the owner 2026-12-01). What the client pays for the AI calls of a month of Kyiv: the

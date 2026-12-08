@@ -10,8 +10,9 @@ import { STATUS_ICONS } from "@/lib/icons";
 import {
   hasNoListFor, SETTING_KEYS, type SearchSettings, type SettingKey, type SettingsAnswer,
 } from "@/core/search-settings";
-import { settingsErrorText, valueName } from "@/core/settings-text";
+import { beforeSwitchesText, settingsErrorText } from "@/core/settings-text";
 import { type ErrorText, errorTextFor } from "@/core/text";
+import { useWords } from "@/core/words";
 import { fetchSearchSettings, saveSearchSettings } from "@/app/api";
 import { ErrorNote } from "@/app/ErrorNote";
 import { SettingField } from "@/app/SettingField";
@@ -24,6 +25,7 @@ type SaveState = { kind: "idle" } | { kind: "saving" } | { kind: "saved" } | { k
 // version no longer knows.
 function SettingsForm({ answer, onSaved }: { answer: SettingsAnswer; onSaved: (answer: SettingsAnswer) => void }) {
   const { t } = useTranslation();
+  const words = useWords();
   const [draft, setDraft] = useState<SearchSettings>(answer.defaults);
   const [save, setSave] = useState<SaveState>({ kind: "idle" });
   const isSaving = save.kind === "saving";
@@ -50,7 +52,7 @@ function SettingsForm({ answer, onSaved }: { answer: SettingsAnswer; onSaved: (a
 
   const markOf = (key: SettingKey) => (draft[key] === answer.codeDefaults[key]
     ? null
-    : t("settings.beforeSwitches", { value: valueName(answer.codeDefaults[key]).toLowerCase() }));
+    : beforeSwitchesText(words, answer.codeDefaults[key]));
   return (
     <form className="max-w-3xl space-y-6" onSubmit={(event) => void submit(event)}>
       <fieldset disabled={isSaving} className="contents">

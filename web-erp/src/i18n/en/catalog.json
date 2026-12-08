@@ -1,0 +1,125 @@
+{
+  "catalog": {
+    "title": "Catalogue",
+    "description": "Products of suppliers and competitors from the database. Browsing is free: no vectors and no paid requests.",
+    "scope": "Whose products",
+    "scopes": {
+      "suppliers": "Suppliers",
+      "competitors": "Competitors",
+      "all": "All"
+    },
+    "sourcesOf": {
+      "suppliers": "Suppliers",
+      "competitors": "Competitors",
+      "all": "Suppliers and competitors"
+    },
+    "competitorBadge": "Competitor",
+    "filters": "Filters",
+    "apply": "Show",
+    "reset": "Reset filters",
+    "text": "Code or word in the name",
+    "textHint": "Up to {{max, number}} words. Each has to be in the model's code, a variant's SKU or the name.",
+    "textInvalid": "No more than {{max, number}} words.",
+    "priceMin": "Price from",
+    "priceMax": "Price to",
+    "priceHint": "The main price of at least one variant, in the supplier's currency. The card shows the model's lowest price, which may be outside this range.",
+    "priceInvalid": "Price: a number from 0, up to four decimal places.",
+    "priceUpsideDown": "\"Price to\" has to be no less than \"Price from\".",
+    "offers": "Supplier's offers",
+    "offersHint": "At least one variant with this mark.",
+    "inactive": "Show models taken off sale",
+    "inactiveHint": "Models the supplier no longer gives in the feed. They have no active variants, prices or stock, so with the stock, price or offer filters they are not shown.",
+    "order": "Order",
+    "orders": {
+      "code": "by code",
+      "price-asc": "price: lowest first",
+      "price-desc": "price: highest first",
+      "stock-desc": "stock: largest first",
+      "newest": "newest in the catalogue first"
+    },
+    "view": "View",
+    "views": {
+      "grid": "Cards",
+      "table": "Table"
+    },
+    "listLabel": "Catalogue products",
+    "count_one": "{{formatted}} model",
+    "count_other": "{{formatted}} models",
+    "empty": "The catalogue has no products yet.",
+    "emptyHint": "Products appear after a supplier's catalogue is imported.",
+    "nothing": "I found nothing with these filters.",
+    "nothingHint": "Remove some of the filters.",
+    "pageGone": "This page has no products any more.",
+    "pageGoneHint": "The catalogue has just been updated. Read the page again or go to another one.",
+    "open": "Product card",
+    "openOf": "Product card: {{name}}",
+    "inactiveBadge": "Off sale",
+    "from": "Lowest: {{price}}",
+    "columns": {
+      "name": "Model",
+      "code": "Code",
+      "supplier": "Supplier",
+      "category": "Category",
+      "variants": "Variants",
+      "stock": "Stock",
+      "price": "Lowest price",
+      "offers": "Offers"
+    },
+    "model": {
+      "loading": "Reading the product card...",
+      "facts": "Details",
+      "material": "Material",
+      "brand": "Brand",
+      "dimensions": "Dimensions",
+      "weight": "Weight",
+      "weightValue": "{{grams}} g",
+      "country": "Country of origin",
+      "print": "Printing",
+      "category": "Category",
+      "collectedAt": "Collected from the competitor's site",
+      "firstSeen": "In the catalogue since",
+      "deactivated": "Taken off sale",
+      "description": "Description",
+      "variants": "Variants",
+      "variantsOf": "Variants of {{name}}",
+      "competitorPage": "On the competitor's site",
+      "competitorPageOf": "Open {{name}} on the competitor's site"
+    },
+    "matches": {
+      "competitors": "At competitors",
+      "competitorsHint": "Found by the supplier's code on a competitor's page. A competitor's price has its own terms, so compare with that in mind.",
+      "suppliers": "This product at the supplier",
+      "suppliersHint": "Found by the supplier's code on a competitor's page.",
+      "loading": "Looking for this product at competitors...",
+      "failed": "I could not read the competitors' products.",
+      "noPrice": "No price",
+      "terms": {
+        "page-quantity": "per piece with the printing chosen on the page, without VAT, for the quantity the page opens with",
+        "unprinted-net": "without printing, without VAT"
+      },
+      "collectedAt": "collected {{date}}",
+      "page": "Product page",
+      "pageOf": "Open {{name}} on the {{source}} site"
+    },
+    "prints": {
+      "laser": "laser engraving",
+      "embroidery": "embroidery",
+      "pad": "pad printing",
+      "screen": "screen printing",
+      "transfer": "transfer",
+      "sublimation": "sublimation",
+      "digital": "digital printing",
+      "embossing": "embossing",
+      "doming": "doming",
+      "wrap": "360° wrap printing",
+      "unconfirmed": "code without explanation"
+    },
+    "errors": {
+      "limited": "Too many catalogue pages in a minute. Try again in {{seconds, number}} s.",
+      "400": "The server did not accept the filters. Check the fields and try again.",
+      "429": "Too many catalogue pages in a minute. Wait a little and try again.",
+      "504": "The catalogue page took too long to read. Narrow the filters or try again.",
+      "modelGone": "There is no such model in the catalogue. Close the card and refresh the list."
+    }
+  }
+}

@@ -14,7 +14,7 @@ import {
   type AssortmentForm, type AssortmentState, assortmentParamsOf, assortmentQueryOf, assortmentStateOf, EMPTY_ASSORTMENT_FORM,
   hasAssortmentFilters, withProduct,
 } from "@/core/assortment-query";
-import { type ErrorText, errorTextFor, ownProductErrorOf, searchErrorText, text } from "@/core/text";
+import { type ErrorText, errorTextFor, ownProductErrorOf, searchErrorText } from "@/core/text";
 import { fetchOwnProductsPage, fetchSearchOptions } from "@/app/api";
 import { ErrorNote } from "@/app/ErrorNote";
 import { MAX_CODE_CHARS, MAX_NAME_CHARS, useOwnProducts } from "@/app/own-products";
@@ -220,7 +220,7 @@ export function OwnProductsPage() {
             {t("own.filters")}
           </Button>
           <div id={filtersId} className={isFiltersOpen ? "space-y-3" : "hidden space-y-3 @4xl:block"}>
-            {options.state.kind === "loading" ? <p className="text-sm text-muted-foreground">{text.options.loading}</p> : null}
+            {options.state.kind === "loading" ? <p className="text-sm text-muted-foreground">{t("options.loading")}</p> : null}
             {options.state.kind === "error" ? (
               <ErrorNote error={errorTextFor(options.state.error, searchErrorText)}>
                 <Button variant="outline" size="sm" className="relative touch-target" onClick={options.reload}>{t("common.retry")}</Button>
@@ -258,6 +258,7 @@ export function OwnProductsPage() {
               showList();
             }}
             onRetry={assortment.reload}
+            groups={groups}
             onPageChange={(page) => {
               go({ ...state, page }, isPastEnd);
               if (!isPastEnd) showList();

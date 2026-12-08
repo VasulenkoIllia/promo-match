@@ -1,0 +1,170 @@
+{
+  "users": {
+    "title": "Users",
+    "description": "Invites, password resets and turning sign-in off.",
+    "newTitle": "New invite",
+    "role": "Role",
+    "roleHint": "An administrator invites people and manages sign-in. A manager searches, rates results and links our own products.",
+    "createInvite": "Create link",
+    "inviteTitle": "Invite, role: {{role}}",
+    "resetTitle": "New password for {{login}}",
+    "linkLabel": "Link",
+    "copy": "Copy link",
+    "linkHint": "The link works once and is valid until {{until}}. Send it to the person yourself, for example in a messenger. I will not show it again.",
+    "tableLabel": "Users",
+    "count_one": "{{formatted}} user",
+    "count_other": "{{formatted}} users",
+    "incomplete": "Not all users are shown: there are more of them than the list can hold.",
+    "columns": {
+      "login": "Login",
+      "role": "Role",
+      "state": "Status",
+      "created": "Created",
+      "actions": "Actions"
+    },
+    "you": "you",
+    "active": "Active",
+    "disabled": "Disabled",
+    "disable": "Disable",
+    "enable": "Enable",
+    "reset": "Reset password",
+    "actionsFor": "Actions for {{login}}",
+    "enabledDone": "Sign-in for {{login}} is turned on.",
+    "disabledDone": "Sign-in for {{login}} is turned off.",
+    "actionFailed": "{{login}}: {{message}}",
+    "resetDisabled": "This user has just been disabled: enable them first, then reset the password. Refresh the list.",
+    "resetHint": "A reset gives a link to a new password. Until the person uses it, the old password still works. The password of a disabled user is not reset: enable them first.",
+    "roles": {
+      "admin": "Administrator",
+      "manager": "Manager"
+    },
+    "errors": {
+      "403": "This section is for the administrator only. Reload the page.",
+      "404": "I could not find this user. Refresh the list.",
+      "409": "You cannot disable your own account."
+    }
+  },
+  "costs": {
+    "title": "Costs",
+    "description": "Paid AI requests for the month: what the service did, where the request went and how much it costs in USD.",
+    "month": "Month",
+    "totalTitle": "Total for {{month}}",
+    "totalHint": "The sum of all paid actions of the month in USD. Below are the breakdown by action and the latest actions.",
+    "byActionTitle": "By action",
+    "latestTitle": "Latest actions",
+    "columns": {
+      "at": "Time",
+      "action": "Action",
+      "provider": "Where the request went",
+      "count": "Count",
+      "usd": "Amount"
+    },
+    "actionsCount_one": "{{formatted}} kind of action",
+    "actionsCount_other": "{{formatted}} kinds of action",
+    "entriesCount_one": "{{formatted}} action",
+    "entriesCount_other": "{{formatted}} actions",
+    "incomplete": "I am showing the latest {{count, number}} actions of the month. The total and the breakdown by action cover the whole month.",
+    "empty": "No paid actions this month.",
+    "actions": {
+      "search_reading": "Search: reading the text",
+      "search_vectors": "Search: photo and text vectors",
+      "search_feature_check": "Search: feature check",
+      "catalog_vectors": "Vectors of new supplier products",
+      "competitor_translation": "Translation of competitor texts",
+      "competitor_vectors": "Vectors of competitor products"
+    },
+    "errors": {
+      "403": "This section is for the administrator only. Reload the page."
+    }
+  },
+  "settings": {
+    "title": "Search settings",
+    "intro": "Default settings for every search. On the search screen a user can change only \"All product photos\" for their own search (in the \"More\" block), the rest works as set here. The search log records which settings each search ran with.",
+    "updatedAt": "Last saved {{at}}.",
+    "neverSaved": "Not saved yet: the search works as it did before the switches.",
+    "beforeSwitches": "Before the switches: {{value}}",
+    "save": "Save defaults",
+    "saved": "Saved.",
+    "codeDefaults": "As before the switches",
+    "codeDefaultsHint": "Sets everything the way the search worked before the switches. Save to apply.",
+    "noTextList": "With these defaults a search by text alone will not work: both text searches are off. It can only find a product by its code.",
+    "changed": "changed",
+    "searchLoadFailed": "I cannot load the settings: the search runs with the defaults.",
+    "noList": "The text-only search did not run: both text searches are off in the search settings. Ask the administrator to turn on at least one.",
+    "changedNote": "The search ran with changed settings: {{list}}.",
+    "changedItem": "{{name}} ({{value}})",
+    "fields": {
+      "photoOrder": {
+        "name": "Order when there is a photo",
+        "hint": "How much photo similarity weighs next to the descriptions and the query text: the same, 5 times more, or it alone. Auto: when the query has only a photo, the photo decides; when it also has text, the photo matters more."
+      },
+      "photoText": {
+        "name": "Text next to a photo",
+        "hint": "Separate query: the text searches on its own, next to the photo. Refines the photo: the text describes the product in the photo and only changes the order of what the photo found."
+      },
+      "isAllModelPhotos": {
+        "name": "All product photos",
+        "hint": "Compare the query with all photos of a product, not only with three. A product with many colours and angles has a better chance to rank higher."
+      },
+      "hasImageTextList": {
+        "name": "Search by photo among product descriptions",
+        "hint": "Compare the reference photo with the product descriptions in the catalogue."
+      },
+      "hasTextPhotoList": {
+        "name": "Search by text among product photos",
+        "hint": "Compare the query text with the product photos in the catalogue."
+      },
+      "hasTextTextList": {
+        "name": "Search by text among product descriptions",
+        "hint": "Compare the query text with the product descriptions in the catalogue."
+      },
+      "isParseQuery": {
+        "name": "Read the query with AI",
+        "hint": "AI translates the query and finds the product, colour, category and conditions in it. Without it the text goes into the search as it is."
+      },
+      "isConditionPass": {
+        "name": "Strict conditions from the text",
+        "hint": "Lift products whose catalogue confirms the volume, size, print or sheets from the description. Catalogues do not all report this equally fully."
+      },
+      "isFeatureCheck": {
+        "name": "Check features with Claude",
+        "hint": "Claude reads the first 48 results and puts first those that have all the features from the query. A search with text takes a few seconds longer, and each such search makes a small paid request to Claude."
+      },
+      "colorLift": {
+        "name": "Lift the named colour",
+        "hint": "Products that have a colour variant from the query rank higher."
+      },
+      "categoryLift": {
+        "name": "Lift the named category",
+        "hint": "Products of the category from the query rank higher. A category word next to a photo is not mixed with the photo."
+      },
+      "isOtherTypeSink": {
+        "name": "Push down other product types",
+        "hint": "Products of a category other than the one named in the text rank lower. Products without a category keep their place."
+      },
+      "isExclusionSink": {
+        "name": "Push down what the query excludes",
+        "hint": "Products with a material or colour that the query excludes rank lower."
+      }
+    },
+    "choices": {
+      "auto": "Auto",
+      "mixed": "Mixed",
+      "photo-heavier": "Photo matters more",
+      "photo-decides": "Photo decides",
+      "separate": "Separate query",
+      "refine": "Refines the photo",
+      "off": "Off",
+      "weak": "Weak",
+      "strong": "Strong"
+    },
+    "switch": {
+      "on": "on",
+      "off": "off"
+    },
+    "errors": {
+      "400": "The settings were not accepted. Reload the page and try again.",
+      "403": "Only the administrator changes the default settings."
+    }
+  }
+}

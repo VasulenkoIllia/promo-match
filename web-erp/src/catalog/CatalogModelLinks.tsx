@@ -19,7 +19,7 @@ export function CatalogModelLinks({ modelId, modelName }: { modelId: number; mod
     <section className="space-y-2">
       <h3 className="font-medium">{t("own.catalogSection")}</h3>
       {failed ? (
-        <ErrorNote error={{ ...failed, message: `${t("own.linksFailed")} ${failed.message}` }}>
+        <ErrorNote error={{ ...failed, message: (words) => `${words.t("own.linksFailed")} ${failed.message(words)}` }}>
           <Button variant="outline" size="sm" className="relative touch-target" onClick={reload}>{t("common.retry")}</Button>
         </ErrorNote>
       ) : null}

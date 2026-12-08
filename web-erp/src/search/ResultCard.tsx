@@ -1,4 +1,4 @@
-import { memo, type ReactNode } from "react";
+import { memo, type ReactNode, useMemo } from "react";
 import { useTranslation } from "react-i18next";
 import { type GalleryPhoto, PhotoGallery } from "@/components/erp/photo-gallery";
 import { ProductCard, ProductVariants } from "@/components/erp/product-grid";
@@ -7,13 +7,14 @@ import { useFormat } from "@/lib/format";
 import { ACTION_ICONS } from "@/lib/icons";
 import type { ConditionMatch, ConfidenceLevel, Grade, Match, ModelLink, SearchResult } from "@/core/api";
 import { askedMatches, categoryLine, photoSrc, variantSummary } from "@/core/format";
-import { text } from "@/core/text";
+import { conditionText, confidenceText, matchedCodeText, offerText, stockText } from "@/core/text";
+import { useWords } from "@/core/words";
 import { CompetitorBadge, textLang } from "@/catalog/CatalogItemCard";
 import { ModelMatches } from "@/catalog/ModelMatches";
 import { ModelLinks } from "./ModelLinks";
 import { CardPrices } from "./PriceLadder";
 import { ResultGrade } from "./ResultGrade";
-import { VARIANT_COLUMNS, variantColumns } from "./variant-columns";
+import { variantColumns } from "./variant-columns";
 
 // Colours named in the card before the rest are counted
 const SHOWN_COLORS = 4;
@@ -49,21 +50,23 @@ function BadgeGroup({ label, children }: { label: string; children: ReactNode })
 }
 
 function ConditionBadges({ match }: { match: ConditionMatch }) {
+  const words = useWords();
   const asked = askedMatches(match);
   if (!asked.length) return null;
   return (
-    <BadgeGroup label={text.results.conditions}>
+    <BadgeGroup label={words.t("results.conditions")}>
       {asked.map(({ key, value }) => (
-        <Badge key={key} variant={MATCH_BADGES[value]} className={WRAP}>{text.results.condition(key, value)}</Badge>
+        <Badge key={key} variant={MATCH_BADGES[value]} className={WRAP}>{conditionText(words, key, value)}</Badge>
       ))}
     </BadgeGroup>
   );
 }
 
 function RankBadge({ rank }: { rank: number }) {
+  const { t } = useTranslation();
   return (
-    <Badge variant="secondary" title={text.results.rankHint}>
-      <span className="sr-only">{text.results.rankHint}: </span>{rank}
+    <Badge variant="secondary" title={t("results.rankHint")}>
+      <span className="sr-only">{t("results.rankHint")}: </span>{rank}
     </Badge>
   );
 }
@@ -97,8 +100,8 @@ function Eyebrow({ result, name }: { result: SearchResult; name: string }) {
           href={result.pageUrl}
           target="_blank"
           rel="noreferrer"
-          aria-label={isCompetitor ? t("catalog.model.competitorPageOf", { name }) : text.results.supplierPageOf(name)}
-          title={isCompetitor ? t("catalog.model.competitorPage") : text.results.supplierPage}
+          aria-label={isCompetitor ? t("catalog.model.competitorPageOf", { name }) : t("results.supplierPageOf", { name })}
+          title={isCompetitor ? t("catalog.model.competitorPage") : t("results.supplierPage")}
         >
           <SupplierPageIcon aria-hidden className="size-3.5" />
         </a>
@@ -123,6 +126,9 @@ interface ResultCardProps extends CardItem {
 // One model the search found, on the kit's card. Memoized: the grid gives a card a new item whenever a grade or a mark
 // changes anywhere, and only the card whose grade or links changed draws again (every card when the run size changes)
 export const ResultCard = memo(function ResultCard({ result, grade, links, quantity, onGrade }: ResultCardProps) {
+  const words = useWords();
+  const { t } = words;
+  const columns = useMemo(() => variantColumns(words, quantity), [words, quantity]);
   const name = result.name ?? result.code;
   const summary = variantSummary(result.variants);
   const category = categoryLine(result.category);
@@ -130,13 +136,13 @@ export const ResultCard = memo(function ResultCard({ result, grade, links, quant
   const isCompetitor = result.source.kind === "competitor";
   const competitorTerms = useCompetitorTerms(result);
   const variantsLine = [
-    text.results.variants(summary.count),
+    t("results.variants", { count: summary.count }),
     summary.colors.length ? `: ${summary.colors.slice(0, SHOWN_COLORS).join(", ")}` : "",
-    hiddenColors > 0 ? `, ${text.results.moreColors(hiddenColors)}` : "",
+    hiddenColors > 0 ? `, ${t("results.moreColors", { count: hiddenColors })}` : "",
   ].join("");
   return (
     <ProductCard
-      title={result.name ?? text.results.noName}
+      title={result.name ?? t("results.noName")}
       photo={
         // Suppliers' photos sit on white: a white tile in the dark theme too, a wider frame keeps the card lower, the
         // thumbnails a size easier to tell apart (owner's choice 2026-11-29)
@@ -156,10 +162,10 @@ export const ResultCard = memo(function ResultCard({ result, grade, links, quant
       description={
         <>
           {result.matchedCode
-            ? <p className="text-foreground">{text.results.matchedCode(result.matchedCode, matchedColor(result), result.matchedCodeModels)}</p>
+            ? <p className="text-foreground">{matchedCodeText(words, result.matchedCode, matchedColor(result), result.matchedCodeModels)}</p>
             : null}
           {category ? <p lang={textLang(result.source)} className="truncate" title={category}>{category}</p> : null}
-          <p>{summary.stock === null ? text.results.noStock : text.results.stock(summary.stock, summary.hasUnknownStock)}</p>
+          <p>{summary.stock === null ? t("results.noStock") : stockText(words, summary.stock, summary.hasUnknownStock)}</p>
           {competitorTerms ? <p>{competitorTerms}</p> : null}
         </>
       }
@@ -170,13 +176,13 @@ export const ResultCard = memo(function ResultCard({ result, grade, links, quant
             {isCompetitor ? <CompetitorBadge /> : null}
             {result.confidence ? (
               <Badge variant={CONFIDENCE_BADGES[result.confidence.level]} className={WRAP}>
-                {text.results.confidence(result.confidence.percent, result.confidence.level)}
+                {confidenceText(words, result.confidence.percent, result.confidence.level)}
               </Badge>
             ) : null}
             {summary.offers.length ? (
-              <BadgeGroup label={text.results.offers}>
+              <BadgeGroup label={t("results.offers")}>
                 {summary.offers.map((offer) => (
-                  <Badge key={offer.kind} variant="warning" className={WRAP}>{text.results.offer(offer.kind, offer.isPartial)}</Badge>
+                  <Badge key={offer.kind} variant="warning" className={WRAP}>{offerText(words, offer.kind, offer.isPartial)}</Badge>
                 ))}
               </BadgeGroup>
             ) : null}
@@ -191,11 +197,11 @@ export const ResultCard = memo(function ResultCard({ result, grade, links, quant
             display="sheet"
             summary={variantsLine}
             title={name}
-            description={`${result.source.name} · ${result.code} · ${text.results.variants(result.variants.length)}`}
-            columns={quantity === undefined ? VARIANT_COLUMNS : variantColumns(quantity)}
+            description={`${result.source.name} · ${result.code} · ${t("results.variants", { count: result.variants.length })}`}
+            columns={columns}
             rows={result.variants}
             getRowId={(variant) => variant.sku}
-            label={text.results.variantsOf(name)}
+            label={t("results.variantsOf", { name })}
           >
             {/* The competitors that sell this model, by the code on their pages (stage 8). No router links here: the kit
                 closes the panel only on popstate and hashchange, and the search stays mounted under other pages */}

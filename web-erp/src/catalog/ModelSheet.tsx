@@ -1,4 +1,4 @@
-import { type ReactNode, useCallback, useState } from "react";
+import { type ReactNode, useCallback, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { LoadingFallback } from "@/components/erp/page-state";
 import { PhotoGallery } from "@/components/erp/photo-gallery";
@@ -6,15 +6,15 @@ import { ProductVariants } from "@/components/erp/product-grid";
 import { StatusBadge } from "@/components/erp/status-badge";
 import { Button } from "@/components/ui/button";
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "@/components/ui/sheet";
-import { useFormat } from "@/lib/format";
 import type { CatalogModel } from "@/core/catalog-api";
 import { catalogModelErrorText, printNames } from "@/core/catalog-text";
 import { capitalized } from "@/core/suppliers-text";
-import { errorTextFor, formatNumber, text } from "@/core/text";
+import { errorTextFor } from "@/core/text";
+import { useWords, type Words } from "@/core/words";
 import { fetchCatalogModel } from "@/app/api";
 import { ErrorNote } from "@/app/ErrorNote";
 import { useLoad } from "@/app/use-load";
-import { VARIANT_COLUMNS } from "@/search/variant-columns";
+import { variantColumns } from "@/search/variant-columns";
 import { CatalogModelLinks } from "./CatalogModelLinks";
 import { CompetitorBadge, galleryPhoto, textLang } from "./CatalogItemCard";
 import { ModelMatches } from "./ModelMatches";
@@ -22,25 +22,24 @@ import { ModelMatches } from "./ModelMatches";
 // The panel's own scroll: a focusable region, so the keys scroll a long card too
 const SCROLL = "min-h-0 flex-1 space-y-5 overflow-y-auto px-4 pt-0.5 pb-4 outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset";
 
-function weightText(grams: string | null, unit: (grams: string) => string): string | null {
+function weightText({ t, format }: Words, grams: string | null): string | null {
   if (grams === null) return null;
   const value = Number(grams);
-  return unit(Number.isFinite(value) ? formatNumber(value) : grams);
+  return t("catalog.model.weightValue", { grams: Number.isFinite(value) ? format.number(value) : grams });
 }
 
 function Facts({ model }: { model: CatalogModel }) {
-  const { t } = useTranslation();
-  const format = useFormat();
-  // A competitor's texts are the German of its site
+  const words = useWords();
+  const { t, format } = words;
   const inLang = (value: string | null) => (value ? <span lang={textLang(model.source)}>{value}</span> : null);
   const rows: [string, ReactNode][] = [
     [t("catalog.model.category"), inLang(model.category.join(" > "))],
     [t("catalog.model.material"), inLang(model.material)],
     [t("catalog.model.brand"), inLang(model.brand)],
     [t("catalog.model.dimensions"), inLang(model.dimensions)],
-    [t("catalog.model.weight"), weightText(model.weightGrams, (grams) => t("catalog.model.weightValue", { grams }))],
+    [t("catalog.model.weight"), weightText(words, model.weightGrams)],
     [t("catalog.model.country"), model.countryOfOrigin],
-    [t("catalog.model.print"), model.printTechniques.length ? capitalized(printNames(model.printTechniques)) : null],
+    [t("catalog.model.print"), model.printTechniques.length ? capitalized(printNames(words, model.printTechniques)) : null],
     [t("catalog.model.collectedAt"), model.collectedAt ? format.date(model.collectedAt, "date") : null],
     [t("catalog.model.firstSeen"), format.date(model.firstSeenAt, "date")],
     [t("catalog.model.deactivated"), model.deactivatedAt ? format.date(model.deactivatedAt, "date") : null],
@@ -58,13 +57,15 @@ function Facts({ model }: { model: CatalogModel }) {
 }
 
 function ModelCard({ model, hrefOf }: { model: CatalogModel; hrefOf?: (modelId: number) => string }) {
-  const { t } = useTranslation();
+  const words = useWords();
+  const { t } = words;
+  const columns = useMemo(() => variantColumns(words), [words]);
   const name = model.name ?? model.code;
   const isCompetitor = model.source.kind === "competitor";
   return (
     <>
       <SheetHeader className="pr-12">
-        <SheetTitle>{model.name ?? text.results.noName}</SheetTitle>
+        <SheetTitle>{model.name ?? t("results.noName")}</SheetTitle>
         <SheetDescription>{`${model.source.name} · ${model.code}`}</SheetDescription>
       </SheetHeader>
       <div role="region" aria-label={name} tabIndex={0} className={SCROLL}>
@@ -85,9 +86,9 @@ function ModelCard({ model, hrefOf }: { model: CatalogModel; hrefOf?: (modelId: 
               href={model.pageUrl}
               target="_blank"
               rel="noreferrer"
-              aria-label={isCompetitor ? t("catalog.model.competitorPageOf", { name }) : text.results.supplierPageOf(name)}
+              aria-label={isCompetitor ? t("catalog.model.competitorPageOf", { name }) : t("results.supplierPageOf", { name })}
             >
-              {isCompetitor ? t("catalog.model.competitorPage") : text.results.supplierPage}
+              {isCompetitor ? t("catalog.model.competitorPage") : t("results.supplierPage")}
             </a>
           ) : null}
         </div>
@@ -106,8 +107,8 @@ function ModelCard({ model, hrefOf }: { model: CatalogModel; hrefOf?: (modelId: 
         <section className="space-y-2">
           <h3 className="font-medium">{t("catalog.model.variants")}</h3>
           <ProductVariants
-            summary={capitalized(text.results.variants(model.variants.length))}
-            columns={VARIANT_COLUMNS}
+            summary={capitalized(t("results.variants", { count: model.variants.length }))}
+            columns={columns}
             rows={model.variants}
             getRowId={(variant) => variant.sku}
             label={t("catalog.model.variantsOf", { name })}

@@ -1,5 +1,4 @@
 import { type SubmitEvent, useId, useRef, useState } from "react";
-import { useTranslation } from "react-i18next";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import {
@@ -14,8 +13,9 @@ import {
   toggledDay,
 } from "@/core/supplier-settings";
 import type { SupplierSettings } from "@/core/suppliers-api";
-import { capitalized, importTimeText, settingsSaveErrorText, WEEKDAY_NAMES } from "@/core/suppliers-text";
+import { capitalized, importTimeText, settingsSaveErrorText, weekdayName } from "@/core/suppliers-text";
 import { type ErrorText, errorTextFor } from "@/core/text";
+import { useWords } from "@/core/words";
 import { saveSupplierSettings } from "@/app/api";
 import { ErrorNote } from "@/app/ErrorNote";
 
@@ -39,12 +39,13 @@ interface SupplierSettingsFormProps {
 // a fieldset could close): a change made meanwhile is kept, and the saved values come into the form only when nothing
 // changed since.
 export function SupplierSettingsForm({ code, settings, discountNote, onSaved }: SupplierSettingsFormProps) {
-  const { t } = useTranslation();
+  const words = useWords();
+  const { t } = words;
   const id = useId();
   const [draft, setDraft] = useState<SettingsDraft>(() => draftOf(settings));
   const [save, setSave] = useState<SaveState>({ kind: "idle" });
   const [isChecked, setIsChecked] = useState(false);
-  // A change made while a save goes: «Збережено.» is then not said of the form as it stands
+  // A change made while a save goes: "saved" (supplier.saved) is then not said of the form as it stands
   const isEditedWhileSaving = useRef(false);
   const isSaving = save.kind === "saving";
   const isDiscounted = hasDiscount(settings);
@@ -104,7 +105,7 @@ export function SupplierSettingsForm({ code, settings, discountNote, onSaved }: 
                   onCheckedChange={(checked) => change({ weekdays: toggledDay(draft.weekdays, day, checked) })}
                 />
                 <FieldLabel htmlFor={`${id}-day-${day}`} className="font-normal">
-                  {capitalized(WEEKDAY_NAMES[day]?.long ?? String(day))}
+                  {capitalized(weekdayName(words, day, "long"))}
                 </FieldLabel>
               </Field>
             ))}
@@ -122,7 +123,7 @@ export function SupplierSettingsForm({ code, settings, discountNote, onSaved }: 
               items={HOUR_ITEMS}
               value={draft.importHour}
               onValueChange={(importHour) => {
-                // The list says a pick of the hour it has as well: no change, and «Збережено.» stays
+                // The list says a pick of the hour it has as well: no change, and "saved" stays
                 if (importHour !== draft.importHour) change({ importHour });
               }}
             />

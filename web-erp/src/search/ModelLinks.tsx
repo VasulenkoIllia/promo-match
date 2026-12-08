@@ -5,7 +5,8 @@ import { Button } from "@/components/ui/button";
 import { Field, FieldDescription, FieldError, FieldGroup, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import type { LinkType, ModelLink } from "@/core/api";
-import { linkTypeName, ownProductErrorOf, text } from "@/core/text";
+import { type ErrorText, linkTypeName, ownLinkedText, ownOptionText, ownProductErrorOf } from "@/core/text";
+import { useWords } from "@/core/words";
 import { MAX_CODE_CHARS, MAX_NAME_CHARS, useOwnProducts } from "@/app/own-products";
 
 // The value of the choice that makes a new own product; the others are ids
@@ -28,13 +29,15 @@ interface LinkFormProps {
 
 // The model linked to an own product, or to a new one made here
 function LinkForm({ id, modelId, modelName, links, isPending, onPending, onClose, onLinked }: LinkFormProps) {
+  const words = useWords();
+  const { t } = words;
   const own = useOwnProducts();
   const list = own.state;
   const products = list.kind === "ok" ? list.value.products : [];
   const [picked, setPicked] = useState<string | null>(null);
   const [fields, setFields] = useState({ name: "", code: "" });
   const [type, setType] = useState<LinkType>("same");
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useState<ErrorText | null>(null);
   const product = useRef<HTMLButtonElement>(null);
   const ids = { product: useId(), type: useId(), name: useId(), code: useId() };
   // With no own products yet, a new one is the only choice; while the list is not read, that is not known
@@ -66,73 +69,73 @@ function LinkForm({ id, modelId, modelName, links, isPending, onPending, onClose
       onLinked?.();
       onClose();
     } catch (caught) {
-      setError(ownProductErrorOf(caught).message);
+      setError(ownProductErrorOf(caught));
       onPending(false);
     }
   };
 
   const items = [
     ...products.map((each) => ({
-      value: String(each.id), label: text.own.option(each, links.find((link) => link.ownProductId === each.id)?.type),
+      value: String(each.id), label: ownOptionText(words, each, links.find((link) => link.ownProductId === each.id)?.type),
     })),
-    { value: NEW_PRODUCT, label: text.own.newProduct },
+    { value: NEW_PRODUCT, label: t("ownLink.newProduct") },
   ];
   return (
     <form
       id={id}
       className="w-full space-y-3 rounded-md border p-3"
-      aria-label={text.own.linkModel(modelName)}
+      aria-label={t("ownLink.linkModel", { name: modelName })}
       noValidate
       onSubmit={(event) => void submit(event)}
     >
       <FieldGroup className="gap-3">
         <Field>
-          <FieldLabel htmlFor={ids.product}>{text.own.product}</FieldLabel>
+          <FieldLabel htmlFor={ids.product}>{t("ownLink.product")}</FieldLabel>
           <FormSelect<string | null>
             id={ids.product}
             ref={product}
             items={items}
             value={choice}
-            placeholder={text.own.pickProduct}
+            placeholder={t("ownLink.pickProduct")}
             onValueChange={pick}
           />
-          {list.kind === "loading" ? <FieldDescription>{text.own.loading}</FieldDescription> : null}
-          {list.kind === "error" ? <FieldError>{ownProductErrorOf(list.error).message}</FieldError> : null}
-          {list.kind === "ok" && !list.value.isComplete ? <FieldDescription>{text.own.incomplete}</FieldDescription> : null}
+          {list.kind === "loading" ? <FieldDescription>{t("ownLink.loading")}</FieldDescription> : null}
+          {list.kind === "error" ? <FieldError>{ownProductErrorOf(list.error).message(words)}</FieldError> : null}
+          {list.kind === "ok" && !list.value.isComplete ? <FieldDescription>{t("ownLink.incomplete")}</FieldDescription> : null}
         </Field>
         {isNew ? (
           <>
             <Field>
-              <FieldLabel htmlFor={ids.name}>{text.own.name}</FieldLabel>
+              <FieldLabel htmlFor={ids.name}>{t("ownLink.name")}</FieldLabel>
               <Input id={ids.name} maxLength={MAX_NAME_CHARS} value={fields.name} onChange={(event) => {
                 setFields({ ...fields, name: event.target.value });
                 setError(null);
               }} />
             </Field>
             <Field>
-              <FieldLabel htmlFor={ids.code}>{text.own.code}</FieldLabel>
+              <FieldLabel htmlFor={ids.code}>{t("ownLink.code")}</FieldLabel>
               <Input id={ids.code} maxLength={MAX_CODE_CHARS} value={fields.code} aria-describedby={`${ids.code}-hint`}
                 onChange={(event) => setFields({ ...fields, code: event.target.value })} />
-              <FieldDescription id={`${ids.code}-hint`}>{text.own.codeHint}</FieldDescription>
+              <FieldDescription id={`${ids.code}-hint`}>{t("ownLink.codeHint")}</FieldDescription>
             </Field>
           </>
         ) : null}
         <Field>
-          <FieldLabel htmlFor={ids.type}>{text.own.linkType}</FieldLabel>
+          <FieldLabel htmlFor={ids.type}>{t("ownLink.linkType")}</FieldLabel>
           <FormSelect<LinkType>
             id={ids.type}
-            items={LINK_TYPES.map((each) => ({ value: each, label: linkTypeName(each) }))}
+            items={LINK_TYPES.map((each) => ({ value: each, label: linkTypeName(words, each) }))}
             value={type}
             onValueChange={setType}
           />
         </Field>
       </FieldGroup>
-      {error ? <FieldError>{error}</FieldError> : null}
+      {error ? <FieldError>{error.message(words)}</FieldError> : null}
       <div className="flex flex-wrap gap-2">
         <Button type="submit" size="sm" disabled={isPending || !canSubmit} focusableWhenDisabled>
-          {isPending ? text.own.linking : text.own.link}
+          {isPending ? t("ownLink.linking") : t("ownLink.link")}
         </Button>
-        <Button type="button" size="sm" variant="outline" disabled={isPending} onClick={onClose}>{text.own.cancel}</Button>
+        <Button type="button" size="sm" variant="outline" disabled={isPending} onClick={onClose}>{t("ownLink.cancel")}</Button>
       </div>
     </form>
   );
@@ -147,6 +150,7 @@ interface ModelLinksProps {
 
 // On a result card and a catalogue card: the own products the model is linked to, and the form that links it to one more
 export function ModelLinks({ modelId, modelName, links, onLinked }: ModelLinksProps) {
+  const words = useWords();
   const [isOpen, setIsOpen] = useState(false);
   // A product being made and linked: closing and opening the form then would show it empty while the call goes on, and
   // let the same product be made twice
@@ -168,7 +172,7 @@ export function ModelLinks({ modelId, modelName, links, onLinked }: ModelLinksPr
           {links.map((link) => (
             <li key={link.ownProductId}>
               <Badge variant={link.type === "same" ? "success" : "info"} className="h-auto whitespace-normal">
-                {text.own.linked(link.type, link.ownProductName)}
+                {ownLinkedText(words, link.type, link.ownProductName)}
               </Badge>
             </li>
           ))}
@@ -182,12 +186,12 @@ export function ModelLinks({ modelId, modelName, links, onLinked }: ModelLinksPr
         className="relative touch-target"
         aria-expanded={isOpen}
         aria-controls={isOpen ? formId : undefined}
-        aria-label={text.own.linkModel(modelName)}
+        aria-label={words.t("ownLink.linkModel", { name: modelName })}
         disabled={isPending}
         focusableWhenDisabled
         onClick={() => setIsOpen(!isOpen)}
       >
-        {text.own.linkOpen}
+        {words.t("ownLink.linkOpen")}
       </Button>
       {isOpen ? (
         <LinkForm

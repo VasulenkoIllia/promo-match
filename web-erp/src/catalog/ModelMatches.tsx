@@ -2,10 +2,10 @@ import { useCallback } from "react";
 import { useTranslation } from "react-i18next";
 import { Link } from "react-router";
 import { Button } from "@/components/ui/button";
-import { useFormat } from "@/lib/format";
 import type { CompetitorOffer, MatchedModel } from "@/core/catalog-api";
 import { catalogModelErrorText } from "@/core/catalog-text";
 import { errorTextFor, priceText } from "@/core/text";
+import { useWords } from "@/core/words";
 import { fetchModelMatches } from "@/app/api";
 import { ErrorNote } from "@/app/ErrorNote";
 import { useLoad } from "@/app/use-load";
@@ -17,12 +17,12 @@ interface ModelMatchesProps {
 }
 
 function OfferItem({ offer }: { offer: CompetitorOffer }) {
-  const { t } = useTranslation();
-  const format = useFormat();
+  const words = useWords();
+  const { t, format } = words;
   const name = offer.name ?? offer.code;
   // The price with its own terms beside it, never a verdict against the purchase price (decision 2026-11-30)
   const details = [
-    offer.price ? priceText(offer.price) : t("catalog.matches.noPrice"),
+    offer.price ? priceText(words, offer.price) : t("catalog.matches.noPrice"),
     offer.priceTerms ? t(`catalog.matches.terms.${offer.priceTerms}`) : null,
     offer.collectedAt ? t("catalog.matches.collectedAt", { date: format.date(offer.collectedAt, "date") }) : null,
   ].filter((part) => part !== null);
@@ -74,7 +74,7 @@ export function ModelMatches({ modelId, hrefOf }: ModelMatchesProps) {
   if (state.kind === "error") {
     const failed = errorTextFor(state.error, catalogModelErrorText);
     return (
-      <ErrorNote error={{ ...failed, message: `${t("catalog.matches.failed")} ${failed.message}` }}>
+      <ErrorNote error={{ ...failed, message: (each) => `${each.t("catalog.matches.failed")} ${failed.message(each)}` }}>
         <Button variant="outline" size="sm" className="relative touch-target" onClick={reload}>{t("common.retry")}</Button>
       </ErrorNote>
     );

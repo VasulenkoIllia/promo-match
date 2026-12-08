@@ -4,7 +4,8 @@ import { Fragment } from "react";
 import type { ResultVariant } from "@/core/api";
 import { type PriceSpan, priceSpans } from "@/core/format";
 import { type LadderLine, ladderLines, regularPriceOf } from "@/core/quantity-price";
-import { priceSpanText, text } from "@/core/text";
+import { priceSpanText, priceStepText } from "@/core/text";
+import { useWords } from "@/core/words";
 
 const SECONDARY_LINE = "text-xs font-normal text-muted-foreground";
 
@@ -16,6 +17,7 @@ interface PriceLadderProps extends Omit<LadderLine, "currency"> {
 // 28), the dot kept at the end of a line rather than the start of the next. A reader hears the steps apart and which
 // one the run size takes.
 export function PriceLadder({ steps, inEffect, className }: PriceLadderProps) {
+  const words = useWords();
   return (
     <span className={className}>
       {steps.map((step, index) => (
@@ -23,11 +25,11 @@ export function PriceLadder({ steps, inEffect, className }: PriceLadderProps) {
           {index ? <><span aria-hidden="true">{"\u00a0· "}</span><span className="sr-only">, </span></> : null}
           {index === inEffect ? (
             <strong className="font-semibold whitespace-nowrap text-foreground">
-              {text.results.priceStep(step)}
-              <span className="sr-only">{text.results.stepInEffect}</span>
+              {priceStepText(words, step)}
+              <span className="sr-only">{` (${words.t("results.stepInEffect")})`}</span>
             </strong>
           ) : (
-            <span className="whitespace-nowrap">{text.results.priceStep(step)}</span>
+            <span className="whitespace-nowrap">{priceStepText(words, step)}</span>
           )}
         </Fragment>
       ))}
@@ -45,18 +47,19 @@ interface CardPricesProps {
 
 // The card's price, under it the regular one where a promotion lowers it, then the steps
 export function CardPrices({ prices, variants, quantity }: CardPricesProps) {
+  const words = useWords();
   const regular = priceSpans(variants.map(regularPriceOf));
   const ladders = ladderLines(variants, quantity);
   return (
     <>
-      <p>{prices.length ? prices.map((span) => priceSpanText(span, quantity)).join("; ") : text.results.noPrice}</p>
+      <p>{prices.length ? prices.map((span) => priceSpanText(words, span, quantity)).join("; ") : words.t("results.noPrice")}</p>
       {regular.length ? (
-        <p className={SECONDARY_LINE}>{text.results.regularPrice(regular.map((span) => priceSpanText(span)).join("; "))}</p>
+        <p className={SECONDARY_LINE}>{words.t("results.regularPrice", { price: regular.map((span) => priceSpanText(words, span)).join("; ") })}</p>
       ) : null}
       {ladders.map((line) => (
         <p key={line.currency} className={SECONDARY_LINE}>
           {/* The price above names its currency only where the card has one */}
-          {prices.length > 1 ? text.results.stepsOf(line.currency) : null}
+          {prices.length > 1 ? `${line.currency}: ` : null}
           <PriceLadder steps={line.steps} inEffect={line.inEffect} />
         </p>
       ))}

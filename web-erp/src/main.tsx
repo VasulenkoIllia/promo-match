@@ -3,11 +3,11 @@ import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import { config as zodConfig } from "zod/v4/core";
 import { App } from "@/app/App";
+import { createAppI18n } from "@/app/i18n";
 import { keepStartLink, linkAtAddress } from "@/app/start-link";
 import { ErrorBoundary } from "@/components/erp/error-boundary";
-import uk from "@/i18n/uk.json";
 import { getAppearance, initAppearance, syncLanguage } from "@/lib/appearance";
-import { createI18n, whenI18nReady } from "@/lib/i18n";
+import { whenI18nReady } from "@/lib/i18n";
 import "./index.css";
 
 const root = document.getElementById("root");
@@ -24,10 +24,9 @@ if (startLink) {
   window.history.replaceState(null, "", window.location.pathname);
 }
 
-// The project's strings are Ukrainian only (docs/decisions.md): with English picked in the user menu the kit's own words
-// turn English and the project's stay Ukrainian, its fallback
+// The language picked in the user menu lives in this browser, as the kit keeps it (docs/decisions.md, 2026-12-08)
 initAppearance();
-const i18n = createI18n({ language: getAppearance().language, resources: { uk: { app: uk } }, defaultNamespace: "app" });
+const i18n = createAppI18n(getAppearance().language);
 syncLanguage(i18n);
 
 // A fault above the pages' own boundaries (the shell, the gate) gets the kit's page, not a blank one or the router's.

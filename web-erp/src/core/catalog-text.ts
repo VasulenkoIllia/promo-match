@@ -1,40 +1,31 @@
-// The words of the catalogue (pages/CatalogPage.tsx) that are not the page's own texts in i18n/uk.json: the print
-// techniques' names and the failures of its calls, as text.ts and suppliers-text.ts have theirs. Pure.
+// The words of the catalogue (pages/CatalogPage.tsx) that take more than a key: the print techniques' names and the
+// failures of its calls, as text.ts and suppliers-text.ts have theirs, from i18n catalog. Pure.
 import type { ApiFailure } from "./api";
-import { type ErrorText, formatNumber } from "./text";
-import { defaultStatusText, statusErrorText } from "./users-text";
+import { defaultStatusText, type ErrorText, isOneOf, statusErrorText } from "./text";
+import type { Words } from "./words";
 
 // The shared list of src/suppliers/printing.ts; a code beyond it is shown as it is
-const PRINT_NAMES: Partial<Record<string, string>> = {
-  laser: "лазерне гравірування", embroidery: "вишивка", pad: "тамподрук", screen: "шовкодрук", transfer: "трансфер",
-  sublimation: "сублімація", digital: "цифровий друк", embossing: "тиснення", doming: "домінг", wrap: "друк по колу 360°",
-  unconfirmed: "код без пояснення",
-};
+const PRINTS = [
+  "laser", "embroidery", "pad", "screen", "transfer", "sublimation", "digital", "embossing", "doming", "wrap", "unconfirmed",
+] as const;
+// The statuses the catalogue names in words of its own (i18n catalog.errors)
+const CATALOG_STATUSES = [400, 429, 504] as const;
 
-export function printNames(codes: string[]): string {
-  return codes.map((code) => PRINT_NAMES[code] ?? code).join(", ");
+export function printNames(words: Words, codes: string[]): string {
+  return codes.map((code) => (isOneOf(PRINTS, code) ? words.t(`catalog.prints.${code}`) : code)).join(", ");
 }
 
 export function catalogErrorText(failure: ApiFailure): ErrorText {
   // The search's words for a limit name searches: a page of the catalogue is not one
   if (failure.kind === "limited") {
-    return { message: `Забагато сторінок каталогу за хвилину. Спробуйте за ${formatNumber(failure.retryAfterSeconds)} с.`, detail: null };
+    const seconds = failure.retryAfterSeconds;
+    return { message: ({ t }) => t("catalog.errors.limited", { seconds }), detail: null };
   }
-  return statusErrorText(failure, (status) => {
-    switch (status) {
-      case 400:
-        return "Сервер не прийняв фільтри. Перевірте поля й спробуйте ще раз.";
-      case 429:
-        return "Забагато сторінок каталогу за хвилину. Зачекайте трохи й спробуйте ще раз.";
-      case 504:
-        return "Сторінка каталогу читалась задовго. Звузьте фільтри чи спробуйте ще раз.";
-      default:
-        return defaultStatusText(status);
-    }
-  });
+  return statusErrorText(failure, (status) => (isOneOf(CATALOG_STATUSES, status)
+    ? ({ t }) => t(`catalog.errors.${status}`)
+    : defaultStatusText(status)));
 }
 
 export function catalogModelErrorText(failure: ApiFailure): ErrorText {
-  return statusErrorText(failure, (status) =>
-    (status === 404 ? "Такої моделі немає в каталозі. Закрийте картку й оновіть перелік." : defaultStatusText(status)));
+  return statusErrorText(failure, (status) => (status === 404 ? ({ t }) => t("catalog.errors.modelGone") : defaultStatusText(status)));
 }

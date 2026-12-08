@@ -1,0 +1,63 @@
+{
+  "app": {
+    "title": "Supplier product search"
+  },
+  "common": {
+    "retry": "Try again",
+    "refresh": "Refresh"
+  },
+  "nav": {
+    "main": "Sections",
+    "admin": "Administration",
+    "search": "Search",
+    "catalog": "Catalogue",
+    "ownProducts": "Our range",
+    "suppliers": "Suppliers",
+    "users": "Users",
+    "searchSettings": "Search settings",
+    "searchShort": "Search",
+    "catalogShort": "Catalogue",
+    "ownProductsShort": "Range",
+    "suppliersShort": "Suppliers",
+    "costs": "Costs"
+  },
+  "session": {
+    "checking": "Checking the sign-in...",
+    "checkFailed": "I cannot check the sign-in",
+    "checkStatus": "The server answered with error {{status}}. Try again.",
+    "signOutFailed": "I could not sign out: the session is still open. Try again."
+  },
+  "login": {
+    "expired": "The session has ended. Sign in again.",
+    "busy": "The server is checking many sign-ins right now. Try again in a few seconds.",
+    "timeout": "The server took too long to answer. Try again.",
+    "forgot": "Forgot your password? Ask the administrator for a link to a new one."
+  },
+  "link": {
+    "invite": {
+      "title": "Sign up by invitation",
+      "submit": "Create account",
+      "done": "The account {{login}} is created. Sign in with this login and password."
+    },
+    "reset": {
+      "title": "New password",
+      "submit": "Save password",
+      "done": "The password for {{login}} is changed and every earlier sign-in is closed. Sign in with the new password."
+    },
+    "login": "Login",
+    "loginHint": "Lowercase Latin letters, digits, dot, hyphen or underscore, 2 to 64 characters, starting with a letter or a digit.",
+    "loginMissing": "Enter a login.",
+    "noToken": "The link is incomplete or was already opened on this page. Open it again from the message.",
+    "toLogin": "Go to sign-in",
+    "refused": "Not accepted: check the login and the password against the hints by the fields.",
+    "loginTaken": "This login is taken. Choose another one.",
+    "otherPage": "The server did not accept the request from this page. Open the link again."
+  },
+  "notFound": {
+    "title": "There is no such page",
+    "toStart": "To the start"
+  },
+  "forbidden": {
+    "title": "This section is for the administrator only"
+  }
+}

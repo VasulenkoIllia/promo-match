@@ -8,8 +8,9 @@ import { Textarea } from "@/components/ui/textarea";
 import type { PhotoChoiceState } from "@/hooks/use-photo-choice";
 import { optionsOfKinds, SCOPE_KINDS, type SearchOptions } from "@/core/api";
 import { type FilterState, parseMinStock, type SharedCategoryEntry } from "@/core/format";
-import { type ErrorText, errorTextFor, searchErrorText, text } from "@/core/text";
+import { type ErrorText, errorTextFor, searchErrorText } from "@/core/text";
 import type { SearchSettingsChoice } from "@/core/useSearchSettings";
+import { type Message, useWords } from "@/core/words";
 import { ErrorNote } from "@/app/ErrorNote";
 import { ScopeSwitch } from "@/app/ScopeSwitch";
 import { isSearchKey, MAX_TEXT_CHARS } from "@/app/search-form";
@@ -29,7 +30,7 @@ interface QueryPanelProps {
   categories: Map<string, SharedCategoryEntry>;
   settings: SearchSettingsChoice;
   isPending: boolean;
-  formError: string | null;
+  formError: Message | null;
   onSearch: () => void;
   onClear: () => void;
 }
@@ -37,12 +38,13 @@ interface QueryPanelProps {
 // The search options could not be read: the filters say so, with the screen's words of the failure
 function optionsError(error: unknown): ErrorText {
   const failed = errorTextFor(error, searchErrorText);
-  return { ...failed, message: `${text.options.failed} ${failed.message}` };
+  return { ...failed, message: (words) => `${words.t("options.failed")} ${failed.message(words)}` };
 }
 
 // The query of a search: photos, the text, the filters and this page's own setting (Filters.tsx, «Додатково»)
 export function QueryPanel(props: QueryPanelProps) {
   const { t } = useTranslation();
+  const words = useWords();
   const { formRef, photos, query, onQuery, options, filters, onFilters, settings, isPending, formError, onSearch, onClear } = props;
   const queryId = useId();
   const scope = filters.scope ?? "suppliers";
@@ -67,7 +69,7 @@ export function QueryPanel(props: QueryPanelProps) {
       {/* «Очистити» in the photo field's top corner, on the line of its name, where the managers asked for it (feedback
           2026-12-02, item 5): the kit's field has no place for an action, so it sits over it */}
       <div className="relative">
-        <PhotoInput photos={photos} label={text.photo.heading} hint={text.photo.hint} />
+        <PhotoInput photos={photos} label={t("photo.heading")} hint={t("photo.hint")} />
         <Button
           type="button"
           variant="outline"
@@ -77,24 +79,24 @@ export function QueryPanel(props: QueryPanelProps) {
           focusableWhenDisabled
           onClick={onClear}
         >
-          {text.search.clear}
+          {t("search.clear")}
         </Button>
       </div>
       <Field>
-        <FieldLabel htmlFor={queryId}>{text.query.heading}</FieldLabel>
+        <FieldLabel htmlFor={queryId}>{t("query.heading")}</FieldLabel>
         <Textarea
           id={queryId}
           rows={3}
           maxLength={MAX_TEXT_CHARS}
-          placeholder={text.query.placeholder}
+          placeholder={t("query.placeholder")}
           value={query}
           aria-describedby={`${queryId}-hint`}
           onChange={(event) => onQuery(event.target.value)}
           onKeyDown={onQueryKeyDown}
         />
-        <FieldDescription id={`${queryId}-hint`}>{text.query.hint}</FieldDescription>
+        <FieldDescription id={`${queryId}-hint`}>{t("query.hint")}</FieldDescription>
       </Field>
-      {options.kind === "loading" ? <p className="text-sm text-muted-foreground">{text.options.loading}</p> : null}
+      {options.kind === "loading" ? <p className="text-sm text-muted-foreground">{t("options.loading")}</p> : null}
       {options.kind === "error" ? (
         <ErrorNote error={optionsError(options.error)}>
           <Button variant="outline" size="sm" className="relative touch-target" onClick={props.onRetryOptions}>{t("common.retry")}</Button>
@@ -121,9 +123,9 @@ export function QueryPanel(props: QueryPanelProps) {
       <div className="space-y-2">
         <Button type="submit" disabled={isPending || options.kind !== "ok"} focusableWhenDisabled aria-busy={isPending || undefined}>
           {isPending ? <Spinner aria-hidden /> : null}
-          {isPending ? text.search.pending : text.search.button}
+          {isPending ? t("search.pending") : t("search.button")}
         </Button>
-        {formError ? <FieldError>{formError}</FieldError> : null}
+        {formError ? <FieldError>{formError(words)}</FieldError> : null}
       </div>
     </form>
   );

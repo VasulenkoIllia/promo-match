@@ -4,13 +4,13 @@ import { Link } from "react-router";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { announce } from "@/lib/announce";
-import { useFormat } from "@/lib/format";
 import { STATUS_ICONS } from "@/lib/icons";
 import type { LinkType } from "@/core/api";
 import type { LinkedItem, SuggestedItem } from "@/core/assortment-api";
 import { catalogHrefOf } from "@/core/assortment-query";
 import { CatalogPhoto } from "@/core/CatalogPhoto";
 import { type ErrorText, linkTypeName, ownProductErrorOf } from "@/core/text";
+import { useWords } from "@/core/words";
 import { useOwnProducts } from "@/app/own-products";
 import { ErrorNote } from "@/app/ErrorNote";
 import { itemPriceText, itemStockText, textLang } from "@/catalog/CatalogItemCard";
@@ -20,14 +20,14 @@ type ShownItem = LinkedItem | SuggestedItem;
 // The price with its own terms beside it, never a verdict against the purchase price (decision 2026-11-30); a
 // supplier's stock, which a competitor's page does not give
 function useFacts(item: ShownItem): string {
-  const { t } = useTranslation();
-  const format = useFormat();
+  const words = useWords();
+  const { t, format } = words;
   const isCompetitor = item.source.kind === "competitor";
   return [
-    itemPriceText(item, (price) => t("catalog.from", { price })),
+    itemPriceText(words, item, (price) => t("catalog.from", { price })),
     item.priceTerms ? t(`catalog.matches.terms.${item.priceTerms}`) : null,
     item.collectedAt ? t("catalog.matches.collectedAt", { date: format.date(item.collectedAt, "date") }) : null,
-    isCompetitor ? null : itemStockText(item),
+    isCompetitor ? null : itemStockText(words, item),
   ].filter((part) => part !== null).join(" · ");
 }
 
@@ -100,11 +100,12 @@ interface LinkedRowProps {
 
 // A linked model: its type, the other type in one click, its card in the catalogue, and the unlink
 export function LinkedRow({ productId, item, onChanged }: LinkedRowProps) {
-  const { t } = useTranslation();
+  const words = useWords();
+  const { t } = words;
   const own = useOwnProducts();
   const { isPending, error, run } = useRowAction();
   const name = item.name ?? item.code;
-  const other = linkTypeName(OTHER_TYPE[item.type]);
+  const other = linkTypeName(words, OTHER_TYPE[item.type]);
   const setOther = () => run(async () => {
     await own.link(productId, item.modelId, OTHER_TYPE[item.type]);
     await onChanged();
@@ -121,7 +122,7 @@ export function LinkedRow({ productId, item, onChanged }: LinkedRowProps) {
     <ModelRow
       item={item}
       error={error}
-      badge={<Badge variant={item.type === "same" ? "success" : "info"}>{linkTypeName(item.type)}</Badge>}
+      badge={<Badge variant={item.type === "same" ? "success" : "info"}>{linkTypeName(words, item.type)}</Badge>}
       actions={
         <>
           <Button variant="outline" size="sm" className={buttonClass} disabled={isPending} focusableWhenDisabled
@@ -145,11 +146,12 @@ export function LinkedRow({ productId, item, onChanged }: LinkedRowProps) {
 // A competitor's product matched by code with one of the product's models: linked in one click with the type the server
 // suggests
 export function SuggestionRow({ productId, item, onChanged }: { productId: number; item: SuggestedItem; onChanged: () => Promise<void> }) {
-  const { t } = useTranslation();
+  const words = useWords();
+  const { t } = words;
   const own = useOwnProducts();
   const { isPending, error, run } = useRowAction();
   const name = item.name ?? item.code;
-  const type = linkTypeName(item.type);
+  const type = linkTypeName(words, item.type);
   const link = (next: HTMLElement | null) => run(async () => {
     await own.link(productId, item.modelId, item.type);
     await onChanged();

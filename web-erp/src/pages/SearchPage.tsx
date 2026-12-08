@@ -4,10 +4,11 @@ import { PageHeader } from "@/components/erp/page-header";
 import { useFocusHeadingOnNavigation } from "@/hooks/use-focus-heading";
 import { usePhotoChoice } from "@/hooks/use-photo-choice";
 import { announce } from "@/lib/announce";
+import { useLanguage } from "@/lib/i18n";
 import type { FactFilters } from "@/core/api";
 import { type FilterState, sharedCategoryIndex } from "@/core/format";
-import { text } from "@/core/text";
 import { useSearchSettings } from "@/core/useSearchSettings";
+import { useWords } from "@/core/words";
 import { fetchSearchOptions, fetchSearchSettings } from "@/app/api";
 import { EMPTY_FILTERS, initialModel, isPageSearchKey, MAX_PHOTOS } from "@/app/search-form";
 import { useLoad } from "@/app/use-load";
@@ -39,10 +40,11 @@ function useReturn(isActive: boolean, heading: RefObject<HTMLHeadingElement | nu
 
 // The results' status line is hidden with this page: a search that ends while another page is open is said there
 function useAnnounceHidden(state: PhotoSearchState, isActive: boolean) {
+  const words = useWords();
   const onSettled = useEffectEvent((settled: PhotoSearchState) => {
     if (isActive) return;
-    if (settled.kind === "done") announce(text.search.doneElsewhere);
-    else if (settled.kind === "error") announce(text.search.failedElsewhere(settled.error.message));
+    if (settled.kind === "done") announce(words.t("search.doneElsewhere"));
+    else if (settled.kind === "error") announce(words.t("search.failedElsewhere", { message: settled.error.message(words) }));
   });
   useEffect(() => onSettled(state), [state]);
 }
@@ -98,7 +100,8 @@ export function SearchPage({ isActive }: { isActive: boolean }) {
   useAnnounceHidden(search.state, isActive);
 
   const loaded = options.state.kind === "ok" ? options.state.value : null;
-  const categories = useMemo(() => sharedCategoryIndex(loaded?.sharedCategories ?? []), [loaded]);
+  const { language } = useLanguage();
+  const categories = useMemo(() => sharedCategoryIndex(loaded?.sharedCategories ?? [], language), [loaded, language]);
   // The screen picks no model (owner's decision 2026-12-01): the default one with a key, or the first with a key
   const filters = { ...form, model: loaded ? initialModel(loaded) : "" };
 
@@ -119,7 +122,7 @@ export function SearchPage({ isActive }: { isActive: boolean }) {
     search.clear();
     setFormKey((current) => current + 1);
     heading.current?.focus({ preventScroll: true });
-    announce(text.search.cleared);
+    announce(t("search.cleared"));
   };
   // The manager may have added the suggested one by hand meanwhile
   const applyCategory = (code: string) => searchWith({
@@ -157,7 +160,7 @@ export function SearchPage({ isActive }: { isActive: boolean }) {
           onClear={clear}
         />
         <section className="min-w-0 @4xl:col-span-2" aria-labelledby={resultsHeadingId}>
-          <h2 id={resultsHeadingId} className="sr-only">{text.results.heading}</h2>
+          <h2 id={resultsHeadingId} className="sr-only">{t("results.heading")}</h2>
           <SearchResults
             state={search.state}
             categories={categories}

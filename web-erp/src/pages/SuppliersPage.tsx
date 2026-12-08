@@ -13,6 +13,7 @@ import {
   type CellLine, catalogLines, categoryLines, importLines, scheduleLines, stockLines, suppliersErrorText, vectorLines,
 } from "@/core/suppliers-text";
 import { errorTextFor } from "@/core/text";
+import { useWords, type Words } from "@/core/words";
 import { fetchSuppliers } from "@/app/api";
 import { ErrorNote } from "@/app/ErrorNote";
 import { usePageHeading } from "@/app/page-heading";
@@ -41,10 +42,13 @@ type LinesColumn = "catalog" | "import" | "stock" | "vectors" | "categories" | "
 
 // The supplier's state in the words of core/suppliers-text.ts, one column per part of it
 function useColumns(): DataTableColumn<SupplierStatus>[] {
-  const { t } = useTranslation();
+  const words = useWords();
   return useMemo(() => {
-    const cell = (id: LinesColumn, lines: (supplier: SupplierStatus) => CellLine[]): DataTableColumn<SupplierStatus> => ({
-      id, header: t(`suppliers.columns.${id}`), cell: (supplier) => <Lines lines={lines(supplier)} />,
+    const { t } = words;
+    const cell = (
+      id: LinesColumn, lines: (words: Words, supplier: SupplierStatus) => CellLine[],
+    ): DataTableColumn<SupplierStatus> => ({
+      id, header: t(`suppliers.columns.${id}`), cell: (supplier) => <Lines lines={lines(words, supplier)} />,
       minWidth: 12, overflow: "wrap",
     });
     return [
@@ -67,7 +71,7 @@ function useColumns(): DataTableColumn<SupplierStatus>[] {
       cell("categories", categoryLines),
       cell("schedule", scheduleLines),
     ];
-  }, [t]);
+  }, [words]);
 }
 
 // For an admin and a manager alike. Read fresh on each opening; the server reads the counts the workers would

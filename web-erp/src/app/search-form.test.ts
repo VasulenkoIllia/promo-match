@@ -1,8 +1,8 @@
-import { describe, expect, it, vi } from "vitest";
+import { beforeAll, describe, expect, it, vi } from "vitest";
 import { ApiError, type SearchOptions } from "@/core/api";
 import type { SearchSettings } from "@/core/search-settings";
-import { settingsText } from "@/core/settings-text";
-import { text } from "@/core/text";
+import type { Words } from "@/core/words";
+import { wordsIn } from "@/core/words-fixture";
 import {
   createSingleFlight, EMPTY_FILTERS, formIssue, initialModel, isPageSearchKey, isSearchKey, resultsViewOf, type ResultsView, type SearchForm, searchBody,
   searchFailure, type SearchState, type ShownSearch, shownOf,
@@ -13,11 +13,19 @@ const form = (overrides: Partial<SearchForm<string>> = {}): SearchForm<string> =
 });
 const encode = (photo: string) => Promise.resolve(`data:image/jpeg;base64,${photo}`);
 
+let uk: Words;
+beforeAll(async () => {
+  uk = await wordsIn("uk");
+});
+// What a refusal says, in Ukrainian; a body is not a refusal
+const said = (issue: unknown) => (typeof issue === "function" ? (issue as (words: Words) => string)(uk) : issue);
+
 describe("formIssue", () => {
   it("says what the form lacks before any photo is encoded, and nothing for a form that can search", () => {
-    expect(formIssue(form({ query: "  " }))).toBe(text.search.needInput);
-    expect(formIssue(form({ query: "mug", filters: EMPTY_FILTERS }))).toBe(text.search.noModel);
-    expect(formIssue(form({ query: "mug", filters: { ...EMPTY_FILTERS, model: "gemini", minStock: "1e3" } }))).toBe(text.filters.minStockInvalid);
+    expect(said(formIssue(form({ query: "  " })))).toBe("Додайте фото, опис чи обидва.");
+    expect(said(formIssue(form({ query: "mug", filters: EMPTY_FILTERS })))).toBe("На сервері немає ключа жодної моделі ембедінгів.");
+    expect(said(formIssue(form({ query: "mug", filters: { ...EMPTY_FILTERS, model: "gemini", minStock: "1e3" } }))))
+      .toBe("Мінімальний залишок: ціле число від 1 до 10\u00a0000\u00a0000.");
     expect(formIssue(form({ photos: ["a"] }))).toBeNull();
     expect(formIssue(form({ query: "mug" }))).toBeNull();
   });
@@ -25,22 +33,22 @@ describe("formIssue", () => {
 
 describe("searchBody", () => {
   it("asks for a photo or a text", async () => {
-    expect(await searchBody(form({ query: "  " }), encode)).toBe(text.search.needInput);
+    expect(said(await searchBody(form({ query: "  " }), encode))).toBe("Додайте фото, опис чи обидва.");
   });
 
   it("says there is no model with a key", async () => {
-    expect(await searchBody(form({ query: "mug", filters: EMPTY_FILTERS }), encode)).toBe(text.search.noModel);
+    expect(said(await searchBody(form({ query: "mug", filters: EMPTY_FILTERS }), encode))).toBe("На сервері немає ключа жодної моделі ембедінгів.");
   });
 
   it("refuses a minimum stock that is not a whole number", async () => {
     const filters = { ...EMPTY_FILTERS, model: "gemini", minStock: "1e3" };
-    expect(await searchBody(form({ query: "mug", filters }), encode)).toBe(text.filters.minStockInvalid);
+    expect(said(await searchBody(form({ query: "mug", filters }), encode))).toMatch(/^Мінімальний залишок: ціле число/);
   });
 
   it("names a photo that could not be prepared, rather than search without it", async () => {
     const error = vi.spyOn(console, "error").mockImplementation(() => undefined);
     const failing = () => Promise.reject(new Error("no canvas"));
-    expect(await searchBody(form({ photos: ["a"] }), failing)).toBe(text.search.imageFailed);
+    expect(said(await searchBody(form({ photos: ["a"] }), failing))).toBe("Не вдалося підготувати фото. Спробуйте інше.");
     expect(error).toHaveBeenCalledOnce();
     error.mockRestore();
   });
@@ -111,12 +119,14 @@ describe("searchFailure", () => {
   const refused = new ApiError({ kind: "status", status: 400, detail: null });
 
   it("names the switched-off text lists for a text alone refused", () => {
-    expect(searchFailure(refused, settings, false)).toEqual({ message: settingsText.noList, detail: null });
+    const failure = searchFailure(refused, settings, false);
+    expect(failure.message(uk)).toBe(uk.t("settings.noList"));
+    expect(failure.detail).toBeNull();
   });
 
   it("keeps the server's own refusal with a photo or a text list on", () => {
-    expect(searchFailure(refused, settings, true).message).not.toBe(settingsText.noList);
-    expect(searchFailure(refused, { ...settings, hasTextTextList: true }, false).message).not.toBe(settingsText.noList);
+    expect(searchFailure(refused, settings, true).message(uk)).not.toBe(uk.t("settings.noList"));
+    expect(searchFailure(refused, { ...settings, hasTextTextList: true }, false).message(uk)).not.toBe(uk.t("settings.noList"));
   });
 });
 
@@ -144,7 +154,7 @@ describe("createSingleFlight", () => {
 
 describe("shownOf", () => {
   const shown = { id: 1, query: "mug" } as unknown as ShownSearch<string>;
-  const error = { message: "down", detail: null };
+  const error = { message: () => "down", detail: null };
 
   it("gives the results on screen: the search done, or the one before a pending or failed search", () => {
     const states: [SearchState<string>, ShownSearch<string> | null][] = [
@@ -161,7 +171,7 @@ describe("shownOf", () => {
 
 describe("resultsViewOf", () => {
   const shown = { id: 1, query: "mug" } as unknown as ShownSearch<string>;
-  const error = { message: "down", detail: null };
+  const error = { message: () => "down", detail: null };
 
   it("shows the loading from the press on, while the photos are prepared too, unless results are on screen", () => {
     const cases: [SearchState<string>, boolean, ResultsView][] = [

@@ -1,4 +1,5 @@
 import { memo, useCallback, useId, useMemo, useState } from "react";
+import { useTranslation } from "react-i18next";
 import { ErrorBoundary } from "@/components/erp/error-boundary";
 import { ProductGrid } from "@/components/erp/product-grid";
 import { LoadingFallback } from "@/components/erp/page-state";
@@ -11,10 +12,11 @@ import { STATUS_ICONS } from "@/lib/icons";
 import type { ChosenPhoto } from "@/lib/photo-choice";
 import type { FactFilters, Grade, ModelLink, SearchResult } from "@/core/api";
 import { countChoices, DEFAULT_RESULT_COUNT, gradeBody, type SharedCategoryEntry, withGrade } from "@/core/format";
-import { settingsText } from "@/core/settings-text";
-import { parseQuantity, withQuantityPrices } from "@/core/quantity-price";
+import { MAX_QUANTITY, parseQuantity, withQuantityPrices } from "@/core/quantity-price";
 import { colorOrder, DEFAULT_ORDER, isResultOrder, PLAIN_ORDERS, type ResultOrder, sortResults, withOrderPhoto } from "@/core/sort";
-import { colorGroupNames, text } from "@/core/text";
+import { changedNoteText } from "@/core/settings-text";
+import { COLOR_GROUPS, colorName, resultsSummaryText } from "@/core/text";
+import { useWords, type Words } from "@/core/words";
 import { removeGrade, setGrade } from "@/app/api";
 import { ErrorNote } from "@/app/ErrorNote";
 import { useOwnProducts } from "@/app/own-products";
@@ -26,12 +28,13 @@ import type { PhotoSearchState } from "./use-search";
 const NO_RESULTS: SearchResult[] = [];
 const NO_LINKS: ModelLink[] = [];
 const keyOf = (item: CardItem) => item.result.modelId;
-// The colours the order picker offers
-const COLOR_NAMES = colorGroupNames();
-const ORDER_ITEMS = [
-  ...PLAIN_ORDERS.map((order) => ({ value: order, label: text.results.orders[order] })),
-  ...COLOR_NAMES.map(([group, name]) => ({ value: colorOrder(group), label: text.results.colorFirst(name) })),
-];
+// What the order picker offers: the plain orders, then a colour first for each colour group
+function orderItems(words: Words) {
+  return [
+    ...PLAIN_ORDERS.map((order) => ({ value: order, label: words.t(`results.orders.${order}`) })),
+    ...COLOR_GROUPS.map((group) => ({ value: colorOrder(group), label: words.t("results.colorFirst", { name: colorName(words, group) }) })),
+  ];
+}
 
 function Warning({ children }: { children: string }) {
   const Icon = STATUS_ICONS.warning;
@@ -58,6 +61,9 @@ interface ControlsProps {
 // The order of the models shown (core/sort.ts) sorts what the count shows, not all a search found; the run size prices
 // them (core/quantity-price.ts). None of them is a new search.
 function Controls({ quantity, onQuantity, order, onOrder, found, count, onCount }: ControlsProps) {
+  const words = useWords();
+  const { t } = words;
+  const orders = useMemo(() => orderItems(words), [words]);
   const ids = { quantity: useId(), order: useId(), count: useId() };
   const choices = countChoices(found);
   const isQuantityInvalid = parseQuantity(quantity) === "invalid";
@@ -65,7 +71,7 @@ function Controls({ quantity, onQuantity, order, onOrder, found, count, onCount 
     <div className="flex flex-wrap items-start gap-3">
       {found > 0 ? (
         <Field className="w-32 gap-1" data-invalid={isQuantityInvalid || undefined}>
-          <FieldLabel htmlFor={ids.quantity}>{text.results.quantity}</FieldLabel>
+          <FieldLabel htmlFor={ids.quantity}>{t("results.quantity")}</FieldLabel>
           {/* Text, not number: a number field reports "" for "-" or "1e", and the prices would go back silently */}
           <Input
             id={ids.quantity}
@@ -77,20 +83,20 @@ function Controls({ quantity, onQuantity, order, onOrder, found, count, onCount 
             aria-describedby={isQuantityInvalid ? `${ids.quantity}-error` : undefined}
             onChange={(event) => onQuantity(event.target.value)}
           />
-          {isQuantityInvalid ? <FieldError id={`${ids.quantity}-error`}>{text.results.quantityInvalid}</FieldError> : null}
+          {isQuantityInvalid ? <FieldError id={`${ids.quantity}-error`}>{t("results.quantityInvalid", { max: MAX_QUANTITY })}</FieldError> : null}
         </Field>
       ) : null}
       {found > 1 ? (
         <div className="space-y-1">
-          <label htmlFor={ids.order} className="text-sm font-medium">{text.results.order}</label>
-          <Select items={ORDER_ITEMS} value={order} onValueChange={(next) => typeof next === "string" && isResultOrder(next) && onOrder(next)}>
+          <label htmlFor={ids.order} className="text-sm font-medium">{t("results.order")}</label>
+          <Select items={orders} value={order} onValueChange={(next) => typeof next === "string" && isResultOrder(next) && onOrder(next)}>
             <SelectTrigger id={ids.order} className="min-w-48"><SelectValue /></SelectTrigger>
             <SelectContent>
-              {PLAIN_ORDERS.map((each) => <SelectItem key={each} value={each}>{text.results.orders[each]}</SelectItem>)}
+              {PLAIN_ORDERS.map((each) => <SelectItem key={each} value={each}>{t(`results.orders.${each}`)}</SelectItem>)}
               <SelectGroup>
-                <SelectLabel>{text.results.colorGroup}</SelectLabel>
-                {COLOR_NAMES.map(([group, name]) => (
-                  <SelectItem key={group} value={colorOrder(group)}>{text.results.colorFirst(name)}</SelectItem>
+                <SelectLabel>{t("results.colorGroup")}</SelectLabel>
+                {COLOR_GROUPS.map((group) => (
+                  <SelectItem key={group} value={colorOrder(group)}>{t("results.colorFirst", { name: colorName(words, group) })}</SelectItem>
                 ))}
               </SelectGroup>
             </SelectContent>
@@ -99,7 +105,7 @@ function Controls({ quantity, onQuantity, order, onOrder, found, count, onCount 
       ) : null}
       {choices.length > 1 ? (
         <div className="space-y-1">
-          <label htmlFor={ids.count} className="text-sm font-medium">{text.results.count}</label>
+          <label htmlFor={ids.count} className="text-sm font-medium">{t("results.count")}</label>
           <Select
             items={choices.map((choice) => ({ value: choice, label: String(choice) }))}
             value={count}
@@ -126,6 +132,7 @@ interface ResultCardsProps {
 // all, as their prices change. The grades live here
 // rather than in a card: a card a smaller count hides comes back with its grade, and a new search draws this anew.
 const ResultCards = memo(function ResultCards({ results, search, quantity }: ResultCardsProps) {
+  const { t } = useTranslation();
   const { linksOfModels } = useOwnProducts();
   const [grades, setGrades] = useState<ReadonlyMap<number, Grade>>(new Map());
 
@@ -145,9 +152,9 @@ const ResultCards = memo(function ResultCards({ results, search, quantity }: Res
   })), [results, grades, linksOfModels, quantity]);
   const renderItem = useCallback((item: CardItem) => <ResultCard {...item} onGrade={changeGrade} />, [changeGrade]);
 
-  if (!results.length) return <p className="text-sm text-muted-foreground">{text.results.empty}</p>;
+  if (!results.length) return <p className="text-sm text-muted-foreground">{t("results.empty")}</p>;
   return (
-    <ProductGrid items={items} getKey={keyOf} renderItem={renderItem} label={text.results.heading} />
+    <ProductGrid items={items} getKey={keyOf} renderItem={renderItem} label={t("results.heading")} />
   );
 });
 
@@ -164,6 +171,8 @@ interface SearchResultsProps {
 }
 
 export function SearchResults({ state, categories, query, photos, isBusy, onApplyCategory, onApplyFact }: SearchResultsProps) {
+  const words = useWords();
+  const { t } = words;
   const { hasMarksFailed } = useOwnProducts();
   // All three stay from one search to the next: a manager picks them once
   const [count, setCount] = useState(DEFAULT_RESULT_COUNT);
@@ -182,19 +191,19 @@ export function SearchResults({ state, categories, query, photos, isBusy, onAppl
     [priced, visibleCount, order]);
 
   const view = resultsViewOf(state, isBusy);
-  if (view === "idle") return <p className="text-sm text-muted-foreground">{text.search.idle}</p>;
+  if (view === "idle") return <p className="text-sm text-muted-foreground">{t("search.idle")}</p>;
   if (view === "error" && state.kind === "error") return <ErrorNote error={state.error} />;
   // While a search runs, the line below says so with a spinner over the results of the last one, which say they are busy:
   // the cards keep their full contrast, as the kit's lists do
   return (
     <div className="space-y-4">
       {/* The failure goes from the press of the next search on, as it does with no results under it */}
-      {state.kind === "error" && shown && !isBusy ? <ErrorNote error={{ ...state.error, message: `${state.error.message} ${text.search.previousShown}` }} /> : null}
+      {state.kind === "error" && shown && !isBusy ? <ErrorNote error={{ ...state.error, message: (each) => `${state.error.message(each)} ${each.t("search.previousShown")}` }} /> : null}
       <div className="flex flex-wrap items-end justify-between gap-3">
         <p className="flex items-center gap-2 text-sm" role="status">
           {isBusy && shown ? <Spinner aria-hidden /> : null}
-          {isBusy ? text.search.pending
-            : shown ? text.results.summary(visibleCount, shown.response.tookMs, shown.response.model) : null}
+          {isBusy ? t("search.pending")
+            : shown ? resultsSummaryText(words, visibleCount, shown.response.tookMs, shown.response.model) : null}
         </p>
         <Controls
           quantity={quantityField}
@@ -206,7 +215,7 @@ export function SearchResults({ state, categories, query, photos, isBusy, onAppl
           onCount={setCount}
         />
       </div>
-      {view === "loading" ? <LoadingFallback label={text.search.pending} className="py-12" /> : null}
+      {view === "loading" ? <LoadingFallback label={t("search.pending")} className="py-12" /> : null}
       {shown ? (
         // Busy while the next search runs, apart from the status line above: a busy parent may keep it from being said.
         // A note or a card that fails to draw takes the results with it, not the form, which keeps the query and photos.
@@ -227,15 +236,15 @@ export function SearchResults({ state, categories, query, photos, isBusy, onAppl
             ) : null}
             {shown.response.featureChecks ? <FeatureCheckNote checks={shown.response.featureChecks} /> : null}
             {shown.response.settings && shown.response.changedSettings?.length ? (
-              <p className="text-sm text-muted-foreground">{settingsText.changedNote(shown.response.changedSettings, shown.response.settings)}</p>
+              <p className="text-sm text-muted-foreground">{changedNoteText(words, shown.response.changedSettings, shown.response.settings)}</p>
             ) : null}
-            {!shown.response.isComplete ? <Warning>{text.results.incomplete}</Warning> : null}
-            {shown.response.hasCloseMatch === false ? <Warning>{text.results.noCloseMatch}</Warning> : null}
-            {hasMarksFailed ? <Warning>{text.own.marksFailed}</Warning> : null}
+            {!shown.response.isComplete ? <Warning>{t("results.incomplete")}</Warning> : null}
+            {shown.response.hasCloseMatch === false ? <Warning>{t("results.noCloseMatch")}</Warning> : null}
+            {hasMarksFailed ? <Warning>{t("ownLink.marksFailed")}</Warning> : null}
             {found.some((result) => result.confidence) ? (
               <p className="text-sm text-muted-foreground">
-                {text.results.confidenceNote}
-                {shown.photos.length > 0 ? ` ${text.results.confidenceNotePhoto}` : ""}
+                {t("results.confidenceNote")}
+                {shown.photos.length > 0 ? ` ${t("results.confidenceNotePhoto")}` : ""}
               </p>
             ) : null}
             <ResultCards results={sorted} search={shown} quantity={quantity} />

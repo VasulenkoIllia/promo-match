@@ -5,6 +5,7 @@ import { Button } from "@/components/ui/button";
 import { Field, FieldDescription, FieldError, FieldGroup, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
+import { useLanguage } from "@/lib/i18n";
 import type { SharedGroupOption } from "@/core/api";
 import type { OwnProductCard } from "@/core/assortment-api";
 import { changeOf, fieldsOf, MAX_DESCRIPTION_CHARS, type ProductFields } from "@/core/assortment-query";
@@ -48,7 +49,8 @@ export function ProductForm({ card, groups, onSaved }: ProductFormProps) {
   const [isNameMissing, setIsNameMissing] = useState(false);
   const [isPending, setIsPending] = useState(false);
   const [error, setError] = useState<ErrorText | null>(null);
-  const [said, setSaid] = useState("");
+  // What the last save said, as a kind, so the words follow a language switch
+  const [said, setSaid] = useState<"" | "saved" | "unchanged">("");
   const nameField = useRef<HTMLInputElement>(null);
   const id = useId();
   const coverItems = useCoverItems(card);
@@ -56,7 +58,10 @@ export function ProductForm({ card, groups, onSaved }: ProductFormProps) {
   const merged: ProductFields = { ...stored, ...touched };
   // A cover picked and unlinked meanwhile is what the card has again
   const fields = coverItems.some((item) => item.value === merged.coverModelId) ? merged : { ...merged, coverModelId: stored.coverModelId };
-  const categories = useMemo(() => (groups ? categoryItems(groups, t("own.noCategory"), false) : null), [groups, t]);
+  const { language } = useLanguage();
+  const categories = useMemo(
+    () => (groups ? categoryItems(groups, t("own.noCategory"), false, language) : null), [groups, t, language],
+  );
   const edit = (next: Touched) => {
     setTouched((now) => ({ ...now, ...next }));
     setSaid("");
@@ -72,7 +77,7 @@ export function ProductForm({ card, groups, onSaved }: ProductFormProps) {
     }
     const change = changeOf(card, fields);
     if (!Object.keys(change).length) {
-      setSaid(t("own.nothingChanged"));
+      setSaid("unchanged");
       return;
     }
     setIsPending(true);
@@ -82,7 +87,7 @@ export function ProductForm({ card, groups, onSaved }: ProductFormProps) {
       const saved = await own.change(card.id, change);
       setTouched((now) => withoutSent(now, sent));
       onSaved(saved);
-      setSaid(t("own.saved"));
+      setSaid("saved");
     } catch (caught) {
       setError(ownProductErrorOf(caught));
     } finally {
@@ -134,7 +139,9 @@ export function ProductForm({ card, groups, onSaved }: ProductFormProps) {
       {error ? <ErrorNote error={error} /> : null}
       <div className="flex flex-wrap items-center gap-3">
         <Button type="submit" disabled={isPending} focusableWhenDisabled>{isPending ? t("own.saving") : t("own.save")}</Button>
-        <span role="status" className="text-sm text-muted-foreground">{said}</span>
+        <span role="status" className="text-sm text-muted-foreground">
+          {said === "saved" ? t("own.saved") : said === "unchanged" ? t("own.nothingChanged") : ""}
+        </span>
       </div>
     </form>
   );

@@ -19,6 +19,7 @@ import type { ApiFailure, Role } from "@/core/api";
 import { type ErrorText, errorTextFor } from "@/core/text";
 import type { UserEntry } from "@/core/users-api";
 import { roleName, usersErrorText } from "@/core/users-text";
+import { type Message, useWords } from "@/core/words";
 import { createInvite, createReset, fetchUsers, setUserActive } from "@/app/api";
 import { type ShownLink, shownLink, useCreatedLink } from "@/app/created-link";
 import { ErrorNote } from "@/app/ErrorNote";
@@ -28,8 +29,17 @@ import { useLoad } from "@/app/use-load";
 
 const ROLES: Role[] = ["manager", "admin"];
 
+// A reset's 409 (UsersPage, onReset)
+const RESET_DISABLED: Message = ({ t }) => t("users.resetDisabled");
+
+// A failed action of a row, with whose row it was
+function actionErrorText({ login, error }: { login: string; error: ErrorText }): ErrorText {
+  return { ...error, message: (words) => words.t("users.actionFailed", { login, message: error.message(words) }) };
+}
+
 function InviteCard({ onCreated }: { onCreated: (link: ShownLink) => void }) {
   const { t } = useTranslation();
+  const words = useWords();
   const [role, setRole] = useState<Role>("manager");
   const [isPending, setIsPending] = useState(false);
   const [error, setError] = useState<ErrorText | null>(null);
@@ -41,7 +51,10 @@ function InviteCard({ onCreated }: { onCreated: (link: ShownLink) => void }) {
     setIsPending(true);
     setError(null);
     try {
-      onCreated(shownLink(await createInvite(role), t("users.inviteTitle", { role: roleName(role).toLowerCase() })));
+      const created = await createInvite(role);
+      onCreated(shownLink(created, (shown) => shown.t("users.inviteTitle", {
+        role: roleName(shown, role).toLocaleLowerCase(shown.format.locale),
+      })));
     } catch (caught) {
       setError(errorTextFor(caught, usersErrorText));
     } finally {
@@ -60,7 +73,7 @@ function InviteCard({ onCreated }: { onCreated: (link: ShownLink) => void }) {
             <FieldLabel htmlFor={id}>{t("users.role")}</FieldLabel>
             <FormSelect<Role>
               id={id}
-              items={ROLES.map((each) => ({ value: each, label: roleName(each) }))}
+              items={ROLES.map((each) => ({ value: each, label: roleName(words, each) }))}
               value={role}
               aria-describedby={`${id}-hint`}
               onValueChange={setRole}
@@ -78,13 +91,13 @@ function InviteCard({ onCreated }: { onCreated: (link: ShownLink) => void }) {
 // The link just made. It stays while the admin looks at another page (src/app/created-link.tsx). Made just now, it takes
 // the focus: it is shown once, and a screen reader reads its label and the link
 function LinkCard({ link, isJustMade }: { link: ShownLink; isJustMade: boolean }) {
-  const { t } = useTranslation();
-  const format = useFormat();
+  const words = useWords();
+  const { t, format } = words;
   const id = useId();
   return (
     <Card>
       <CardHeader>
-        <CardTitle><h2>{link.title}</h2></CardTitle>
+        <CardTitle><h2>{link.title(words)}</h2></CardTitle>
       </CardHeader>
       <CardContent>
         <Field>
@@ -144,6 +157,7 @@ function RowMenu({ user, isSelf, isPending, onToggle, onReset }:
 
 function useColumns(selfLogin: string, { pending, onToggle, onReset }: RowActions): DataTableColumn<UserEntry>[] {
   const { t } = useTranslation();
+  const words = useWords();
   const format = useFormat();
   return useMemo(() => [
     {
@@ -157,7 +171,7 @@ function useColumns(selfLogin: string, { pending, onToggle, onReset }: RowAction
         </span>
       ),
     },
-    { id: "role", header: t("users.columns.role"), cell: (user) => roleName(user.role) },
+    { id: "role", header: t("users.columns.role"), cell: (user) => roleName(words, user.role) },
     {
       id: "state",
       header: t("users.columns.state"),
@@ -180,7 +194,7 @@ function useColumns(selfLogin: string, { pending, onToggle, onReset }: RowAction
         <RowMenu user={user} isSelf={user.login === selfLogin} isPending={pending.has(user.id)} onToggle={onToggle} onReset={onReset} />
       ),
     },
-  ], [t, format, selfLogin, pending, onToggle, onReset]);
+  ], [t, words, format, selfLogin, pending, onToggle, onReset]);
 }
 
 // The admin's page (the gate shows it to an admin only; the server answers a manager 403 on its API). Read fresh on each
@@ -219,10 +233,10 @@ export function UsersPage() {
   }, usersErrorText), [act, refresh, t]);
   // 409 here is a user another admin has just disabled, not the admin's own account
   const onReset = useCallback((user: UserEntry) => void act(user, async () => {
-    showMade(shownLink(await createReset(user.id), t("users.resetTitle", { login: user.login })));
+    showMade(shownLink(await createReset(user.id), (shown) => shown.t("users.resetTitle", { login: user.login })));
   }, (failure) => (failure.kind === "status" && failure.status === 409
-    ? { message: t("users.resetDisabled"), detail: failure.detail }
-    : usersErrorText(failure))), [act, showMade, t]);
+    ? { message: RESET_DISABLED, detail: failure.detail }
+    : usersErrorText(failure))), [act, showMade]);
 
   const columns = useColumns(self.login, { pending, onToggle, onReset });
   const Warn = STATUS_ICONS.warning;
@@ -233,9 +247,7 @@ export function UsersPage() {
         <InviteCard onCreated={showMade} />
         {link ? <LinkCard key={link.url} link={link} isJustMade={isLinkJustMade} /> : null}
       </div>
-      {actionError ? (
-        <ErrorNote error={{ ...actionError.error, message: t("users.actionFailed", { login: actionError.login, message: actionError.error.message }) }} />
-      ) : null}
+      {actionError ? <ErrorNote error={actionErrorText(actionError)} /> : null}
       {state.kind === "error" ? (
         <ErrorNote error={errorTextFor(state.error, usersErrorText)}>
           <Button variant="outline" size="sm" className="relative touch-target" onClick={reload}>{t("common.retry")}</Button>

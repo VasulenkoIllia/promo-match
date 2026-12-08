@@ -1,7 +1,8 @@
 import { Button } from "@/components/ui/button";
 import type { FactFilters, FeatureCheck, QueryParse } from "@/core/api";
 import { factChoices, isFactApplied, type SharedCategoryEntry } from "@/core/format";
-import { colorName, factText, featureCheckText, materialName, suggestedPriceText, text } from "@/core/text";
+import { colorName, factText, featureCheckText, materialName, parseFailureText, suggestedPriceText } from "@/core/text";
+import { useWords } from "@/core/words";
 
 const NOTE_CLASS = "space-y-2 rounded-md border bg-muted/50 p-3 text-sm";
 
@@ -32,6 +33,7 @@ interface Suggestion {
 }
 
 function Suggestions({ label, items }: { label: string; items: Suggestion[] }) {
+  const words = useWords();
   if (!items.length) return null;
   return (
     <div className="flex flex-wrap items-center gap-2">
@@ -48,7 +50,7 @@ function Suggestions({ label, items }: { label: string; items: Suggestion[] }) {
           title={item.canApply ? item.hint : undefined}
           onClick={item.onApply}
         >
-          {item.isApplied ? `${item.name}, ${text.parse.applied}` : `+ ${item.name}`}
+          {item.isApplied ? `${item.name}, ${words.t("parse.applied")}` : `+ ${item.name}`}
         </Button>
       ))}
     </div>
@@ -60,15 +62,19 @@ function Suggestions({ label, items }: { label: string; items: Suggestion[] }) {
 // fact filters: one would hide the others.
 export function QueryParseNote({ parse, categories, appliedCategories, appliedFacts, hasCodeHit, isPending, isStale,
   onApplyCategory, onApplyFact }: QueryParseNoteProps) {
-  if (parse.status === "unavailable") return <p className={NOTE_CLASS}>{text.parse.unavailable(parse.reason)}</p>;
+  const words = useWords();
+  const { t } = words;
+  if (parse.status === "unavailable") {
+    return <p className={NOTE_CLASS}>{t("parse.unavailable", { reason: parseFailureText(words, parse.reason) })}</p>;
+  }
 
   const { sharedCategories, colors, materials, price } = parse.suggestedFilters;
   const [only] = parse.conditions.length === 1 ? parse.conditions : [];
   const choices = only ? factChoices(only) : [];
   const other = [
-    ...colors.map(colorName),
-    ...(only ? [] : materials.map((code) => text.parse.material(materialName(code)))),
-    ...(price ? [suggestedPriceText(price)] : []),
+    ...colors.map((group) => colorName(words, group)),
+    ...(only ? [] : materials.map((code) => t("parse.material", { name: materialName(words, code) }))),
+    ...(price ? [suggestedPriceText(words, price)] : []),
   ].filter(Boolean);
   const categoryItems = sharedCategories.map((code) => {
     const category = categories.get(code);
@@ -76,34 +82,36 @@ export function QueryParseNote({ parse, categories, appliedCategories, appliedFa
     const isApplied = appliedCategories.includes(code);
     // A code the list no longer has, or one without models, would only fail the search or empty it
     const canApply = !isApplied && !isPending && !isStale && Boolean(category?.models);
-    return { key: code, name, isApplied, canApply, hint: text.parse.applyCategory(name), onApply: () => onApplyCategory(code) };
+    return { key: code, name, isApplied, canApply, hint: t("parse.applyCategory", { name }), onApply: () => onApplyCategory(code) };
   });
   const factItems = choices.map((choice) => {
-    const name = factText(choice);
+    const name = factText(words, choice);
     const isApplied = isFactApplied(appliedFacts, choice);
     return {
-      key: name, name, isApplied, canApply: !isApplied && !isPending && !isStale, hint: text.parse.applyFact(name),
+      // Not the name: it changes with the language, and a new key would drop the focus on the button
+      key: JSON.stringify(choice), name, isApplied, canApply: !isApplied && !isPending && !isStale, hint: t("parse.applyFact", { name }),
       onApply: () => onApplyFact(choice),
     };
   });
   return (
     <div className={NOTE_CLASS}>
       {parse.englishText === null ? (
-        <p>{hasCodeHit ? text.parse.codeOnly : text.parse.noProduct}</p>
+        <p>{hasCodeHit ? t("parse.codeOnly") : t("parse.noProduct")}</p>
       ) : (
-        <p>{text.parse.english} <q lang="en">{parse.englishText}</q></p>
+        <p>{t("parse.english")} <q lang="en">{parse.englishText}</q></p>
       )}
-      <Suggestions label={text.parse.categories} items={categoryItems} />
-      <Suggestions label={text.parse.facts} items={factItems} />
+      <Suggestions label={t("parse.categories")} items={categoryItems} />
+      <Suggestions label={t("parse.facts")} items={factItems} />
       {(categoryItems.length > 0 || factItems.length > 0) && isStale
-        ? <p className="text-muted-foreground">{text.parse.stale}</p> : null}
-      {other.length > 0 ? <p className="text-muted-foreground">{text.parse.other} {other.join(", ")}.</p> : null}
+        ? <p className="text-muted-foreground">{t("parse.stale")}</p> : null}
+      {other.length > 0 ? <p className="text-muted-foreground">{t("parse.other")} {other.join(", ")}.</p> : null}
     </div>
   );
 }
 
 // Claude's check of the features of the first results («Перевіряти ознаки через Claude»), told beside its reading
 export function FeatureCheckNote({ checks }: { checks: FeatureCheck[] }) {
-  const line = featureCheckText(checks);
+  const words = useWords();
+  const line = featureCheckText(words, checks);
   return line ? <p className={NOTE_CLASS}>{line}</p> : null;
 }

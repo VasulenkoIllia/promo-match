@@ -1,0 +1,11 @@
+import admin from "./en/admin.json";
+import catalog from "./en/catalog.json";
+import errors from "./en/errors.json";
+import own from "./en/own.json";
+import search from "./en/search.json";
+import shell from "./en/shell.json";
+import suppliers from "./en/suppliers.json";
+
+// The screen's own strings in English, the same files and keys as Ukrainian's (src/i18n/uk.ts); loaded as a chunk of its
+// own when the interface turns English (app/i18n.ts)
+export const en = { ...shell, ...errors, ...search, ...own, ...catalog, ...suppliers, ...admin };

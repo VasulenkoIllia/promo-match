@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { Grade, ModelLink, ResultVariant, SearchResult } from "./api";
 import {
-  amountOf, apiFilters, askedMatches, categoryLine, countChoices, factChoices, factKeysOf, formatDate, gradeBody, isFactApplied, isFactKey, keptLinks,
+  amountOf, apiFilters, askedMatches, categoryLine, countChoices, factChoices, factKeysOf, gradeBody, isFactApplied, isFactKey, keptLinks,
   linksByModel,
   parseMinStock, photoSrc, sharedCategoryIndex, variantSummary, withGrade, withoutFact,
 } from "./format";
@@ -185,9 +185,22 @@ describe("sharedCategoryIndex", () => {
     const index = sharedCategoryIndex([{
       code: "drinkware", name: { uk: "Посуд", en: "Drinkware" }, models: 3, competitorModels: 0,
       categories: [{ code: "drinkware.mugs", name: { uk: "Кухлі", en: "Mugs" }, models: 3, competitorModels: 0 }],
-    }]);
+    }], "uk");
     expect(index.get("drinkware")).toEqual({ name: "Посуд", models: 3 });
     expect(index.get("drinkware.mugs")).toEqual({ name: "Кухлі", models: 3 });
+  });
+
+  it("names them in the interface's language, in Ukrainian when the list has no name in it", () => {
+    const groups = [{
+      code: "drinkware", name: { uk: "Посуд", en: "" }, models: 3, competitorModels: 0,
+      categories: [
+        { code: "drinkware.mugs", name: { uk: "Кухлі", en: "Mugs" }, models: 3, competitorModels: 0 },
+        { code: "drinkware.cups", name: { uk: "Чашки" }, models: 1, competitorModels: 0 },
+      ],
+    }];
+    expect(sharedCategoryIndex(groups, "en").get("drinkware.mugs")).toEqual({ name: "Mugs", models: 3 });
+    expect(sharedCategoryIndex(groups, "en").get("drinkware.cups")).toEqual({ name: "Чашки", models: 1 });
+    expect(sharedCategoryIndex(groups, "en").get("drinkware")).toEqual({ name: "Посуд", models: 3 });
   });
 });
 
@@ -256,13 +269,6 @@ describe("keptLinks", () => {
     const kept = keptLinks(new Map<number, ModelLink[]>([[7, [link]], [9, [{ ...link, modelId: 9 }]]]), new Map([[7, grown]]));
     expect(kept.get(7)).toBe(grown);
     expect(kept.has(9)).toBe(false);
-  });
-});
-
-describe("formatDate", () => {
-  it("turns a bare ISO date around without a time zone and leaves anything else as it is", () => {
-    expect(formatDate("2026-11-05")).toBe("05.11.2026");
-    expect(formatDate("soon")).toBe("soon");
   });
 });
 

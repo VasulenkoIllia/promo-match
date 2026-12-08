@@ -5,6 +5,7 @@ import { Field, FieldContent, FieldDescription, FieldLabel } from "@/components/
 import { Switch } from "@/components/ui/switch";
 import { SETTING_CHOICES, type SearchSettings, type SettingKey } from "@/core/search-settings";
 import { settingHint, settingName, valueName } from "@/core/settings-text";
+import { useWords } from "@/core/words";
 
 interface SettingFieldProps {
   settingKey: SettingKey;
@@ -22,6 +23,7 @@ function Mark({ text }: { text: string | null }) {
 // page (src/pages/SearchSettingsPage.tsx) and the search's own block (src/search/SettingsBlock.tsx) show the same fields.
 export function SettingField({ settingKey, value, mark, onChange }: SettingFieldProps) {
   const id = useId();
+  const words = useWords();
   const choices = SETTING_CHOICES[settingKey];
   if (!choices) {
     return (
@@ -33,23 +35,23 @@ export function SettingField({ settingKey, value, mark, onChange }: SettingField
           aria-describedby={`${id}-hint`}
         />
         <FieldContent>
-          <FieldLabel htmlFor={id}>{settingName(settingKey)}<Mark text={mark} /></FieldLabel>
-          <FieldDescription id={`${id}-hint`}>{settingHint(settingKey)}</FieldDescription>
+          <FieldLabel htmlFor={id}>{settingName(words, settingKey)}<Mark text={mark} /></FieldLabel>
+          <FieldDescription id={`${id}-hint`}>{settingHint(words, settingKey)}</FieldDescription>
         </FieldContent>
       </Field>
     );
   }
   return (
     <Field>
-      <FieldLabel htmlFor={id}>{settingName(settingKey)}<Mark text={mark} /></FieldLabel>
+      <FieldLabel htmlFor={id}>{settingName(words, settingKey)}<Mark text={mark} /></FieldLabel>
       <FormSelect<string>
         id={id}
         aria-describedby={`${id}-hint`}
-        items={choices.map((choice) => ({ value: choice, label: valueName(choice) }))}
+        items={choices.map((choice) => ({ value: choice, label: valueName(words, choice) }))}
         value={String(value[settingKey])}
         onValueChange={(next) => onChange(settingKey, next as SearchSettings[typeof settingKey])}
       />
-      <FieldDescription id={`${id}-hint`}>{settingHint(settingKey)}</FieldDescription>
+      <FieldDescription id={`${id}-hint`}>{settingHint(words, settingKey)}</FieldDescription>
     </Field>
   );
 }
