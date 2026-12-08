@@ -15,7 +15,9 @@ describe("nearest queries", () => {
     });
     expect(sql.text).toContain("e.embedding_model = 'voyage-multimodal-3.5/1024'");
     expect(sql.text).toContain("e.embedding::halfvec(1024) <=> $1::halfvec(1024)");
-    expect(sql.values).toEqual(["[0.25,-0.5]", 3, 3, '["axpol"]', '[{"source":"axpol","path":["DRINKWARE"]}]', '{"1":8,"2":11}', 500, 288]);
+    // The sources as an array: a function over jsonb counts as 100 rows to the planner, which then reads the source last
+    expect(sql.text).toMatch(/s\.code = ANY\(\$\d+::text\[\]\)/);
+    expect(sql.values).toEqual(["[0.25,-0.5]", 3, 3, ["axpol"], '[{"source":"axpol","path":["DRINKWARE"]}]', '{"1":8,"2":11}', 500, 288]);
   });
 
   it("hold the stock and the supplier's marks to one active variant, the marks as a parameter", () => {
@@ -127,22 +129,28 @@ describe("countCandidates", () => {
     expect(photos.text).toContain("FROM photo_embedding e");
     expect(photos.text).toContain("e.embedding_model = 'voyage-multimodal-3.5/1024'");
     expect(photos.text).toMatch(/LIMIT \$\d+\) c$/);
-    expect(photos.values).toEqual([3, 3, '["axpol"]', 2881]);
+    expect(photos.values).toEqual([3, 3, ["axpol"], 2881]);
     expect(countCandidatesSql("text", query, 1000).text).toContain("FROM text_embedding t");
   });
 
-  it("reads the count with a statement timeout only, and refuses an answer without one", async () => {
-    const asked: Prisma.Sql[] = [];
+  it("reads the count with a statement timeout and no parallel workers, and refuses an answer without one", async () => {
+    const sent: Prisma.Sql[][] = [];
     const db = (answer: unknown[]) => ({
-      $queryRaw: (sql: Prisma.Sql) => {
-        asked.push(sql);
-        return sql;
+      $queryRaw: (sql: Prisma.Sql) => sql,
+      $transaction: (parts: Prisma.Sql[]) => {
+        sent.push(parts);
+        return Promise.resolve([[], answer]);
       },
-      $transaction: () => Promise.resolve([[], answer]),
     }) as unknown as PrismaClient;
     await expect(countCandidates(db([{ candidates: 12 }]), "text", query, 1000)).resolves.toBe(12);
-    expect(asked[0]?.text).toContain("statement_timeout");
-    expect(asked[0]?.text).not.toContain("hnsw");
+    // The settings hold for their transaction alone, so they go in one with the count, ahead of it
+    expect(sent[0]).toHaveLength(2);
+    const [settings, count] = sent[0] ?? [];
+    expect(settings?.text).toContain("statement_timeout");
+    // Counts at once with parallel workers ran the database out of its shared memory, as exact lists did
+    expect(settings?.text).toContain("set_config('max_parallel_workers_per_gather', '0', true)");
+    expect(settings?.text).not.toContain("hnsw");
+    expect(count?.text).toContain("FROM text_embedding t");
     await expect(countCandidates(db([]), "text", query, 1000)).rejects.toThrow("the count of text candidates returned");
   });
 });
@@ -153,20 +161,28 @@ describe("readNearestPhotos", () => {
   };
 
   it("lets an exact list sort, and keeps the index settings for an index list", async () => {
-    const settings: string[] = [];
+    const settings: Prisma.Sql[] = [];
     const db = {
       $queryRaw: (sql: Prisma.Sql) => sql,
       $transaction: ([first]: Prisma.Sql[]) => {
-        settings.push(first?.text ?? "");
+        if (first) settings.push(first);
         return Promise.resolve([[], []]);
       },
     } as unknown as PrismaClient;
     await readNearestPhotos(db, query);
     await readNearestPhotos(db, { ...query, scan: "exact" });
-    expect(settings[0]).toContain("set_config('enable_sort', 'off', true)");
-    expect(settings[0]).toContain("hnsw.max_scan_tuples");
-    expect(settings[1]).not.toContain("enable_sort");
-    expect(settings[1]).toContain("statement_timeout");
+    const [index, exact] = settings;
+    expect(index?.text).toContain("set_config('enable_sort', 'off', true)");
+    // Both bounds of the scan: with the memory left at pgvector's default the scan ends short of its tuples
+    expect(index?.text).toContain("set_config('hnsw.max_scan_tuples', $2, true)");
+    expect(index?.text).toContain("set_config('hnsw.scan_mem_multiplier', $3, true)");
+    expect(index?.values.slice(0, 3)).toEqual(["100", "40000", "2"]);
+    expect(exact?.text).not.toContain("enable_sort");
+    expect(exact?.text).not.toContain("hnsw");
+    expect(exact?.text).toContain("statement_timeout");
+    // Exact lists at once with parallel workers ran the database out of its shared memory
+    expect(exact?.text).toContain("set_config('max_parallel_workers_per_gather', '0', true)");
+    expect(index?.text).not.toContain("max_parallel_workers_per_gather");
   });
   const failingDb = (error: Error) => ({
     $queryRaw: (sql: Prisma.Sql) => sql, $transaction: () => Promise.reject(error),

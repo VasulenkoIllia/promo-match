@@ -51,11 +51,12 @@ const LIST_ROWS: Record<ListKind, number> = { photo: 288, text: 100 };
 // of 18 thousand models, 2026-11-23), so a photo list fetches as many as pgvector's ef_search reaches, for about as
 // many models as with 288
 const ALL_PHOTOS_LIST_ROWS: Record<ListKind, number> = { photo: 1_000, text: LIST_ROWS.text };
-// Without a category filter, a list is exact up to this many candidates per row it asks for: with more, the index
-// fills it from the nearest ones that pass, faster than checking the stock of them all (EXPLAIN 2026-10-30: Axpol with
-// minStock 500, 691 texts exact in 20-24 ms against 5-10 through the index; docs «Пошук»). That holds while a model
-// has up to about 200 thousand vectors (hnsw.max_scan_tuples × 5 of them, src/search/store.ts): with more, such a list
-// may stop short (isComplete false), and this rule is to be weighed again.
+// A list that exactMaxRows gives no larger bound is exact up to this many candidates per row it asks for: with more, the
+// index fills it from the nearest ones that pass, no slower than a sort of them all (the copy of prod 2026-12-08: the
+// 100 texts under a minimum stock in 7-9 ms against 87-102 exact, those of a source in 8-32 ms against 7-29, none of
+// 310 lists short, 97-99% of the exact rows; docs «Пошук»). That holds while the index has up to about 200 thousand
+// vectors (hnsw.max_scan_tuples × 5 of them, src/search/store.ts; the texts' had 19 thousand then): with more, such a
+// list may stop short (isComplete false), as the photo lists of a source did, and this rule is to be weighed again.
 const EXACT_ROWS_PER_ROW_ASKED = 5;
 
 // The search's own spending limits, at list prices before each call, per calendar day of the process (TZ), $1 by
@@ -243,12 +244,18 @@ function kindOf(name: ListName): ListKind {
 
 // The most candidates a list ranks exactly. A category follows what a photo shows, so under it the index both stops
 // short (hnsw.max_scan_tuples) and passes over near candidates: clothing with a mug photo, 110-136 of the 288 nearest
-// (EXPLAIN 2026-10-30). Sources and stock do not, and the index fills its list unless few candidates pass. The
-// suppliers' marks pass about one vector in a hundred (decision 2026-12-07): the index would scan its 40 000 tuples and
-// still come short, so they go as a category does, exact while the count fits.
-export function exactMaxRows(filters: StoreFilters, rows: number): number {
+// (EXPLAIN 2026-10-30). The suppliers' marks pass about one vector in a hundred (decision 2026-12-07): the index would
+// scan its 40 000 tuples and still come short, so they go as a category does, exact while the count fits. A source and a
+// minimum stock do not follow the photo, but a photo list that fits has a tenth of the photo index's vectors at most
+// (205 thousand): on the copy of prod 2026-12-08, of 370 such lists through the index 43 stopped short (5 of Easy
+// Gifts' 20), and they found 47-98% of the exact rows in 96-433 ms at the median of a filter, where the exact list
+// takes 24-174 ms (decision 2026-12-08, docs «Пошук»). A text list stays with EXACT_ROWS_PER_ROW_ASKED: its index is
+// small and fills a hundred rows at once.
+export function exactMaxRows(filters: StoreFilters, rows: number, kind: ListKind): number {
   const isNarrow = Boolean(filters.categories?.length || filters.sharedCategoryIds || filters.offers?.length);
-  return isNarrow ? EXACT_MAX_ROWS : Math.min(rows * EXACT_ROWS_PER_ROW_ASKED, EXACT_MAX_ROWS);
+  const hasSourceOrStock = Boolean(filters.sources?.length || filters.minStock !== undefined);
+  return isNarrow || (kind === "photo" && hasSourceOrStock) ? EXACT_MAX_ROWS
+    : Math.min(rows * EXACT_ROWS_PER_ROW_ASKED, EXACT_MAX_ROWS);
 }
 
 // Each kind of list goes exact when its candidates, counted up to that most, fit; through the index otherwise, so an
@@ -256,7 +263,7 @@ export function exactMaxRows(filters: StoreFilters, rows: number): number {
 async function listScans(db: PrismaClient, query: CandidateQuery, limits: Record<ListKind, number>, kinds: ListKind[],
   maxRows = exactMaxRows): Promise<Partial<Record<ListKind, ListScan>>> {
   const scans = await Promise.all(kinds.map(async (kind) => {
-    const upTo = maxRows(query.filters, limits[kind]);
+    const upTo = maxRows(query.filters, limits[kind], kind);
     const candidates = await countCandidates(db, kind, query, upTo).catch((error: unknown) => {
       // A count past its timeout leaves the list to the index, as before the count, rather than failing the search and
       // the paid call beside it: no index narrows these filters, so an exact list would be slow too, and an index list
@@ -283,7 +290,8 @@ function nearestQueries(lists: ListName[], vectors: QueryVectors, candidates: Ca
 }
 
 // A list short of its rows through the index stopped at the scan's limit: such a list has more candidates than rows.
-// A full one is not proof of the nearest rows: past EXACT_MAX_ROWS under a category the index may pass over some.
+// A full one is not proof of the nearest rows: past EXACT_MAX_ROWS under a category, a mark, a source or a minimum stock
+// the index may pass over some.
 function isListComplete(query: NearestQuery, rows: number): boolean {
   return query.scan === "exact" || rows >= query.limit;
 }

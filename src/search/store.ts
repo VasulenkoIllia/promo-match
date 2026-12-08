@@ -111,21 +111,30 @@ export interface NearestQuery extends CandidateQuery {
 }
 
 // pgvector's iterative scan goes on through the index until the filters have let enough rows pass, at most this many
-// rows. Relaxed order comes back nearly sorted: the ranking sorts again (src/search/rank.ts). An index list has more
-// than EXACT_ROWS_PER_ROW_ASKED (5) candidates per row (src/search/search.ts), so it fills while a model has up to 5
-// times this many vectors: 20 000 held for 116 thousand photo vectors, and every photo with a vector (stage 4, about 192
-// thousand) needs 40 000. On the copy of prod 2026-11-24, at the share of photos in the search a full pass leaves, one
-// small source's photo list came short (Blue Collection 65 of 288 rows, Easy Gifts 87) at 20 000; a scan of 40 000
-// took 130-250 ms there on a warm cache, as 20 000 did.
+// rows. Relaxed order comes back nearly sorted: the ranking sorts again (src/search/rank.ts). 20 000 held for 116
+// thousand photo vectors, and every photo with a vector (stage 4, about 192 thousand) needs 40 000: on the copy of prod
+// 2026-11-24, at the share of photos in the search a full pass leaves, one small source's photo list came short (Blue
+// Collection 65 of 288 rows, Easy Gifts 87) at 20 000; a scan under 40 000 took 130-250 ms there on a warm cache, as
+// under 20 000 (both ended sooner, for their memory: SCAN_MEM_MULTIPLIER). A source's photo list is exact since
+// 2026-12-08 while its candidates fit (src/search/search.ts, exactMaxRows): this bound is for the lists left to the index.
 const MAX_SCAN_TUPLES = 40_000;
+// The other bound of every scan through an index, its memory: work_mem (4 MB unless the server sets it) times this, 1 by
+// pgvector's default (README v0.8.7: to be raised when raising hnsw.max_scan_tuples does not improve recall). With 1 a
+// scan ended at 22-31 thousand tuples, short of MAX_SCAN_TUPLES; with 2, 4 and 8 alike at 42-50 thousand, where
+// MAX_SCAN_TUPLES ends it (approximately, as pgvector says), in 160-350 ms when no row passes (the copy of prod, 205
+// thousand photo vectors, EXPLAIN 2026-12-08). So 2, the least that lets the bound above hold: up to 8 MB for a list
+// while it scans.
+const SCAN_MEM_MULTIPLIER = 2;
 // The most candidates an exact list ranks, about 100 ms locally (EXPLAIN 2026-10-30): the bound of before stage 4, so an
 // exact list costs what it did
 export const EXACT_MAX_ROWS = 20_000;
 // Prisma gives up on a transaction after 5 s with an error of its own: a nearest query fails before that, as a timeout
-// (a narrow filter with no match scans up to MAX_SCAN_TUPLES in about 1 s locally, EXPLAIN 2026-10-29)
+// (a filter no row passes scans to its bounds in 160-350 ms on a warm cache, EXPLAIN 2026-12-08; about 1 s locally on
+// 2026-10-29)
 const STATEMENT_TIMEOUT = "4s";
 // A count runs beside the provider's call and gives up sooner: its list then goes through the index, as before the
-// count (src/search/search.ts, listScans). Locally a count takes up to 83 ms (EXPLAIN 2026-10-30).
+// count (src/search/search.ts, listScans). A count up to EXACT_MAX_ROWS takes 2-104 ms under a source and 111-255 ms
+// under a minimum stock alone, and 20 of those at once 571-698 ms (the copy of prod, EXPLAIN 2026-12-08).
 const COUNT_TIMEOUT = "1s";
 const STATEMENT_TIMEOUT_CODE = "57014";
 // hnsw.ef_search at least the rows asked for, which pgvector caps at 1000
@@ -176,9 +185,10 @@ function factFilters({ volumeMl, materials, sizeCm, printTechniques, sheets }: S
 // catalogue's (src/catalog/store.ts), each with its scope. On product_model m joined with source s.
 export function placeFilters(filters: StoreFilters, scope: SourceScope): Prisma.Sql[] {
   const parts: Prisma.Sql[] = [];
-  if (filters.sources?.length) {
-    parts.push(Prisma.sql`s.code IN (SELECT jsonb_array_elements_text(${jsonParam(filters.sources)}::jsonb))`);
-  }
+  // The codes as an array, as the ids of shared categories below: a function over jsonb counts as 100 rows to the
+  // planner, which then read a source's models last, after every photo in the search (the exact photo list of Easy Gifts
+  // 211 ms, 17 ms with the array, where it starts from the source; the copy of prod, EXPLAIN 2026-12-08)
+  if (filters.sources?.length) parts.push(Prisma.sql`s.code = ANY(${filters.sources}::text[])`);
   if (filters.categories?.length) {
     // Every name of the filter's path equals the category's name at the same level
     parts.push(Prisma.sql`EXISTS (
@@ -280,13 +290,24 @@ export async function readPassingModels(db: PrismaClient, modelIds: number[], fi
 // against 12 ms through it. With no sort allowed, ORDER BY distance LIMIT n goes through the index. enable_seqscan off,
 // as pgvector's guide suggests, did it too, but was up to 40% slower with filters (EXPLAIN 2026-10-29, docs «Пошук»).
 function scanSettings({ scan, limit }: NearestQuery): Prisma.Sql {
-  if (scan === "exact") return timeoutSettings(STATEMENT_TIMEOUT);
+  if (scan === "exact") return serialSettings(STATEMENT_TIMEOUT);
   const efSearch = Math.min(Math.max(limit, MIN_EF_SEARCH), MAX_EF_SEARCH);
   return Prisma.sql`SELECT set_config('hnsw.ef_search', ${String(efSearch)}, true),
     set_config('hnsw.iterative_scan', 'relaxed_order', true),
     set_config('hnsw.max_scan_tuples', ${String(MAX_SCAN_TUPLES)}, true),
+    set_config('hnsw.scan_mem_multiplier', ${String(SCAN_MEM_MULTIPLIER)}, true),
     set_config('enable_sort', 'off', true),
     set_config('statement_timeout', ${STATEMENT_TIMEOUT}, true)`;
+}
+
+// No parallel workers for an exact list or a count: a query with workers takes segments of the database's shared memory
+// (/dev/shm, 64 MB by Docker's default, 256 MB in docker-compose.yml), and the lists and the counts of searches run side
+// by side. On the copy of prod 2026-12-08, of 30 exact photo lists of a source read 5 at once 9-14 failed with 53100
+// (could not resize shared memory segment), and of 60 counts under a minimum stock read 10 at once 38-44 did. That is no
+// timeout, so the whole search would fail; without workers none failed.
+function serialSettings(timeout: string): Prisma.Sql {
+  return Prisma.sql`SELECT set_config('max_parallel_workers_per_gather', '0', true),
+    set_config('statement_timeout', ${timeout}, true)`;
 }
 
 export function timeoutSettings(timeout: string): Prisma.Sql {
@@ -375,7 +396,7 @@ export function readNearestTexts(db: PrismaClient, query: NearestQuery): Promise
 // At most upTo + 1; SearchTimedOut past COUNT_TIMEOUT
 export async function countCandidates(db: PrismaClient, kind: ListKind, query: CandidateQuery, upTo: number):
   Promise<number> {
-  const [row] = await readInTransaction<{ candidates: unknown }>(db, timeoutSettings(COUNT_TIMEOUT),
+  const [row] = await readInTransaction<{ candidates: unknown }>(db, serialSettings(COUNT_TIMEOUT),
     countCandidatesSql(kind, query, upTo));
   const candidates = row?.candidates;
   if (typeof candidates !== "number" || !Number.isInteger(candidates)) {

@@ -264,11 +264,23 @@ describe("QueryEmbedder", () => {
     expect(isExact(texts)).toBe(false);
   });
 
-  it("counts each kind up to its own rows without a category", async () => {
+  it("counts each kind up to its own rows without a filter", async () => {
     const { db, nearest, counts } = categoryDb([], { photo: 1_441, text: 500 });
-    await search(db, { sources: ["axpol"] });
+    await search(db, {});
     expect(counts.map((query) => query.values.at(-1))).toEqual([1_441, 501]);
     expect(nearest.map(isExact)).toEqual([false, true]);
+  });
+
+  it("ranks the photo list of a source or a minimum stock exactly up to the most candidates, its text list as without a filter", async () => {
+    for (const filters of [{ sources: ["axpol"] }, { sources: ["axpol"], minStock: 500 }, { minStock: 500 }]) {
+      const fitting = categoryDb([], { photo: EXACT_MAX_ROWS, text: 501 });
+      await search(fitting.db, filters);
+      expect(fitting.counts.map((query) => query.values.at(-1))).toEqual([EXACT_MAX_ROWS + 1, 501]);
+      expect(fitting.nearest.map(isExact)).toEqual([true, false]);
+      const past = categoryDb([], { photo: EXACT_MAX_ROWS + 1, text: 500 });
+      await search(past.db, filters);
+      expect(past.nearest.map(isExact)).toEqual([false, true]);
+    }
   });
 
   it("says the results are complete when an exact list finds fewer rows than asked and an index list fills its own", async () => {
@@ -305,14 +317,29 @@ describe("QueryEmbedder", () => {
     await expect(search(categoryDb(drinkware, { photo: lost, text: 5 }).db)).rejects.toBe(lost);
   });
 
-  it("ranks exactly without a category only when few candidates pass for the rows asked", () => {
-    expect(exactMaxRows({ sharedCategoryIds: [4] }, 288)).toBe(EXACT_MAX_ROWS);
-    expect(exactMaxRows({ categories: [{ source: "axpol", path: ["DRINKWARE"] }] }, 100)).toBe(EXACT_MAX_ROWS);
-    expect(exactMaxRows({ sources: ["axpol"], minStock: 500 }, 288)).toBe(1_440);
-    expect(exactMaxRows({}, 100)).toBe(500);
-    expect(exactMaxRows({ minStock: 1 }, 1_000)).toBe(5_000);
+  it("ranks either kind of list exactly up to the most candidates under a category or a mark", () => {
+    expect(exactMaxRows({ sharedCategoryIds: [4] }, 288, "photo")).toBe(EXACT_MAX_ROWS);
+    expect(exactMaxRows({ categories: [{ source: "axpol", path: ["DRINKWARE"] }] }, 100, "text")).toBe(EXACT_MAX_ROWS);
     // The suppliers' marks leave few candidates, as a category does (decision 2026-12-07)
-    expect(exactMaxRows({ offers: ["promotion"] }, 288)).toBe(EXACT_MAX_ROWS);
+    expect(exactMaxRows({ offers: ["promotion"] }, 288, "photo")).toBe(EXACT_MAX_ROWS);
+    expect(exactMaxRows({ offers: ["promotion"], sources: ["axpol"] }, 100, "text")).toBe(EXACT_MAX_ROWS);
+  });
+
+  it("ranks a photo list exactly up to the most candidates under a source or a minimum stock, a text list up to its few", () => {
+    expect(exactMaxRows({ sources: ["axpol"] }, 288, "photo")).toBe(EXACT_MAX_ROWS);
+    expect(exactMaxRows({ sources: ["axpol"], minStock: 500 }, 1_000, "photo")).toBe(EXACT_MAX_ROWS);
+    expect(exactMaxRows({ minStock: 1 }, 288, "photo")).toBe(EXACT_MAX_ROWS);
+    expect(exactMaxRows({ sources: ["axpol"] }, 100, "text")).toBe(500);
+    expect(exactMaxRows({ sources: ["axpol"], minStock: 500 }, 100, "text")).toBe(500);
+  });
+
+  it("ranks exactly only a few candidates per row asked without such a filter", () => {
+    expect(exactMaxRows({}, 100, "text")).toBe(500);
+    expect(exactMaxRows({}, 288, "photo")).toBe(1_440);
+    expect(exactMaxRows({ scope: "competitors" }, 1_000, "photo")).toBe(5_000);
+    expect(exactMaxRows({ materials: ["glass"], volumeMl: { min: 300 } }, 288, "photo")).toBe(1_440);
+    // An empty list of sources filters nothing (placeFilters)
+    expect(exactMaxRows({ sources: [] }, 288, "photo")).toBe(1_440);
   });
 
   it("refuses codes that stand for no category before the paid call", async () => {
