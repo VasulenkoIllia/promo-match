@@ -115,9 +115,9 @@ describe("categoryOf", () => {
       "Production > PRODUCTS > Marking Techniques > Marking Techniques > Pad Printing",
       "Production > PRODUCTS > Writing",
       "Production > Catalogues",
-    ])).toEqual({ path: ["Writing", "Pens", "Pens"], techniques: ["Pad Printing"] });
+    ])).toEqual({ path: ["Writing", "Pens", "Pens"], at: 2, techniques: ["Pad Printing"] });
     expect(categoryOf(["Production > PRODUCTS > Summer And Beach > OUTDOOR SEASON"]).path).toEqual(["Summer And Beach", "OUTDOOR SEASON"]);
-    expect(categoryOf(["Production > PRODUCTS > News", "Production > "])).toEqual({ path: null, techniques: [] });
+    expect(categoryOf(["Production > PRODUCTS > News", "Production > "])).toEqual({ path: null, at: null, techniques: [] });
   });
 });
 
@@ -188,8 +188,8 @@ describe("normalizeMakito", () => {
         ref: "15246", web_reference: "5246", name: "Komir", type: "Action Camera", description: "<p>Sports camera</p>",
         material: null, length: 120, height: 230, width: 58, diameter: null, weight: false, printcode: "K(4)",
         categories: [
-          "Production > PRODUCTS > Technology And Accessories > Others > Cameras",
           "Production > PRODUCTS > Marking Techniques > Marking Techniques > Serigraphy",
+          "Production > PRODUCTS > Technology And Accessories > Others > Cameras",
         ],
         image: `${ASSETS}/15246/principal/5246-W.jpg`,
         detail_images: [`${ASSETS}/15246/details/5246-D1.jpg`],
@@ -204,19 +204,64 @@ describe("normalizeMakito", () => {
     prices: { priceList: [{ material: "15246", currency: "EUR", baseQuantity: "1000", scales: [{ quantity: "1", amount: "1500.00" }] }] },
     colors: [{ colorCode: "003", colorTitle: "Red" }],
     sizes: [{ sizeCode: "102", sizeTitle: "M" }],
+    catalogDe: {
+      products: [{
+        ref: "15246", web_reference: "5246", name: "Komir", type: "Sportkamera", description: "<p>Sportkamera mit Gehäuse</p>",
+        material: null,
+        categories: [
+          "Produktion > PRODUCTS > Drucktechniken > Drucktechniken > Siebdruck",
+          "Produktion > PRODUCTS > Technik Und Zubehör > Andere > Kameras",
+        ],
+        variants: [
+          { variant_image: `${ASSETS}/15246/15246003000/principal/5246-003-P.jpg`, variant_colorcode: "003", variant_size: "000" },
+          { variant_image: null, variant_colorcode: "777", variant_size: "102" },
+        ],
+      }],
+    },
+    colorsDe: [{ colorCode: "003", colorTitle: "ROT" }],
   };
+
+  // Owner's choice 2026-12-09: Makito's cards in German, as the other suppliers'
+  it("adds the German texts by the model's code, its category at the place of the English one", () => {
+    const [model] = normalizeMakito(feeds).models;
+    expect(model?.name).toEqual({ en: "Action Camera Komir", de: "Sportkamera Komir" });
+    expect(model?.description).toEqual({ en: "Sports camera", de: "Sportkamera mit Gehäuse" });
+    expect(model?.category).toEqual({
+      en: ["Technology And Accessories", "Others", "Cameras"], de: ["Technik Und Zubehör", "Andere", "Kameras"],
+    });
+    expect(model?.variants.map((variant) => variant.color)).toEqual([{ en: "Red", de: "ROT" }, {}]);
+    expect(model?.specFields.texts).toEqual(["Action Camera"]);
+  });
+
+  it("keeps the English category alone when the German list does not line up with the English one", () => {
+    const [product] = feeds.catalogDe.products;
+    for (const categories of [
+      ["Produktion > PRODUCTS > Technik Und Zubehör > Andere > Kameras"],
+      ["Produktion > PRODUCTS > Drucktechniken > Siebdruck", "Produktion > PRODUCTS > Technik Und Zubehör > Andere > Kameras"],
+    ]) {
+      const catalog = normalizeMakito({ ...feeds, catalogDe: { products: [{ ...product, categories }] } });
+      expect(catalog.models[0]?.category).toEqual({ en: ["Technology And Accessories", "Others", "Cameras"] });
+      expect(catalog.models[0]?.name).toEqual({ en: "Action Camera Komir", de: "Sportkamera Komir" });
+      expect(catalog.checks["models whose German categories do not line up with the English ones"]).toBe(1);
+    }
+  });
+
+  it("stops on a German file of other codes, as on an empty feed", () => {
+    const products = Array.from({ length: 25 }, (_, index) => ({ ...feeds.catalog.products[0], web_reference: String(9000 + index) }));
+    expect(() => normalizeMakito({ ...feeds, catalog: { products } })).toThrow("German texts: 25 of 25 models have none");
+  });
 
   it("joins the feeds by the codes Makito uses and counts what does not join", () => {
     const catalog = normalizeMakito(feeds);
     const [model] = catalog.models;
     expect(model?.code).toBe("5246");
     expect(model?.externalId).toBe("15246");
-    expect(model?.name).toEqual({ en: "Action Camera Komir" });
-    expect(model?.category).toEqual({ en: ["Technology And Accessories", "Others", "Cameras"] });
+    expect(model?.name).toEqual({ en: "Action Camera Komir", de: "Sportkamera Komir" });
+    expect(model?.category.en).toEqual(["Technology And Accessories", "Others", "Cameras"]);
     expect(model?.dimensions).toBe("120 x 58 x 230 mm");
     expect(model?.printTechniques).toEqual(["screen"]);
     expect(model?.variants.map((variant) => [variant.sku, variant.color, variant.size, variant.stock?.inStock ?? null]))
-      .toEqual([["15246003000", { en: "Red" }, null, 40], ["15246777102", {}, "M", null]]);
+      .toEqual([["15246003000", { en: "Red", de: "ROT" }, null, 40], ["15246777102", {}, "M", null]]);
     expect(model?.variants[0]?.prices.map((price) => price.amount)).toEqual(["1.5"]);
     expect(model?.photos.map((photo) => [photo.url.replace(ASSETS, ""), photo.variantLinks])).toEqual([
       ["/15246/15246003000/principal/5246-003-P.jpg", [{ sku: "15246003000", position: 0 }]],
@@ -282,5 +327,6 @@ describe("normalizeMakito", () => {
   it("stops on a feed that is not the file it should be", () => {
     expect(() => normalizeMakito({ ...feeds, stock: [] })).toThrow("stock: not an object");
     expect(() => normalizeMakito({ ...feeds, colors: { colors: [] } })).toThrow("colors: no array of records");
+    expect(() => normalizeMakito({ ...feeds, catalogDe: [] })).toThrow("catalog de: not an object");
   });
 });

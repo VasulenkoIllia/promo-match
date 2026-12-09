@@ -4,11 +4,14 @@ import { assetUrl, type Credentials, MakitoError, MakitoSession } from "./api.js
 import { normalizeMakito } from "./normalize.js";
 
 const BYTES_PER_MB = 1_048_576;
+// The German catalogue (16.9 MB beside 16.7, 2026-12-09) and colours give the screen its texts; the sizes have no German
 const FEEDS = {
   catalog: { path: "catalog/files", query: { format: "JSON", lang: "en" } },
+  catalogDe: { path: "catalog/files", query: { format: "JSON", lang: "de" } },
   stock: { path: "stock/files", query: { format: "JSON" } },
   prices: { path: "price-list/files", query: { format: "JSON" } },
   colors: { path: "catalog/colors", query: { language: "en" } },
+  colorsDe: { path: "catalog/colors", query: { language: "de" } },
   sizes: { path: "catalog/sizes", query: { language: "en" } },
 } as const;
 // The print areas of the models and the names of their techniques (5.1 MB and 0.2 MB, 2026-11-04): the techniques of the
@@ -55,7 +58,8 @@ async function fetchCatalog(credentials: Credentials, context: FetchContext): Pr
   for (const [name, feed] of Object.entries(FEEDS)) files[name] = await readFeed(session, name, feed, context);
   const print = await readPrintFeeds(session, context);
   const snapshot = normalizeMakito({
-    catalog: files.catalog, stock: files.stock, prices: files.prices, colors: files.colors, sizes: files.sizes, ...print.feeds,
+    catalog: files.catalog, catalogDe: files.catalogDe, stock: files.stock, prices: files.prices, colors: files.colors,
+    colorsDe: files.colorsDe, sizes: files.sizes, ...print.feeds,
   });
   return { ...snapshot, warnings: [...print.warnings, ...snapshot.warnings], isComplete: true };
 }

@@ -1,8 +1,10 @@
 // Makito feeds in the shared model (docs/integrations.md, «Makito API B2B»): the catalogue holds models with their
 // variants; stock joins by the 11-digit variant code, prices by the model's ref, colours and sizes by their codes. Each
-// feed is a whole file read in one piece.
+// feed is a whole file read in one piece. The German catalogue and colour list give the screen its texts
+// (src/suppliers/languages.ts, owner's choice 2026-12-09); sizes have no German list.
 import { arrivalsInOrder, Checks, compareCodes, hasLeftoverEntity, recordsByKey, requiredRecords } from "../checks.js";
 import { FeedError } from "../errors.js";
+import { addGerman, type ModelTexts } from "../languages.js";
 import {
   cleanText, isBlank, isRecord, localized, parseDate, parseDecimal, parseInteger, parseMinQuantity, parseTimestamp, parseUrl,
   rawRecords, restOf,
@@ -12,7 +14,7 @@ import { isAssetUrl } from "./api.js";
 import { readPrintAreas } from "./print-config.js";
 import { makitoAreaTechniques, makitoPrintTechniques, mergePrintFacts } from "./print-names.js";
 
-// The catalogue is read in English only, as the other suppliers'
+// The English catalogue goes to the search, the categories and the parser, as the other suppliers'
 const LANGUAGE = "en";
 const MAKITO_ORIGIN = "https://apis.makito.es";
 const CURRENCY_CODE = /^[A-Z]{3}$/;
@@ -54,6 +56,9 @@ export interface MakitoFeeds {
   prices: unknown;
   colors: unknown;
   sizes: unknown;
+  // The same catalogue and colour list in German (lang=de, language=de), for the screen
+  catalogDe: unknown;
+  colorsDe: unknown;
   // The print areas and the names of their techniques: undefined when they were not read, the techniques then come from
   // the categories alone
   printConfig?: unknown;
@@ -135,11 +140,12 @@ export function makitoStock(rows: Row[] | undefined, generatedAt: string | null,
 }
 
 // The model's kind from its category paths, the deepest that names a kind of product (a range only when nothing else
-// does), and the names of its print techniques, which the catalogue lists as categories too
-export function categoryOf(values: unknown): { path: string[] | null; techniques: string[] } {
+// does), and the names of its print techniques, which the catalogue lists as categories too; at is the chosen path's
+// place in the list
+export function categoryOf(values: unknown): { path: string[] | null; at: number | null; techniques: string[] } {
   const techniques: string[] = [];
-  let best: { path: string[]; score: number } | null = null;
-  for (const value of Array.isArray(values) ? values : []) {
+  let best: { path: string[]; at: number; score: number } | null = null;
+  for (const [at, value] of (Array.isArray(values) ? values : []).entries()) {
     const levels = (cleanText(value) ?? "").split(PATH_SEPARATOR).map((name) => name.trim());
     if (levels[0] !== PATH_ROOT[0] || levels[1] !== PATH_ROOT[1]) continue;
     const path = levels.slice(PATH_ROOT.length);
@@ -151,9 +157,42 @@ export function categoryOf(values: unknown): { path: string[] | null; techniques
     }
     if (NOT_A_KIND.has(first)) continue;
     const score = path.length - (path.some((name) => RANGES.has(name)) ? RANGE_PENALTY : 0);
-    if (!best || score > best.score) best = { path, score };
+    if (!best || score > best.score) best = { path, at, score };
   }
-  return { path: best?.path ?? null, techniques };
+  return { path: best?.path ?? null, at: best?.at ?? null, techniques };
+}
+
+// The German path at the place of the English one (German roots and labels differ): 2026-12-09 all 4606 models had as
+// many categories of as many levels, «Drucktechniken» at each «Marking Techniques»; else the English path stays
+function germanPathAt(english: unknown, german: unknown, code: string, checks: Checks): string[] {
+  const levels = (values: unknown) => (Array.isArray(values) ? values : [])
+    .map((value) => (cleanText(value) ?? "").split(PATH_SEPARATOR).map((name) => name.trim()));
+  const [ours, theirs] = [levels(english), levels(german)];
+  if (ours.length !== theirs.length || ours.some((path, index) => path.length !== theirs[index]?.length)) {
+    checks.add("models whose German categories do not line up with the English ones", code);
+    return [];
+  }
+  const path = theirs[categoryOf(english).at ?? -1]?.slice(PATH_ROOT.length) ?? [];
+  return path.length && path.every(Boolean) ? path : [];
+}
+
+// The German file's texts of each model by its code: the name built as the English one, the colours by the German list
+function germanTexts(rows: Map<string, Row>, english: Map<string, Row>, colours: Map<string, string>, checks: Checks) {
+  const texts = new Map<string, ModelTexts>();
+  for (const [code, row] of rows) {
+    const ref = cleanText(row.ref) ?? "";
+    const colors = new Map<string, unknown>();
+    for (const variant of Array.isArray(row.variants) ? row.variants.filter(isRecord) : []) {
+      const sku = variantCodeOf(ref, variant);
+      const colorCode = cleanText(variant.variant_colorcode);
+      if (sku && !colors.has(sku)) colors.set(sku, colorCode ? colours.get(colorCode) : undefined);
+    }
+    texts.set(code, {
+      name: nameOf(row), description: row.description, material: row.material,
+      path: germanPathAt(english.get(code)?.categories, row.categories, code, checks), colors,
+    });
+  }
+  return texts;
 }
 
 // The variant's code from the folder of its photo; without a photo, ref, colour and size when they make one
@@ -332,8 +371,10 @@ export function normalizeMakito(feeds: MakitoFeeds): NormalizedCatalog {
     sizes: titles(feeds.sizes, "sizeCode", "sizeTitle", "sizes", checks),
     seenSkus: new Set(),
   };
-  const normalized = [...models].sort(([left], [right]) => compareCodes(left, right))
-    .map(([code, row]) => modelOf(row, code, joined, checks));
+  const german = germanTexts(recordsByKey(fileRecords(feeds.catalogDe, "products", "catalog de", checks), "web_reference", "catalog de", checks),
+    models, titles(feeds.colorsDe, "colorCode", "colorTitle", "colors de", checks), checks);
+  const { models: normalized, warnings: germanWarnings } = addGerman([...models].sort(([left], [right]) => compareCodes(left, right))
+    .map(([code, row]) => modelOf(row, code, joined, checks)), german, checks);
   for (const sku of joined.stock.keys()) if (!joined.seenSkus.has(sku)) checks.add("stock records without a variant");
   const refs = new Set(normalized.map((model) => model.externalId));
   for (const ref of joined.prices.keys()) if (!refs.has(ref)) checks.add("prices without a model");
@@ -347,12 +388,12 @@ export function normalizeMakito(feeds: MakitoFeeds): NormalizedCatalog {
       ...(areas ? rawRecords("print-config", areas.raw) : []),
     ],
     fetched: {
-      catalog: models.size, "catalog variants": variants, stock: stockRows.length, "price-list": joined.prices.size,
+      catalog: models.size, "catalog variants": variants, "catalog de": german.size, stock: stockRows.length, "price-list": joined.prices.size,
       colors: joined.colours.size, sizes: joined.sizes.size,
       ...(areas ? { "print-config": areas.raw.size, "print-price-list": areas.priceListNames } : {}),
     },
     checks: checks.counts,
     examples: checks.examples,
-    warnings,
+    warnings: [...warnings, ...germanWarnings],
   };
 }

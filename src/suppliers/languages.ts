@@ -1,5 +1,5 @@
-// A catalogue a supplier gives in one file per language (Midocean, Inspirion, Anda): the import reads the English file
-// for the search vectors, the shared-category mapping and the shared parser (src/suppliers/specs.ts), and the German
+// A catalogue a supplier gives in one file per language (Midocean, Inspirion, Anda, Makito): the import reads the English
+// file for the search vectors, the shared-category mapping and the shared parser (src/suppliers/specs.ts), and the German
 // one beside it for the screen (owner's decision 2026-12-08, docs/decisions.md). The German texts join the English
 // models by the model's code and each variant's SKU, read by the same rule as the English ones. The import writes the
 // texts whole, so a German file that matches too few models stops it before it writes, as an empty feed does, rather

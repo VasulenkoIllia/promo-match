@@ -14,9 +14,18 @@ const FILES: Record<string, unknown> = {
       variants: [{ variant_image: `${ASSETS}/15246/15246003000/principal/5246-003-P.jpg`, variant_colorcode: "003", variant_size: "000" }],
     }],
   },
+  "/catalog/files?de": {
+    generatedAt: "2026-11-04T01:02:39Z",
+    products: [{
+      ref: "15246", web_reference: "5246", name: "Komir", type: "Sportkamera",
+      categories: ["Produktion > PRODUCTS > Drucktechniken > Drucktechniken > Siebdruck"],
+      variants: [{ variant_image: `${ASSETS}/15246/15246003000/principal/5246-003-P.jpg`, variant_colorcode: "003", variant_size: "000" }],
+    }],
+  },
   "/stock/files": { generatedAt: "2026-11-04T18:00:13Z", stocks: [{ material: "15246003000", quantity: 5 }] },
   "/price-list/files": { priceList: [{ material: "15246", currency: "EUR", baseQuantity: "1000", scales: [{ quantity: "1", amount: "1500.00" }] }] },
   "/catalog/colors": [{ colorCode: "003", colorTitle: "Red" }],
+  "/catalog/colors?de": [{ colorCode: "003", colorTitle: "ROT" }],
   "/catalog/sizes": [{ sizeCode: "102", sizeTitle: "M" }],
   "/print-config/files": { products: [{ id: "15246", areas: [{ id: "A1", techniques: "100123(4)" }] }] },
   "/print-price-list/files": { printPriceList: [{ id: "100123", code: "K", category: "PAD PRINTING K" }] },
@@ -30,7 +39,9 @@ function serve(printStatus = 200, onlyPath?: string): void {
     paths.push(input.pathname);
     if (input.pathname === "/access/auth/login") return Promise.resolve(Response.json({ token: "jwt-secret-token" }));
     const status = input.pathname.startsWith("/print") && (!onlyPath || input.pathname === onlyPath) ? printStatus : 200;
-    return Promise.resolve(status === 200 ? Response.json(FILES[input.pathname]) : new Response("no", { status }));
+    const isGerman = input.searchParams.get("lang") === "de" || input.searchParams.get("language") === "de";
+    const file = FILES[isGerman ? `${input.pathname}?de` : input.pathname];
+    return Promise.resolve(status === 200 ? Response.json(file) : new Response("no", { status }));
   });
 }
 
@@ -48,10 +59,11 @@ describe("makitoAdapter.fetchCatalog", () => {
     serve();
     const snapshot = await fetchCatalog();
     expect(paths).toEqual([
-      "/access/auth/login", "/catalog/files", "/stock/files", "/price-list/files", "/catalog/colors", "/catalog/sizes",
-      "/print-config/files", "/print-price-list/files",
+      "/access/auth/login", "/catalog/files", "/catalog/files", "/stock/files", "/price-list/files", "/catalog/colors",
+      "/catalog/colors", "/catalog/sizes", "/print-config/files", "/print-price-list/files",
     ]);
     expect(snapshot.models[0]?.printTechniques).toEqual(["pad", "screen"]);
+    expect(snapshot.models[0]?.name).toEqual({ en: "Action Camera Komir", de: "Sportkamera Komir" });
     expect(snapshot.warnings).toEqual([]);
     expect(snapshot.isComplete).toBe(true);
   });
