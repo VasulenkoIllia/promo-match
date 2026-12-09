@@ -2,11 +2,12 @@
 // record per variant (ARTIKELNR), the model is INTERNETNR. Both brands write the same 120 fields, so one normalizer
 // serves both. No stock in either feed: it comes from the brand's stock file (./stock.ts, owner's choice 2026-12-07),
 // the delivery time LIEFERZEIT stays in the variant's attributes. Photos are entries of the brand's ZIP archive
-// (./archive.ts), kept only when the archive has them.
+// (./archive.ts); a name the archive lacks comes from Easy Gifts' image server when it is set up (./images.ts), and is
+// left out otherwise.
 import { Checks, compareCodes, hasLeftoverEntity, uniqueRecords, weightInGrams } from "../checks.js";
 import { cleanText, localized, parseMinQuantity, rawRecords, restOf } from "../normalize.js";
 import type { Localized, ModelInput, NormalizedCatalog, PhotoInput, PriceInput, StockInput, VariantInput } from "../types.js";
-import { type ArchiveSource, archivePhotoUrl } from "./archive.js";
+import { type ArchiveSource, archivePhotoUrl, ENTRY_NAME } from "./archive.js";
 import type { DataSet } from "./dataset.js";
 import { COUNTRIES, macmaPrintTechniques, MATERIALS_EN } from "./dictionaries.js";
 import { kindOf } from "./kinds.js";
@@ -51,6 +52,8 @@ export interface MacmaFeed {
   dataSet: DataSet;
   // The entries of the source's photo archive
   photoNames: ReadonlySet<string>;
+  // The address of a photo the archive lacks, on the brand's image server; none: such a photo is left out
+  serverPhotoUrl?: (file: string) => string;
   stock: StockFile;
 }
 
@@ -133,17 +136,25 @@ function attributesOf(row: Row): Record<string, unknown> {
   return { ...restOf(row, MAPPED_FIELDS), ...(related.length ? { UPSELLING: related } : {}) };
 }
 
+// The archive's entry; a name it lacks from the image server, when the source has one and the name is a plain file
+// name (the feed is the supplier's data, and the address goes to the screen), or none
+function photoUrlOf(file: string, feed: MacmaFeed, checks: Checks): string | null {
+  if (feed.photoNames.has(file)) return archivePhotoUrl(feed.source, file);
+  if (!feed.serverPhotoUrl || !ENTRY_NAME.test(file)) {
+    checks.add("photos not in the archive", file);
+    return null;
+  }
+  checks.add("photos from the image server", file);
+  return feed.serverPhotoUrl(file);
+}
+
 function variantOf(sku: string, code: string, row: Row, feed: MacmaFeed, stocks: ReadonlyMap<string, StockInput>,
   photos: Map<string, PhotoInput>, checks: Checks): VariantInput {
   const names = (cleanText(row.BILDNAME) ?? "").split(LIST_MARK).map((name) => name.trim()).filter(Boolean);
   let position = 0;
   for (const name of names) {
-    const file = `${name}${PHOTO_EXTENSION}`;
-    if (!feed.photoNames.has(file)) {
-      checks.add("photos not in the archive", file);
-      continue;
-    }
-    const url = archivePhotoUrl(feed.source, file);
+    const url = photoUrlOf(`${name}${PHOTO_EXTENSION}`, feed, checks);
+    if (!url) continue;
     let photo = photos.get(url);
     if (!photo) {
       photo = { url, urlLarge: null, kind: null, position: photos.size, variantLinks: [] };

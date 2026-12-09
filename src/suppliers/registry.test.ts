@@ -71,8 +71,18 @@ describe("photoFetchFor", () => {
   });
 
   it("reads Macma and Easy Gifts out of their archives", () => {
+    vi.stubEnv("EASYGIFTS_IMAGES_URL", "");
     expect(photoFetchFor("macma", [])).toBeTypeOf("function");
     expect(photoFetchFor("easygifts", [])).toBeTypeOf("function");
+  });
+
+  it("reads Easy Gifts' image server with its login, scrubbed from the run's messages", () => {
+    vi.stubEnv("EASYGIFTS_IMAGES_URL", "https://user:pass@interface.easygifts.de/images/");
+    const secrets: string[] = [];
+    expect(photoFetchFor("easygifts", secrets)).toBeTypeOf("function");
+    expect(secrets).toEqual(["pass", Buffer.from("user:pass").toString("base64")]);
+    vi.stubEnv("EASYGIFTS_IMAGES_URL", "https://user:pass@evil.example/images/");
+    expect(() => photoFetchFor("easygifts", [])).toThrow("EASYGIFTS_IMAGES_URL must be");
   });
 
   it("leaves a public CDN to the plain request", () => {

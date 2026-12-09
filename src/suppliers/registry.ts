@@ -13,6 +13,7 @@ import { inspirionAdapter } from "./inspirion/adapter.js";
 import { easygiftsAdapter, type FeedUrls, macmaAdapter } from "./macma/adapter.js";
 import { FEED_URL_VARIABLES, feedUrl, STOCK_URL_VARIABLES } from "./macma/api.js";
 import { ArchiveReader, archivePhotoFetch } from "./macma/archive.js";
+import { imageServerLoginFromEnv, imageServerPhotoFetch } from "./macma/images.js";
 import type { UrlFetch } from "./http.js";
 import { makitoAdapter } from "./makito/adapter.js";
 import { type Credentials, MakitoSession, makitoPhotoFetch } from "./makito/api.js";
@@ -49,7 +50,7 @@ export function adapterFor(code: SupplierCode, schedule?: SourceSchedule): Suppl
     case "macma":
       return macmaAdapter(macmaUrls(code));
     case "easygifts":
-      return easygiftsAdapter(macmaUrls(code));
+      return easygiftsAdapter(macmaUrls(code), imageServerLoginFromEnv() !== undefined);
     // Read daily with the others (owner's decision 2026-11-09); ANDA_FEED_DIR reads saved files away from the server
     case "anda":
       return andaAdapter(andaSource(
@@ -72,10 +73,18 @@ export function makitoCredentials(): Credentials {
 }
 
 // How the embeddings fetch a source's photos: Makito's answer 401 without its token, those of Macma and Easy Gifts are
-// entries of a ZIP archive, a competitor's come from its own photo hosts only, the others are public. Built for that
-// source only, so a run of another one needs no Makito keys.
+// entries of a ZIP archive (Easy Gifts' others on its image server, with the login), a competitor's come from its own
+// photo hosts only, the others are public. Built for that source only, so a run of another one needs no Makito keys.
 export function photoFetchFor(code: string, secrets: string[]): UrlFetch | undefined {
-  if (code === "macma" || code === "easygifts") return archivePhotoFetch(new ArchiveReader());
+  if (code === "macma") return archivePhotoFetch(new ArchiveReader());
+  if (code === "easygifts") {
+    const archive = archivePhotoFetch(new ArchiveReader());
+    const login = imageServerLoginFromEnv();
+    if (!login) return archive;
+    // Scrubbed from every message of the run from then on
+    secrets.push(...login.secrets);
+    return imageServerPhotoFetch(login, archive);
+  }
   if (isCompetitorCode(code)) return competitorPhotoFetch(code);
   return code === "makito" ? makitoPhotoFetch(new MakitoSession(makitoCredentials(), secrets)) : undefined;
 }

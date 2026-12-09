@@ -276,6 +276,7 @@ describe("photoSrc", () => {
   it("passes Makito's photos and the archive photos of Macma through the server and leaves the others as they are", () => {
     expect(photoSrc("https://data.promotray.de/database_macma/jpg_database_macma.zip/1261803.jpg"))
       .toBe("/api/photos/promotray/database_macma/jpg_database_macma.zip/1261803.jpg");
+    expect(photoSrc("https://interface.easygifts.de/images/002402_1.jpg")).toBe("/api/photos/easygifts/002402_1.jpg");
     expect(photoSrc("https://apis.makito.es/catalog/assets/15246/15246003000/principal/5246-003-P.jpg"))
       .toBe("/api/photos/makito/15246/15246003000/principal/5246-003-P.jpg");
     expect(photoSrc("https://cdn.axpol.test/p1.jpg")).toBe("https://cdn.axpol.test/p1.jpg");

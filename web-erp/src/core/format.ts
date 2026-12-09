@@ -275,11 +275,13 @@ export function keptLinks(
   return kept;
 }
 
-// Makito gives its photos only with a token, which the browser never gets, and Macma and Easy Gifts only inside a ZIP
-// archive: the server passes them on (src/photos/routes.ts). Every other photo is shown from its supplier's address.
+// Makito gives its photos only with a token, which the browser never gets, Macma and Easy Gifts inside a ZIP archive,
+// and Easy Gifts the rest behind a login: the server passes them on (src/photos/routes.ts). Every other photo is shown
+// from its supplier's address.
 const PROXIED_PHOTOS: readonly (readonly [string, string])[] = [
   ["https://apis.makito.es/catalog/assets/", "/api/photos/makito/"],
   ["https://data.promotray.de/", "/api/photos/promotray/"],
+  ["https://interface.easygifts.de/images/", "/api/photos/easygifts/"],
 ];
 
 export function photoSrc(url: string): string {

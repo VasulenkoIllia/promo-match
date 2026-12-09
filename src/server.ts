@@ -4,7 +4,7 @@ import { buildApp } from "./app.js";
 import { createUsersService } from "./auth/admin.js";
 import { isLoopbackHostname } from "./auth/session.js";
 import { createAuthService } from "./auth/store.js";
-import { config } from "./config.js";
+import { config, ConfigError } from "./config.js";
 import { createPrisma } from "./db.js";
 import { createCatalogService } from "./catalog/store.js";
 import { createCostLedger } from "./costs/ledger.js";
@@ -13,6 +13,7 @@ import { createCostsService } from "./costs/store.js";
 import { createGradesService } from "./grades/store.js";
 import { createOwnProductsService } from "./own-products/store.js";
 import { createArchivePhotos } from "./photos/archive.js";
+import { createImageServerPhotos } from "./photos/image-server.js";
 import { createMakitoPhotos, type SupplierPhotos } from "./photos/proxy.js";
 import { createSearchJournal } from "./search/journal.js";
 import { journalWriter, pruneSearchJournal, scheduleJournalPrune } from "./search/journal-store.js";
@@ -22,6 +23,7 @@ import { postgresReadings } from "./search/query-readings.js";
 import { createSearchService, dailyBudgetFromEnv, QueryEmbedder, type SearchService } from "./search/search.js";
 import { createSearchSettingsService } from "./search/settings-store.js";
 import { ArchiveReader } from "./suppliers/macma/archive.js";
+import { imageServerLoginFromEnv } from "./suppliers/macma/images.js";
 import { createSuppliersService } from "./suppliers/overview.js";
 import { SCHEDULE_TIME_ZONE } from "./suppliers/settings.js";
 import { createSupplierSettingsService } from "./suppliers/settings.js";
@@ -40,6 +42,18 @@ function makitoPhotos(): SupplierPhotos | undefined {
   const clientId = process.env.MAKITO_CLIENT_ID;
   const clientSecret = process.env.MAKITO_CLIENT_SECRET;
   return clientId && clientSecret ? createMakitoPhotos(new MakitoSession({ clientId, clientSecret }, [])) : undefined;
+}
+
+// Easy Gifts' photos its archive lacks; a broken EASYGIFTS_IMAGES_URL turns them off with an error in the log, while the
+// app starts: they are not worth an outage (the worker stops on it, so the import never drops them for it)
+function imageServerPhotos(): { photos: SupplierPhotos } | { offReason: string; isBroken: boolean } {
+  try {
+    const login = imageServerLoginFromEnv();
+    return login ? { photos: createImageServerPhotos(login) } : { offReason: "EASYGIFTS_IMAGES_URL is not set", isBroken: false };
+  } catch (error) {
+    if (error instanceof ConfigError) return { offReason: error.message, isBroken: true };
+    throw error;
+  }
 }
 
 // Production serves the built screen (dist/web-erp); in development its Vite serves it and proxies the API here
@@ -63,6 +77,7 @@ export async function startServer(): Promise<void> {
     queryParseModelFromEnv(), createMessage);
   const checker = new FeatureChecker(parser.model, dailyBudgetFromEnv("FEATURE_CHECK_BUDGET_USD"), createMessage);
   const supplierPhotos = makitoPhotos();
+  const imageServer = imageServerPhotos();
   const searchJournal = createSearchJournal(journalWriter(prisma));
   const supplierSettings = createSupplierSettingsService(prisma);
   // Read once: a broken AI_COST_MARKUP stops the start, before any search is paid for
@@ -86,9 +101,15 @@ export async function startServer(): Promise<void> {
     catalog: createCatalogService(prisma),
     supplierPhotos,
     archivePhotos: createArchivePhotos(new ArchiveReader()),
+    ...("photos" in imageServer ? { imageServerPhotos: imageServer.photos } : {}),
     photoStoreDir: config.photoStoreDir,
   });
   if (!supplierPhotos) app.log.warn("Makito photos off: MAKITO_CLIENT_ID or MAKITO_CLIENT_SECRET is not set");
+  if ("offReason" in imageServer) {
+    const line = `Easy Gifts image server off: ${imageServer.offReason}`;
+    if (imageServer.isBroken) app.log.error(line);
+    else app.log.warn(line);
+  }
   if (!parser.isConfigured) {
     app.log.warn("query parse off: ANTHROPIC_API_KEY is not set, the search embeds a text not read before as it is");
   }

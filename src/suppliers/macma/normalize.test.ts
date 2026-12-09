@@ -107,6 +107,30 @@ describe("normalizeMacmaFeed", () => {
     expect(catalog.checks).toEqual({ "photos not in the archive": 1, "variants without a stock record": 2 });
   });
 
+  // Owner's choice 2026-12-09: Easy Gifts' image server gives what its archive lacks
+  it("takes a name the archive lacks from the image server when the source has one, the archive's first", () => {
+    const catalog = normalizeMacmaFeed({
+      source: "easygifts", feed: "easy", photoNames: new Set(["1261803.jpg"]),
+      dataSet: { records: [record("1261803", "1261803|1261803_1")], unreadRecords: 0, repairedValues: 0 },
+      stock: stock([]), serverPhotoUrl: (file) => `https://interface.easygifts.de/images/${file}`,
+    });
+    expect(catalog.models[0]?.photos.map((photo) => [photo.url, photo.variantLinks])).toEqual([
+      ["https://data.promotray.de/database_easy/jpg_database_easygifts.zip/1261803.jpg", [{ sku: "1261803", position: 0 }]],
+      ["https://interface.easygifts.de/images/1261803_1.jpg", [{ sku: "1261803", position: 1 }]],
+    ]);
+    expect(catalog.checks).toEqual({ "photos from the image server": 1, "variants without a stock record": 1 });
+  });
+
+  it("leaves out a name the archive lacks that is not a plain file name, server or not", () => {
+    const catalog = normalizeMacmaFeed({
+      source: "easygifts", feed: "easy", photoNames: new Set(),
+      dataSet: { records: [record("1261803", "../../api/x|a b|1261803?k=1")], unreadRecords: 0, repairedValues: 0 },
+      stock: stock([]), serverPhotoUrl: (file) => `https://interface.easygifts.de/images/${file}`,
+    });
+    expect(catalog.models[0]?.photos).toEqual([]);
+    expect(catalog.checks).toMatchObject({ "photos not in the archive": 3 });
+  });
+
   // Owner's choice 2026-12-07: one record to one variant by ARTIKELNR as written, the base code's not taken for F or H
   it("joins the stock file by ARTIKELNR alone, case and all, and counts what is left on either side", () => {
     const totals = { KW1: "50", STOCK1: "5", KW2: "51", STOCK2: "5", KW3: "52", STOCK3: "5", KW4: "53", STOCK4: "5" };

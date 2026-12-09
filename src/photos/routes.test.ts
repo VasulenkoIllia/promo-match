@@ -67,6 +67,22 @@ describe("GET /api/photos/makito/*", () => {
     expect([failed.statusCode, failed.json()]).toEqual([502, { error: "the supplier did not give the photo" }]);
   });
 
+  it("gives Easy Gifts' image server photos on their own path", async () => {
+    const paths: string[] = [];
+    const photos: SupplierPhotos = {
+      read: (path) => {
+        paths.push(path);
+        return Promise.resolve({ kind: "ok", bytes: JPEG, mimeType: "image/jpeg" });
+      },
+    };
+    app = buildApp({ auth, imageServerPhotos: photos });
+    const answer = await app.inject({ method: "GET", url: "/api/photos/easygifts/002402_1.jpg", headers: { cookie: "session=t1" } });
+    expect([answer.statusCode, answer.headers["cache-control"]]).toEqual([200, "private, max-age=86400"]);
+    expect(paths).toEqual(["002402_1.jpg"]);
+    const closed = await app.inject({ method: "GET", url: "/api/photos/easygifts/002402_1.jpg" });
+    expect(closed.statusCode).toBe(401);
+  });
+
   it("passes an encoded path on decoded, for the proxy to refuse", async () => {
     const { response, paths } = get({ kind: "missing" }, "session=t1", "/api/photos/makito/15246/%2E%2E/%2E%2E/orders");
     expect((await response).statusCode).toBe(404);

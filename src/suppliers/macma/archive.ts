@@ -13,7 +13,7 @@ export const ARCHIVES = {
 } as const;
 export type ArchiveSource = keyof typeof ARCHIVES;
 const ARCHIVE_PATHS = new Set<string>(Object.values(ARCHIVES));
-const ENTRY_NAME = /^[\w.-]+\.jpe?g$/i;
+export const ENTRY_NAME = /^[\w.-]+\.jpe?g$/i;
 
 // The end record, its ZIP64 locator and record, and a comment of up to 65 535 bytes all fit
 const TAIL_BYTES = 70_000;

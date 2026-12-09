@@ -16,7 +16,7 @@ import { registerGradeRoutes } from "./grades/routes.js";
 import type { GradesService } from "./grades/store.js";
 import { registerOwnProductRoutes } from "./own-products/routes.js";
 import type { SupplierPhotos } from "./photos/proxy.js";
-import { ARCHIVE_PHOTO_PATH, registerPhotoRoutes, registerStoredPhotoRoute } from "./photos/routes.js";
+import { ARCHIVE_PHOTO_PATH, IMAGE_SERVER_PHOTO_PATH, registerPhotoRoutes, registerStoredPhotoRoute } from "./photos/routes.js";
 import type { OwnProductsService } from "./own-products/store.js";
 import type { SearchJournal } from "./search/journal.js";
 import { registerSearchRoutes } from "./search/routes.js";
@@ -67,6 +67,8 @@ export interface AppOptions {
   supplierPhotos?: SupplierPhotos;
   // Macma and Easy Gifts photos out of their ZIP archives (/api/photos/promotray); unset, the app has none
   archivePhotos?: SupplierPhotos;
+  // Easy Gifts photos its archive lacks, from its image server (/api/photos/easygifts); unset, the app has none
+  imageServerPhotos?: SupplierPhotos;
   // The folder of the reduced photo copies (/api/photos/stored, src/photos/thumbs.ts); unset, the app has none
   photoStoreDir?: string;
 }
@@ -167,7 +169,7 @@ export function buildApp(options: AppOptions = {}): FastifyInstance {
 
   const {
     auth, users, search, searchSettings, ownProducts, grades, suppliers, supplierSettings, catalog, supplierPhotos,
-    archivePhotos, photoStoreDir, costs,
+    archivePhotos, imageServerPhotos, photoStoreDir, costs,
   } = options;
   if (auth) {
     app.decorateRequest("user", null);
@@ -193,6 +195,7 @@ export function buildApp(options: AppOptions = {}): FastifyInstance {
       if (catalog) registerCatalogRoutes(signedIn, catalog);
       if (supplierPhotos) registerPhotoRoutes(signedIn, supplierPhotos);
       if (archivePhotos) registerPhotoRoutes(signedIn, archivePhotos, ARCHIVE_PHOTO_PATH, "macma");
+      if (imageServerPhotos) registerPhotoRoutes(signedIn, imageServerPhotos, IMAGE_SERVER_PHOTO_PATH, "easygifts");
       if (photoStoreDir) registerStoredPhotoRoute(signedIn, photoStoreDir);
       // A scope inside it: its hook runs after the session's, and every route there is the admin's alone
       if (users || searchSettings || supplierSettings || costs) {

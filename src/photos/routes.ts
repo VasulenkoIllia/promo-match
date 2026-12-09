@@ -2,6 +2,7 @@
 // their ZIP archives (src/photos/archive.ts), and the reduced copies of every source's photos (src/photos/thumbs.ts).
 //   GET /api/photos/makito/<path under /catalog/assets/>   the picture, typed by its bytes; 404, 503 with Retry-After, 502
 //   GET /api/photos/promotray/<archive path>/<entry>        the same, from data.promotray.de
+//   GET /api/photos/easygifts/<file>                        the same, from Easy Gifts' image server with its login
 //   GET /api/photos/stored/<sha256>.webp                    the reduced copy; 404 when there is none
 // Behind the login, registered in the signed-in scope of src/app.ts. Only a path comes in: the host is fixed in Makito's
 // client, so the route cannot be pointed at another server, and the token never leaves it.
@@ -11,6 +12,7 @@ import { readThumb, shaOfName, STORED_PHOTO_PATH } from "./thumbs.js";
 
 export const MAKITO_PHOTO_PATH = "/api/photos/makito/";
 export const ARCHIVE_PHOTO_PATH = "/api/photos/promotray/";
+export const IMAGE_SERVER_PHOTO_PATH = "/api/photos/easygifts/";
 // A catalogue photo holds no price: the browser may keep it for a day, for this user only. Set after the scope's own
 // no-store, which the hook of the route follows.
 const PHOTO_CACHE = "private, max-age=86400";
