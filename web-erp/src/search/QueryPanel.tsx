@@ -20,6 +20,8 @@ import { Filters } from "./Filters";
 interface QueryPanelProps {
   // Enter away from the text submits it too (SearchPage.tsx, useSearchEnter)
   formRef: RefObject<HTMLFormElement | null>;
+  // A new photo moves the focus out of the field (SearchPage.tsx, useFocusAfterPhoto)
+  photoFieldRef: RefObject<HTMLDivElement | null>;
   photos: PhotoChoiceState;
   query: string;
   onQuery: (query: string) => void;
@@ -45,7 +47,7 @@ function optionsError(error: unknown): ErrorText {
 export function QueryPanel(props: QueryPanelProps) {
   const { t } = useTranslation();
   const words = useWords();
-  const { formRef, photos, query, onQuery, options, filters, onFilters, settings, isPending, formError, onSearch, onClear } = props;
+  const { formRef, photoFieldRef, photos, query, onQuery, options, filters, onFilters, settings, isPending, formError, onSearch, onClear } = props;
   const queryId = useId();
   const scope = filters.scope ?? "suppliers";
   // The sources of the scope, and the shared categories counting its models
@@ -68,7 +70,7 @@ export function QueryPanel(props: QueryPanelProps) {
     <form ref={formRef} className="space-y-6" aria-label={t("search.formLabel")} noValidate onSubmit={onSubmit}>
       {/* «Очистити» in the photo field's top corner, on the line of its name, where the managers asked for it (feedback
           2026-12-02, item 5): the kit's field has no place for an action, so it sits over it */}
-      <div className="relative">
+      <div ref={photoFieldRef} className="relative">
         <PhotoInput photos={photos} label={t("photo.heading")} hint={t("photo.hint")} />
         <Button
           type="button"

@@ -77,6 +77,19 @@ function useSearchEnter(isActive: boolean, heading: RefObject<HTMLElement | null
   }, [isActive, heading, form]);
 }
 
+// A photo pasted or chosen in the file window leaves the focus where it was: on «Вибрати фото» after the kit's «Прибрати»
+// or a click on it in Chrome, so Enter pressed that button and opened the file window instead of searching (owner's report
+// 2026-12-09). A new photo with the focus in the photo field sends it to the heading, as «Очистити» does; one adding
+// photos by keyboard tabs back to the field for the next (owner's choice).
+function useFocusAfterPhoto(count: number, field: RefObject<HTMLElement | null>, heading: RefObject<HTMLElement | null>) {
+  const previous = useRef(count);
+  useEffect(() => {
+    const isAdded = count > previous.current;
+    previous.current = count;
+    if (isAdded && field.current?.contains(document.activeElement)) heading.current?.focus({ preventScroll: true });
+  }, [count, field, heading]);
+}
+
 // The search: photos, text, filters and settings on the left, the cards of the models found on the right. The shell keeps
 // this page mounted while another one is open (src/app/Shell.tsx): the form and the paid results outlive a move in the
 // menu, as on the old screen's tabs. isActive: it is the page on screen.
@@ -84,6 +97,7 @@ export function SearchPage({ isActive }: { isActive: boolean }) {
   const { t } = useTranslation();
   const heading = useRef<HTMLHeadingElement>(null);
   const formRef = useRef<HTMLFormElement>(null);
+  const photoFieldRef = useRef<HTMLDivElement>(null);
   // The first opening is a move like any other; the returns are useReturn's
   useFocusHeadingOnNavigation(heading, "search");
   useSearchEnter(isActive, heading, formRef);
@@ -94,6 +108,7 @@ export function SearchPage({ isActive }: { isActive: boolean }) {
   useReturn(isActive, heading, settingsLoad.refresh);
   const settings = useSearchSettings(useSettingsSource(settingsLoad));
   const photos = usePhotoChoice({ max: MAX_PHOTOS });
+  useFocusAfterPhoto(photos.value.photos.length, photoFieldRef, heading);
   const [query, setQuery] = useState("");
   const [form, setForm] = useState<FilterState>(EMPTY_FILTERS);
   const search = useSearchRun({ query, photos, settings, onSettingsStale: () => void settingsLoad.refresh() });
@@ -136,6 +151,7 @@ export function SearchPage({ isActive }: { isActive: boolean }) {
         <QueryPanel
           key={formKey}
           formRef={formRef}
+          photoFieldRef={photoFieldRef}
           photos={photos}
           query={query}
           onQuery={(next) => {
