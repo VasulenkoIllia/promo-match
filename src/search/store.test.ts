@@ -4,7 +4,7 @@ import { Prisma, type PrismaClient } from "../generated/prisma/client.js";
 import { SearchTimedOut } from "./errors.js";
 import {
   countCandidates, countCandidatesSql, filterOptions, type NearestQuery, nearestPhotosSql, nearestTextsSql,
-  readNearestPhotos, sharedCategoryTree,
+  readNearestPhotos, readNearestTexts, sharedCategoryTree,
 } from "./store.js";
 
 describe("nearest queries", () => {
@@ -155,20 +155,22 @@ describe("countCandidates", () => {
   });
 });
 
-describe("readNearestPhotos", () => {
+describe("readNearestPhotos and readNearestTexts", () => {
   const query: NearestQuery = {
     model: "gemini-embedding-2/1536", vector: [1], limit: 100, filters: {}, freshRuns: {}, scan: "index",
   };
+  // Keeps the settings each list's transaction sends ahead of its query
+  const settingsDb = (settings: Prisma.Sql[]) => ({
+    $queryRaw: (sql: Prisma.Sql) => sql,
+    $transaction: ([first]: Prisma.Sql[]) => {
+      if (first) settings.push(first);
+      return Promise.resolve([[], []]);
+    },
+  }) as unknown as PrismaClient;
 
   it("lets an exact list sort, and keeps the index settings for an index list", async () => {
     const settings: Prisma.Sql[] = [];
-    const db = {
-      $queryRaw: (sql: Prisma.Sql) => sql,
-      $transaction: ([first]: Prisma.Sql[]) => {
-        if (first) settings.push(first);
-        return Promise.resolve([[], []]);
-      },
-    } as unknown as PrismaClient;
+    const db = settingsDb(settings);
     await readNearestPhotos(db, query);
     await readNearestPhotos(db, { ...query, scan: "exact" });
     const [index, exact] = settings;
@@ -184,6 +186,19 @@ describe("readNearestPhotos", () => {
     // Exact lists at once with parallel workers ran the database out of its shared memory
     expect(exact?.text).toContain("set_config('max_parallel_workers_per_gather', '0', true)");
     expect(index?.text).not.toContain("max_parallel_workers_per_gather");
+  });
+  it("scans the texts' index as wide as pgvector lets it, the photos' as wide as the rows asked", async () => {
+    const settings: Prisma.Sql[] = [];
+    const db = settingsDb(settings);
+    await readNearestTexts(db, query);
+    await readNearestPhotos(db, { ...query, limit: 288 });
+    await readNearestTexts(db, { ...query, scan: "exact" });
+    const [texts, photos, exactTexts] = settings;
+    // At 100 the index passed over near texts of short queries: 97.7% of the exact top 100 against 99.7% (2026-12-08)
+    expect(texts?.text).toContain("set_config('hnsw.ef_search', $1, true)");
+    expect(texts?.values[0]).toBe("1000");
+    expect(photos?.values[0]).toBe("288");
+    expect(exactTexts?.text).not.toContain("hnsw");
   });
   const failingDb = (error: Error) => ({
     $queryRaw: (sql: Prisma.Sql) => sql, $transaction: () => Promise.reject(error),

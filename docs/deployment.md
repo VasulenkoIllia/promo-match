@@ -377,6 +377,30 @@ cd /var/www/projects/promo-match && umask 077 && for k in MACMA_STOCK_URL EASYGI
 - Стан і логи (лише читає): `pm ps`, `pm logs --tail 100 app`.
 - Витрати AI за прайсом і з націнкою (лише читає, docs/integrations.md, «Витрати AI»): `pm run --rm --no-deps -e WORKER=costs-report worker node dist/main.js` за поточний місяць, `--from 2026-12-01 --to 2027-01-01` за інший період (дні за Києвом). Коефіцієнт `AI_COST_MARKUP` у `.env` сервера, без нього 3; зміна діє після перезапуску застосунку і з наступної дії, минулих сум не міняє.
 - Журнал пошуків (лише читає): чистка й збої запису в лозі, `pm logs --since 7h app | grep 'search journal'` (через хвилину після старту й кожні 6 год рядок `searches past their days deleted`; `the search was not written` це втрачений рядок журналу, пошук при цьому відповів). Розмір: `pm exec db sh -c 'psql -U "$POSTGRES_USER" -d "$POSTGRES_DB" -c "SELECT count(*), pg_size_pretty(pg_total_relation_size('"'"'search_journal'"'"')) FROM search_journal"'`.
+- Досяжність індексу текстів (docs/integrations.md, «Пошук»): модель, до якої граф HNSW не веде, не потрапляє в список текстів жодного пошуку без фільтра. Перевіряти після деплою міграції `text_index_rebuild`, після великого запуску ембедінгів (перші вектори конкурента) і коли модель з точною назвою в запиті не знаходиться. Прод 2026-12-08 до міграції: 18 недосяжних, серед них Anda AP781260.
+
+**На сервері після ssh: недосяжні моделі індексу текстів (лише читає).** Кожна активна модель шукає себе своїм вектором через індекс, як пошук (`ef_search` 100). Очікується рядок `vectors | unreachable | examples` за 15-30 с; `unreachable` 0 чи кілька моделей з однаковими текстами (Makito з однаковим описом) нормальні.
+```bash
+cd /var/www/projects/promo-match && pm exec -T -e PGOPTIONS='-c default_transaction_read_only=on' db sh -c 'psql -U "$POSTGRES_USER" -d "$POSTGRES_DB" -X -q' <<'SQL'
+BEGIN;
+SET LOCAL max_parallel_workers_per_gather = 0;
+SET LOCAL hnsw.iterative_scan = 'relaxed_order';
+SET LOCAL enable_sort = off;
+SET LOCAL hnsw.ef_search = 100;
+SELECT count(*) AS vectors, count(*) FILTER (WHERE NOT found) AS unreachable,
+  array_to_string((array_agg(label ORDER BY label) FILTER (WHERE NOT found))[1:10], ', ') AS examples
+FROM (SELECT s.code || ' ' || m.code AS label,
+    EXISTS (SELECT 1 FROM (SELECT x.model_id FROM text_embedding x WHERE x.embedding_model = 'gemini-embedding-2/1536'
+      ORDER BY (x.embedding::halfvec(1536)) <=> (t.embedding::halfvec(1536)) LIMIT 10) n WHERE n.model_id = t.model_id) AS found
+  FROM text_embedding t JOIN product_model m ON m.id = t.model_id JOIN source s ON s.id = m.source_id
+  WHERE t.embedding_model = 'gemini-embedding-2/1536' AND m.is_active) r;
+ROLLBACK;
+SQL
+```
+**Якщо серед недосяжних є моделі з різними текстами: перебудова індексу текстів (пише лише індекс).** Не під час деплою. Старий індекс служить пошуку, доки новий не готовий; кожна побудова дає свій граф, тож після неї знову перевірка вище. Очікується `REINDEX` за хвилину-дві.
+```bash
+cd /var/www/projects/promo-match && pm exec -T db sh -c 'psql -U "$POSTGRES_USER" -d "$POSTGRES_DB" -X -v ON_ERROR_STOP=1 -c "REINDEX INDEX CONCURRENTLY text_embedding_gemini_1536_hnsw"'
+```
 
 ## Етап 4 «Фото» (разово після деплою)
 Реліз з томом `photo-store` (рішення власника 2026-11-24): вектор отримує кожне активне фото, а екран бере зменшені копії з нашого сервера. Кошторис на копії проду від 2026-11-23: 75 314 фото без вектора, $9,03 за прайсом; ліміт разового запуску $12 погодив власник. Кроки по одному, кожен після результату попереднього.
@@ -630,6 +654,10 @@ pm run --rm --no-deps -e WORKER=costs-report worker node dist/main.js
 - `source_import_hour` (2026-12-07, `lock_timeout` 5 с): колонка `source_settings.import_hour` зі сталим DEFAULT 1 і CHECK 0-23 не переписує таблицю, блокує її на мить; наявні рядки отримують 01, тобто розклад до переходу. Ручні кроки після релізу: «Перехід на щогодинний запуск» у розділі «Розклад». Відкрита до деплою вкладка зі старим екраном на «Зберегти» в картці постачальника отримує 400 (без `importHour`), доки її не перезавантажать. Відкат образу колонку лишає, старий код її не читає (див. «Відкат»).
 - `own_product_details` (етап 9) ставить зовнішній ключ на `category`, тож під час деплою не запускати `categories:sync`. Сортування «за назвою» на «Нашому складі» бере ICU-колацію `uk-x-icu` з образу БД; перевірка лише читанням: `SELECT collname FROM pg_collation WHERE collname = 'uk-x-icu';` (один рядок).
 - `*_search_index_*` будують індекси HNSW (`CREATE INDEX CONCURRENTLY`); на мільйонах векторів такий індекс будувати окремо від деплою. Нова модель ембедінгів: спершу реліз з її індексами, потім `embed` з нею, тоді індекс будується на порожньому наборі.
+- `text_index_build_params` і `text_index_rebuild` (2026-12-09): індекс текстів Gemini отримує `ef_construction` 200 (`ALTER INDEX` чекає транзакцій, що читають `text_embedding`, не довше `lock_timeout` 5 с) і перебудовується `REINDEX INDEX CONCURRENTLY`; поки новий індекс не готовий, пошук іде старим, ембедінги пишуть далі. Локально 42 с на 26 тис. текстів зі стандартними `maintenance_work_mem` 64 МБ і `/dev/shm` 64 МБ. Перша впала на `lock_timeout`: `prisma migrate resolve --rolled-back 20261209000000_text_index_build_params` і деплой знову. Друга впала: поруч INVALID-індекс `text_embedding_gemini_1536_hnsw_ccnew` (`_ccnew1` після повтору; старий індекс робочий) чи `text_embedding_gemini_1536_hnsw_ccold` (новий уже робочий під старою назвою); `DROP INDEX CONCURRENTLY` його, `prisma migrate resolve --rolled-back 20261209000001_text_index_rebuild` і деплой знову. Поки міграція позначена невдалою, старт контейнера `app` падає (`migrate deploy` у його команді), тож не перезапускати його до `resolve`. Після деплою перевірка досяжності («Ручні задачі») і стан індексів (лише читає): очікується один робочий `text_embedding_gemini_1536_hnsw` з `{ef_construction=200}` і жодного `_ccnew` чи `_ccold`:
+```bash
+cd /var/www/projects/promo-match && pm exec -T -e PGOPTIONS='-c default_transaction_read_only=on' db sh -c 'psql -U "$POSTGRES_USER" -d "$POSTGRES_DB" -X -c "SELECT c.relname, i.indisvalid, c.reloptions FROM pg_index i JOIN pg_class c ON c.oid = i.indexrelid WHERE i.indrelid = '"'"'text_embedding'"'"'::regclass ORDER BY c.relname"'
+```
 - Застосунок працює під користувачем, що створив БД (власник схеми). Окремий користувач з меншими правами додається, коли проєкт цього потребує; запис у docs/decisions.md.
 
 ## Застосунок за Traefik

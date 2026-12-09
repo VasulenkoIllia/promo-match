@@ -145,6 +145,13 @@ const STATEMENT_TIMEOUT_CODE = "57014";
 // hnsw.ef_search at least the rows asked for, which pgvector caps at 1000
 const MAX_EF_SEARCH = 1_000;
 const MIN_EF_SEARCH = 100;
+// A text list scans as wide as pgvector lets it, not as its 100 rows: a query's text lies farther from the catalogue's
+// texts than they lie from each other, and at 100 the index passed over near ones. 1180 saved query vectors on the copy
+// of prod 2026-12-08, with no filter: 97.7% of the exact top 100 and the exact first lost 14 times at 100; 99.7% and 3
+// at 1000; one word 91.4% against 98.7%, a model's name word 59.5% against 93.9%; 7 ms against 11 ms at the median
+// (10 against 58 ms in one run on prod). Under a source or a minimum stock 97.2-97.6% against 98.7-99.5%, 0-3 ms more.
+// The texts' index is small (19 thousand vectors, 79 MB); a photo list keeps its rows' width.
+const TEXT_EF_SEARCH = MAX_EF_SEARCH;
 
 // The import logs its runs as kind 'catalog'; a source with none succeeded has no fresh stock
 export async function readFreshRuns(db: PrismaClient): Promise<FreshRuns> {
@@ -294,9 +301,9 @@ export async function readPassingModels(db: PrismaClient, modelIds: number[], fi
 // to the planner and a scan with an exact sort looks cheaper than the index, while reading every vector takes 200 ms
 // against 12 ms through it. With no sort allowed, ORDER BY distance LIMIT n goes through the index. enable_seqscan off,
 // as pgvector's guide suggests, did it too, but was up to 40% slower with filters (EXPLAIN 2026-10-29, docs «Пошук»).
-function scanSettings({ scan, limit }: NearestQuery): Prisma.Sql {
+function scanSettings({ scan, limit }: NearestQuery, kind: ListKind): Prisma.Sql {
   if (scan === "exact") return serialSettings(STATEMENT_TIMEOUT);
-  const efSearch = Math.min(Math.max(limit, MIN_EF_SEARCH), MAX_EF_SEARCH);
+  const efSearch = kind === "text" ? TEXT_EF_SEARCH : Math.min(Math.max(limit, MIN_EF_SEARCH), MAX_EF_SEARCH);
   return Prisma.sql`SELECT set_config('hnsw.ef_search', ${String(efSearch)}, true),
     set_config('hnsw.iterative_scan', 'relaxed_order', true),
     set_config('hnsw.max_scan_tuples', ${String(MAX_SCAN_TUPLES)}, true),
@@ -391,11 +398,11 @@ export async function readInTransaction<T>(db: PrismaClient, settings: Prisma.Sq
 }
 
 export function readNearestPhotos(db: PrismaClient, query: NearestQuery): Promise<PhotoHit[]> {
-  return readInTransaction<PhotoHit>(db, scanSettings(query), nearestPhotosSql(query));
+  return readInTransaction<PhotoHit>(db, scanSettings(query, "photo"), nearestPhotosSql(query));
 }
 
 export function readNearestTexts(db: PrismaClient, query: NearestQuery): Promise<TextHit[]> {
-  return readInTransaction<TextHit>(db, scanSettings(query), nearestTextsSql(query));
+  return readInTransaction<TextHit>(db, scanSettings(query, "text"), nearestTextsSql(query));
 }
 
 // At most upTo + 1; SearchTimedOut past COUNT_TIMEOUT
