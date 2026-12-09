@@ -211,7 +211,9 @@ function printSummary(model: string, summary: QualitySummary, { runs, stopped }:
   for (const run of runs) if (run.status === "failed") log(`  FAIL case ${run.caseId}: ${run.error}`);
   if (summary.failed) log(`  ${summary.failed} searches failed and count in no share: the number is not final`);
   if (stopped) log(`  STOPPED after ${runs.length} of ${cases} cases: ${stopped}`);
-  if (summary.incomplete) log(`  ${summary.incomplete} answers may be incomplete: a list stopped short of its rows`);
+  if (summary.incomplete) {
+    log(`  ${summary.incomplete} answers may be incomplete, the number is not final: a list stopped short of its rows or ran past its timeout and was left out`);
+  }
   const unread = runs.flatMap((run) => (run.status === "answered" && run.textUnreadReason !== null
     ? [`${run.caseId} (${run.textUnreadReason})`] : []));
   if (unread.length) log(`  ${unread.length} texts went without Claude's reading, the number is not final: ${unread.join(", ")}`);

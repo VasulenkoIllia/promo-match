@@ -254,7 +254,7 @@ export interface SearchResponse {
   // Kept nowhere by the server: the grades of this search come back with it
   searchId: string;
   model: string;
-  // false: a list through the index stopped short, nearer models may be missing
+  // false: a list through the index stopped short or ran past its timeout and was left out, nearer models may be missing
   isComplete: boolean;
   // false: nothing in the catalogue is near the text; null: the search has nothing to say of it
   hasCloseMatch: boolean | null;

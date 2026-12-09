@@ -261,7 +261,13 @@ async function runModel(cases: IndependentCase[], inputs: Map<string, SearchInpu
     const input = inputs.get(kase.id) as SearchInput;
     const signal = AbortSignal.any([stop, AbortSignal.timeout(SEARCH_TIMEOUT_MS)]);
     try {
-      const { results: found, queryParse, hasCloseMatch } = await service.search({ ...input, model }, signal);
+      const leftOut: string[] = [];
+      const { results: found, queryParse, hasCloseMatch } = await service.search({ ...input, model }, signal, undefined,
+        ({ list, outcome }) => {
+          if (outcome === "left-out") leftOut.push(list);
+        });
+      // A slow database, not the search under test: the case fails, as it did when such a timeout failed the search
+      if (leftOut.length) throw new Error(`past their timeout and left out: ${leftOut.join(", ")}`);
       if (queryParse?.status === "unavailable") {
         unread.push(kase.id);
         log(`case ${kase.id}: the text went without Claude: ${queryParse.reason}`);

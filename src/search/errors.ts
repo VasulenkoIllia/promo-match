@@ -12,7 +12,7 @@ export class ModelNotConfigured extends Error {
 }
 
 // A query of the search ran past its statement_timeout (src/search/store.ts); a count of candidates past its own
-// does not fail the search (src/search/search.ts, listScans)
+// does not fail the search (src/search/search.ts, listScans), nor does a list beside the leading one (readListBeside)
 export class SearchTimedOut extends Error {
   override name = "SearchTimedOut";
 }

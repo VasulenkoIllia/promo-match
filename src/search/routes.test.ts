@@ -1,3 +1,4 @@
+import Fastify from "fastify";
 import { afterEach, describe, expect, it } from "vitest";
 import { buildApp } from "../app.js";
 import type { AuthOptions } from "../auth/routes.js";
@@ -8,7 +9,7 @@ import type { PrismaClient } from "../generated/prisma/client.js";
 import { ModelNotConfigured, SearchTimedOut } from "./errors.js";
 import { createSearchJournal, type JournalEntry, type JournalWrite } from "./journal.js";
 import type { SearchInput } from "./request.js";
-import { browserAnswer, loggedSearch, searchFailure } from "./routes.js";
+import { browserAnswer, loggedFailure, loggedFilters, loggedSearch, registerSearchRoutes, searchFailure } from "./routes.js";
 import { CODE_DEFAULT_SETTINGS } from "./settings.js";
 import type { SearchOptions, SearchResponse, SearchService } from "./search.js";
 
@@ -204,6 +205,150 @@ describe("loggedSearch", () => {
     ]);
     expect(checked.warnings).toEqual(["a feature check failed, its order stayed"]);
     expect(checked.isParseRejected).toBe(false);
+  });
+
+  it("logs the timeouts of the lists and warns of each kind, an answer without them as before", () => {
+    expect(loggedSearch(empty).logged).not.toHaveProperty("listTimeouts");
+    const stopped = loggedSearch({ ...empty, isComplete: false });
+    expect(stopped.warnings).toEqual(["a list through the index stopped short, the results may be incomplete"]);
+    const listTimeouts = [
+      { list: "photo", query: "count", outcome: "index" }, { list: "text-photo", query: "index", outcome: "left-out" },
+    ] as const;
+    const slow = loggedSearch({ ...empty, isComplete: false }, [...listTimeouts]);
+    expect(slow.logged.listTimeouts).toEqual(listTimeouts);
+    expect(slow.warnings).toEqual([
+      "a list ran past its timeout and was left out, the results may be incomplete",
+      "a count or an exact list ran past its timeout, the list went through the index",
+    ]);
+    // A list that went through the index and filled its rows: complete, and still a sign of a slow database
+    const full = loggedSearch(empty, [{ list: "text-photo", query: "exact", outcome: "index" }]);
+    expect(full.warnings).toEqual(["a count or an exact list ran past its timeout, the list went through the index"]);
+  });
+});
+
+describe("loggedFilters", () => {
+  it("logs the filters by their codes and numbers, a supplier's category paths by their count", () => {
+    const logged = loggedFilters({
+      scope: "all", sources: ["axpol"], categories: [{ source: "axpol", path: ["DRINKWARE", "my secret notes"] }],
+      sharedCategories: ["drinkware.mugs"], minStock: 30_000, offers: ["sale"], volumeMl: { min: 300 }, materials: ["glass"],
+      sizeCm: { max: [20, 10] },
+    });
+    expect(logged).toEqual({
+      scope: "all", sources: ["axpol"], categories: 1, sharedCategories: ["drinkware.mugs"], minStock: 30_000, offers: ["sale"],
+      volumeMl: { min: 300 }, materials: ["glass"], sizeCm: { max: [20, 10] },
+    });
+    expect(JSON.stringify(logged)).not.toContain("secret");
+  });
+
+  it("logs the suppliers' scope of a search without filters, and nothing else", () => {
+    expect(JSON.parse(JSON.stringify(loggedFilters({})))).toEqual({ scope: "suppliers" });
+  });
+});
+
+describe("loggedFailure", () => {
+  const input = {
+    model: "gemini-embedding-2/1536", text: "red mug", image: { bytes: png, info: { mimeType: "image/png", width: 64, height: 48 } },
+    filters: { minStock: 30_000 }, limit: 24, parseQuery: true, matchCodes: true,
+  } satisfies SearchInput;
+
+  it("logs the filters and the lists' timeouts of a failed search, nothing of its text or photo", () => {
+    const timeouts = [{ list: "image-photo", query: "index", outcome: "failed" }] as const;
+    const logged = loggedFailure(new SearchTimedOut("a query of the search ran past its statement_timeout"), input, 504, [...timeouts]);
+    expect(logged).toEqual({
+      statusCode: 504, model: "gemini-embedding-2/1536", hasText: true, hasImage: true,
+      filters: { scope: "suppliers", minStock: 30_000 }, listTimeouts: timeouts,
+      error: { type: "SearchTimedOut", message: "a query of the search ran past its statement_timeout" },
+    });
+    const line = JSON.stringify(logged);
+    expect(line).not.toContain("red mug");
+    expect(line).not.toContain(png.toString("base64"));
+  });
+
+  it("logs no filters of a body refused before it was read", () => {
+    const logged = loggedFailure(new Error("give a text, an image or both"), undefined, 400);
+    expect(logged.filters).toBeUndefined();
+    expect(logged).not.toHaveProperty("listTimeouts");
+  });
+});
+
+describe("the log of a search", () => {
+  // The route alone under a signed-in user, with every line its logger writes
+  async function searchLogged(service: SearchService) {
+    const lines: Record<string, unknown>[] = [];
+    const write = (line: string) => {
+      lines.push(JSON.parse(line) as Record<string, unknown>);
+    };
+    const logging = Fastify({ logger: { level: "info", stream: { write } } });
+    logging.decorateRequest("user", null);
+    logging.addHook("onRequest", (request, _reply, done) => {
+      request.user = { id: 1, login: "u1", role: "manager" };
+      done();
+    });
+    registerSearchRoutes(logging, service);
+    const response = await logging.inject({
+      method: "POST", url: "/api/search",
+      payload: { text: "red mug", image: png.toString("base64"), filters: { sources: ["axpol"], minStock: 30_000 } },
+    });
+    await logging.close();
+    return { response, lines, text: JSON.stringify(lines) };
+  }
+  const filters = { scope: "suppliers", sources: ["axpol"], minStock: 30_000 };
+
+  it("writes the filters and the lists' timeouts of an answered search as a warning, nothing of its text or photo", async () => {
+    const leftOut = { list: "text-photo", query: "index", outcome: "left-out" } as const;
+    const { response, lines, text } = await searchLogged({
+      search: (_input, _signal, _onPaid, onListTimeout) => {
+        onListTimeout?.(leftOut);
+        return Promise.resolve({ ...empty, isComplete: false });
+      },
+      options: () => Promise.resolve(options),
+    });
+    expect(response.statusCode).toBe(200);
+    const line = lines.find(({ msg }) => String(msg).startsWith("search: "));
+    expect(line).toMatchObject({
+      level: 40, msg: "search: a list ran past its timeout and was left out, the results may be incomplete", filters,
+      listTimeouts: [leftOut], isComplete: false,
+    });
+    expect(text).not.toContain("red mug");
+    expect(text).not.toContain(png.toString("base64"));
+  });
+
+  it("writes the filters and the timeout that failed a search, nothing of its text or photo", async () => {
+    const failed = { list: "image-photo", query: "index", outcome: "failed" } as const;
+    const { response, lines, text } = await searchLogged({
+      search: (_input, _signal, _onPaid, onListTimeout) => {
+        onListTimeout?.(failed);
+        return Promise.reject(new SearchTimedOut("a query of the search ran past its statement_timeout"));
+      },
+      options: () => Promise.resolve(options),
+    });
+    expect(response.statusCode).toBe(504);
+    const line = lines.find(({ msg }) => msg === "search failed");
+    expect(line).toMatchObject({ level: 50, statusCode: 504, hasText: true, hasImage: true, filters, listTimeouts: [failed] });
+    expect(text).not.toContain("red mug");
+    expect(text).not.toContain(png.toString("base64"));
+  });
+
+  it("writes the lists' timeouts of a search that failed with an error of its own", async () => {
+    const wentToIndex = { list: "photo", query: "count", outcome: "index" } as const;
+    const { response, lines, text } = await searchLogged({
+      search: (_input, _signal, _onPaid, onListTimeout) => {
+        onListTimeout?.(wentToIndex);
+        return Promise.reject(new Error("could not resize shared memory segment"));
+      },
+      options: () => Promise.resolve(options),
+    });
+    expect(response.statusCode).toBe(500);
+    const line = lines.find(({ msg }) => msg === "search failed after its lists ran past their timeouts");
+    expect(line).toMatchObject({ level: 50, filters, listTimeouts: [wentToIndex] });
+    expect(text).not.toContain("red mug");
+  });
+
+  it("writes a search without timeouts as before, with its filters", async () => {
+    const { lines } = await searchLogged(fakeSearch(() => Promise.resolve(empty)));
+    const line = lines.find(({ msg }) => msg === "search");
+    expect(line).toMatchObject({ level: 30, filters, isComplete: true });
+    expect(line).not.toHaveProperty("listTimeouts");
   });
 });
 

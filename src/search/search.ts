@@ -225,11 +225,29 @@ export interface SearchOptions extends FilterOptions {
   models: ModelOption[];
 }
 
+// A query of a list that ran past its timeout and what the search did then, for the server's log alone (src/search/
+// routes.ts): a sign of a slow database that the answer does not carry. Nothing of the query's text or photo.
+export interface ListTimeout {
+  // The kind of the lists a count stands for, else the list's name
+  list: ListKind | ListName;
+  // The count of a kind's candidates, an exact list, a list through the index
+  query: "count" | "exact" | "index";
+  // index: the list went through the index instead; left-out: the ranking went on without the list (the search may
+  // still fail for another); failed: the list failed the search
+  outcome: "index" | "left-out" | "failed";
+}
+
+type OnListTimeout = (timeout: ListTimeout) => void;
+
 export interface SearchService {
   // onPaid (which must not throw): what the search has paid so far, each time a paid call answers, so a caller still has
   // it when the search fails afterwards. A call still going when another step fails may answer after the search has
-  // failed: it is told then, too late for a caller that has written what it had.
-  search(input: SearchInput, signal: AbortSignal, onPaid?: (spends: Spend[]) => void): Promise<SearchResponse>;
+  // failed: it is told then, too late for a caller that has written what it had. onListTimeout (which must not throw):
+  // each timeout of the first pass's lists as it happens, of a search that fails afterwards too, though one that comes
+  // after another list has failed the search is told too late, as a paid call is; the second pass and the traits give
+  // way to a timeout unsaid (keepRankingOnTimeout).
+  search(input: SearchInput, signal: AbortSignal, onPaid?: (spends: Spend[]) => void, onListTimeout?: OnListTimeout):
+    Promise<SearchResponse>;
   options(): Promise<SearchOptions>;
 }
 
@@ -262,15 +280,16 @@ export function exactMaxRows(filters: StoreFilters, rows: number, kind: ListKind
 // Each kind of list goes exact when its candidates, counted up to that most, fit; through the index otherwise, so an
 // index list always has more candidates than rows to fetch
 async function listScans(db: PrismaClient, query: CandidateQuery, limits: Record<ListKind, number>, kinds: ListKind[],
-  maxRows = exactMaxRows): Promise<Partial<Record<ListKind, ListScan>>> {
+  maxRows = exactMaxRows, onTimeout: OnListTimeout = () => undefined): Promise<Partial<Record<ListKind, ListScan>>> {
   const scans = await Promise.all(kinds.map(async (kind) => {
     const upTo = maxRows(query.filters, limits[kind], kind);
     const candidates = await countCandidates(db, kind, query, upTo).catch((error: unknown) => {
       // A count past its timeout leaves the list to the index, as before the count, rather than failing the search and
       // the paid call beside it: no index narrows these filters, so an exact list would be slow too, and an index list
       // that stops short says so (isComplete)
-      if (error instanceof SearchTimedOut) return upTo + 1;
-      throw error;
+      if (!(error instanceof SearchTimedOut)) throw error;
+      onTimeout({ list: kind, query: "count", outcome: "index" });
+      return upTo + 1;
     });
     return [kind, candidates <= upTo ? "exact" : "index"] as const;
   }));
@@ -300,7 +319,11 @@ function isListComplete(query: NearestQuery, rows: number): boolean {
 interface ReadList {
   entries: ListEntry[];
   isComplete: boolean;
+  // Past its timeout and left out of the ranking
+  isLeftOut?: boolean;
 }
+
+const LEFT_OUT: ReadList = { entries: [], isComplete: false, isLeftOut: true };
 
 async function readScan(db: PrismaClient, kind: ListKind, query: NearestQuery): Promise<ReadList> {
   if (kind === "photo") {
@@ -315,13 +338,40 @@ async function readScan(db: PrismaClient, kind: ListKind, query: NearestQuery): 
 // than failing the search beside the paid call; an index list that stops short says so (isComplete). Not one over
 // models given by id: the index scan stops at its bound long before it meets a few hundred models among a catalogue,
 // so the list is left empty and incomplete instead.
-async function readList(db: PrismaClient, { kind, query }: ListQuery): Promise<ReadList> {
+async function readList(db: PrismaClient, { name, kind, query }: ListQuery, onTimeout: OnListTimeout = () => undefined):
+  Promise<ReadList> {
   try {
     return await readScan(db, kind, query);
   } catch (error) {
     if (query.scan !== "exact" || !(error instanceof SearchTimedOut)) throw error;
-    if (query.filters.modelIds) return { entries: [], isComplete: false };
-    return readScan(db, kind, { ...query, scan: "index" });
+    const isLeftOut = query.filters.modelIds !== undefined;
+    onTimeout({ list: name, query: "exact", outcome: isLeftOut ? "left-out" : "index" });
+    return isLeftOut ? LEFT_OUT : readScan(db, kind, { ...query, scan: "index" });
+  }
+}
+
+// The list a ranking stands on: the query's photo against the catalogue's photos, else its text against the models'
+// texts. What the other lists find without it was never measured as an answer (a photo's models by their texts alone,
+// under a confidence fit with the photo list), so its timeout fails the search. With neither among the lists (a setting
+// turned the text's off, the quality test asked for others) no list leads, and any list's timeout fails the search.
+function leadingList(queries: ListQuery[]): ListName | undefined {
+  return (["image-photo", "text-text"] as const).find((name) => queries.some((each) => each.name === name));
+}
+
+// A list beside the leading one that runs past its timeout through the index (an exact one has gone there by then) is
+// left out rather than failing the search and the paid call beside it (owner's decision 2026-12-08): the leading list
+// has the answer, and the search says it may be incomplete (isComplete). Told at once, so the line of a search that the
+// leading list then fails has this list's timeout too.
+async function readListBeside(db: PrismaClient, each: ListQuery, leading: ListName | undefined, onTimeout: OnListTimeout):
+  Promise<ReadList> {
+  try {
+    return await readList(db, each, onTimeout);
+  } catch (error) {
+    if (!(error instanceof SearchTimedOut)) throw error;
+    const isLeading = leading === undefined || each.name === leading;
+    onTimeout({ list: each.name, query: "index", outcome: isLeading ? "failed" : "left-out" });
+    if (isLeading) throw error;
+    return LEFT_OUT;
   }
 }
 
@@ -412,29 +462,34 @@ export async function resolveFilters(db: PrismaClient, filters: SearchFilters): 
 interface ProductRanking {
   fused: FusedModel[];
   isComplete: boolean;
+  // The lists a timeout left out of the ranking, one of several photos' too
+  leftOut: ListName[];
 }
 
-interface RankedLists {
+interface RankedLists extends Pick<ProductRanking, "isComplete" | "leftOut"> {
   ranked: Partial<Record<ListName, ListEntry[]>>;
-  isComplete: boolean;
 }
 
 // The lists side by side, so the search waits for the slowest of them rather than for their sum. Each photo's list of a
 // kind is combined into one: what the fusion weighs is the list's kind.
-async function readLists(db: PrismaClient, queries: ListQuery[], hubness: Hubness | undefined): Promise<RankedLists> {
-  const read = await Promise.all(queries.map(async (each) => ({ name: each.name, ...await readList(db, each) })));
+async function readLists(db: PrismaClient, queries: ListQuery[], hubness: Hubness | undefined, onTimeout: OnListTimeout):
+  Promise<RankedLists> {
+  const leading = leadingList(queries);
+  const read = await Promise.all(queries.map(async (each) =>
+    ({ name: each.name, ...await readListBeside(db, each, leading, onTimeout) })));
   const names = [...new Set(read.map((list) => list.name))];
   const ranked: Partial<Record<ListName, ListEntry[]>> = Object.fromEntries(names.map((name) => [name, combineLists(read
     .filter((list) => list.name === name).map((list) => (hubness ? correctHubs(name, list.entries, hubness) : list.entries)))]));
-  return { ranked, isComplete: read.every((list) => list.isComplete) };
+  const leftOut = [...new Set(read.filter((list) => list.isLeftOut).map((list) => list.name))];
+  return { ranked, isComplete: read.every((list) => list.isComplete), leftOut };
 }
 
 // Deep: the ranking keeps every model the lists found, so whatever falls for a condition leaves its place to one from
 // below the limit
 async function readRanking(db: PrismaClient, queries: ListQuery[], { limit, listWeights }: Pick<SearchInput, "limit" | "listWeights">,
-  isDeep: boolean, hubness: Hubness | undefined): Promise<ProductRanking> {
-  const { ranked, isComplete } = await readLists(db, queries, hubness);
-  return { fused: fuseLists(ranked, isDeep ? Number.POSITIVE_INFINITY : limit, listWeights), isComplete };
+  isDeep: boolean, hubness: Hubness | undefined, onTimeout: OnListTimeout): Promise<ProductRanking> {
+  const { ranked, isComplete, leftOut } = await readLists(db, queries, hubness, onTimeout);
+  return { fused: fuseLists(ranked, isDeep ? Number.POSITIVE_INFINITY : limit, listWeights), isComplete, leftOut };
 }
 
 // «Текст поруч із фото: уточнення» (src/search/settings.ts, photoText): the photo's lists find the models, and the text's
@@ -442,16 +497,17 @@ async function readRanking(db: PrismaClient, queries: ListQuery[], { limit, list
 // models (4 photos, 388 rows each), and with all photos of a model tens of thousands of photo vectors, slow on a cold
 // cache; past the timeout the text list is left out (readList).
 async function readRefinedRanking(db: PrismaClient, queries: ListQuery[], input: Pick<SearchInput, "limit" | "listWeights">,
-  isDeep: boolean, hubness: Hubness | undefined): Promise<ProductRanking> {
+  isDeep: boolean, hubness: Hubness | undefined, onTimeout: OnListTimeout): Promise<ProductRanking> {
   const isPhotoList = (each: ListQuery) => each.name.startsWith("image-");
-  const photo = await readLists(db, queries.filter(isPhotoList), hubness);
+  const photo = await readLists(db, queries.filter(isPhotoList), hubness, onTimeout);
   const modelIds = [...new Set(Object.values(photo.ranked).flat().map(({ modelId }) => modelId))];
   const textQueries = queries.filter((each) => !isPhotoList(each)).map((each) => ({
     ...each, query: { ...each.query, scan: "exact" as const, filters: { ...each.query.filters, modelIds } },
   }));
-  const text = modelIds.length && textQueries.length ? await readLists(db, textQueries, hubness) : { ranked: {}, isComplete: true };
+  const text = modelIds.length && textQueries.length ? await readLists(db, textQueries, hubness, onTimeout)
+    : { ranked: {}, isComplete: true, leftOut: [] };
   const fused = fuseLists({ ...photo.ranked, ...text.ranked }, isDeep ? Number.POSITIVE_INFINITY : input.limit, input.listWeights);
-  return { fused, isComplete: photo.isComplete && text.isComplete };
+  return { fused, isComplete: photo.isComplete && text.isComplete, leftOut: [...photo.leftOut, ...text.leftOut] };
 }
 
 // One read for the models of every product; each ranking ends cut to the limit
@@ -567,7 +623,7 @@ export function createSearchService(db: PrismaClient, embedder: QueryEmbedder, p
   { hubness, textVariant }: SearchCandidate = {}, checker?: FeatureChecker): SearchService {
   const categories = loadTaxonomy().entries;
   return {
-    async search(input, signal, onPaid) {
+    async search(input, signal, onPaid, onListTimeout = () => undefined) {
       const started = performance.now();
       const spends = new SearchSpends(input.model, onPaid);
       const [freshRuns, filters] = await Promise.all([readFreshRuns(db), resolveFilters(db, input.filters)]);
@@ -584,7 +640,7 @@ export function createSearchService(db: PrismaClient, embedder: QueryEmbedder, p
         inputLists.length ? readQuery(embedder, parser, searched, inputLists, hits.length > 0, categories, signal, spends)
           : { vectorSets: [{}], conditions: [NO_CONDITIONS], queryParse: null, lists: inputLists, namedCategories: [],
             phrases: [undefined], isRefined: false },
-        listScans(db, candidates, listRows, [...new Set(inputLists.map(kindOf))]),
+        listScans(db, candidates, listRows, [...new Set(inputLists.map(kindOf))], exactMaxRows, onListTimeout),
       ]);
       // The reference photo's lists go with the first product alone
       const demotion = input.demotion ?? DEFAULT_DEMOTION;
@@ -601,7 +657,7 @@ export function createSearchService(db: PrismaClient, embedder: QueryEmbedder, p
       const rankings = await Promise.all(vectorSets.map((vectors, index) => (isRefined && !index ? readRefinedRanking : readRanking)(db,
         nearestQueries(index ? lists.filter((name) => name.startsWith("text-")) : lists, vectors, candidates, listRows, scans),
         input, lift > 1 || isSinking || isDemoting(conditions[index] ?? NO_CONDITIONS, demotion) || Boolean(passAsked[index]) || hasTraits,
-        hubness?.model === input.model ? hubness : undefined)));
+        hubness?.model === input.model ? hubness : undefined, onListTimeout)));
       const lifted = lift > 1 ? await Promise.all(rankings.map((ranking) => liftNamedCategories(db, ranking, liftCodes, lift))) : rankings;
       const sunk = isSinking ? await sinkRankings(db, lifted, liftCodes) : lifted;
       const voted = await Promise.all(sunk.map(async (ranking, index) => {
@@ -629,6 +685,8 @@ export function createSearchService(db: PrismaClient, embedder: QueryEmbedder, p
       // for the screen's order (src/search/color-photos.ts); it moves nothing
       const cardPhotos = await readCardPhotos(db, cardFirstVariants(fused, variants, colors), cardGroupVariants(fused, variants));
       const hasCloseMatch = hasCloseText(input.model, rankings.map(({ fused: each }) => each), !hits.length && canTellCloseness(input, queryParse));
+      // A list a timeout left out was not searched, as one the settings turn off: the confidence is of the lists read
+      const leftOut = new Set(rankings.flatMap((ranking) => ranking.leftOut));
       return {
         model: input.model, lists, isComplete: rankings.every((ranking) => ranking.isComplete),
         hasCloseMatch,
@@ -637,7 +695,8 @@ export function createSearchService(db: PrismaClient, embedder: QueryEmbedder, p
         spends: spends.list(),
         featureChecks: checks,
         results: assembleResults(fused, models, variants, photos, conditionMatches(fused, conditions, facts),
-          measuredQuery(input.model, input.text, lists, queryParse, hasCloseMatch), { colors, photos: cardPhotos }),
+          measuredQuery(input.model, input.text, lists.filter((name) => !leftOut.has(name)), queryParse, hasCloseMatch),
+          { colors, photos: cardPhotos }),
       };
     },
 

@@ -6,11 +6,13 @@ import { BudgetReached } from "../embeddings/batch.js";
 import type { EmbeddingProvider } from "../embeddings/provider.js";
 import { Prisma, type PrismaClient } from "../generated/prisma/client.js";
 import { NO_CONDITIONS } from "./conditions.js";
-import { ModelNotConfigured } from "./errors.js";
+import { ModelNotConfigured, SearchTimedOut } from "./errors.js";
 import type { QueryParse, QueryParser } from "./query-parse.js";
 import type { Conditions } from "./query-parse-contract.js";
 import { searchInput, type SearchInput } from "./request.js";
-import { canTellCloseness, createSearchService, DailyBudget, exactMaxRows, QueryEmbedder, type SearchResponse } from "./search.js";
+import {
+  canTellCloseness, createSearchService, DailyBudget, exactMaxRows, type ListTimeout, QueryEmbedder, type SearchResponse,
+} from "./search.js";
 import type { VectorSpend } from "./spends.js";
 import { EXACT_MAX_ROWS } from "./store.js";
 
@@ -198,10 +200,11 @@ describe("QueryEmbedder", () => {
 
   // A database that knows the source axpol, answers the code lookup with these rows and each count of candidates with
   // this many or this error (by the count's table), records the queries of the lists, and finds this many nearest
-  // rows for a list, at most its LIMIT, or fails an exact list with exactError
+  // rows for a list, at most its LIMIT, or fails an exact list with exactError and a list of a kind through the index
+  // with that kind's indexErrors
   function categoryDb(rows: { code: string; categoryId: number | null }[],
     candidates: ByKind<number | Error> = { photo: 0, text: 0 }, found: ByKind<number> = { photo: 0, text: 0 },
-    exactError?: Error) {
+    exactError?: Error, indexErrors: Partial<ByKind<Error>> = {}) {
     const nearest: Prisma.Sql[] = [];
     const counts: Prisma.Sql[] = [];
     const kindOf = (query: Prisma.Sql) => (query.sql.includes("FROM photo_embedding") ? "photo" : "text");
@@ -219,6 +222,8 @@ describe("QueryEmbedder", () => {
         if (!query.sql.includes("AS distance")) return Promise.resolve([]);
         nearest.push(query);
         if (exactError && query.sql.includes("MATERIALIZED")) return Promise.reject(exactError);
+        const indexError = query.sql.includes("MATERIALIZED") ? undefined : indexErrors[kindOf(query)];
+        if (indexError) return Promise.reject(indexError);
         const limit = Number(query.values.at(-1));
         return Promise.resolve(Array.from({ length: Math.min(found[kindOf(query)], limit) }, (_, index) => ({
           modelId: index + 1, photoId: index + 1, imageSha256: `${index}`, distance: 0.1,
@@ -235,6 +240,14 @@ describe("QueryEmbedder", () => {
   const search = (db: PrismaClient, filters: SearchInput["filters"] = { sharedCategories: ["drinkware"] }) =>
     createSearchService(db, embedder()).search(searchInput({ text: "mug", limit: 24, filters }), AbortSignal.timeout(1000));
   const isExact = (query: Prisma.Sql | undefined) => query?.sql.includes("MATERIALIZED");
+  // The search of `search`, or of another query, with the timeouts of its lists it tells of
+  function searchTelling(db: PrismaClient, input: Partial<SearchInput> = {}) {
+    const told: ListTimeout[] = [];
+    const response = createSearchService(db, embedder()).search(
+      searchInput({ text: "mug", limit: 24, filters: { sharedCategories: ["drinkware"] }, ...input }), AbortSignal.timeout(1000),
+      undefined, (timeout) => told.push(timeout));
+    return { told, response };
+  }
 
   it("fetches the same rows for any limit: a limit only cuts the ranking, so it keeps the order", async () => {
     const rowsFor = async (limit: number) => {
@@ -299,22 +312,70 @@ describe("QueryEmbedder", () => {
 
   it("reads an exact list past its timeout through the index, and fails on any other error", async () => {
     const { db, nearest } = categoryDb(drinkware, { photo: 5, text: EXACT_MAX_ROWS + 1 }, { photo: 5, text: 100 }, timedOut);
-    const response = await search(db);
+    const { told, response } = searchTelling(db);
+    // The photo list through the index found 5 of its 288 rows
+    expect((await response).isComplete).toBe(false);
     expect(nearest.map((query) => [query.sql.includes("FROM photo_embedding"), isExact(query)]))
       .toEqual([[true, true], [false, false], [true, false]]);
-    // The photo list through the index found 5 of its 288 rows
-    expect(response.isComplete).toBe(false);
+    expect(told).toEqual([{ list: "text-photo", query: "exact", outcome: "index" }]);
     const lost = new Error("connection lost");
     await expect(search(categoryDb(drinkware, { photo: 5, text: 5 }, { photo: 5, text: 5 }, lost).db)).rejects.toBe(lost);
   });
 
   it("leaves a list to the index when its count runs past its timeout, and fails on any other error", async () => {
     const { db, nearest } = categoryDb(drinkware, { photo: timedOut, text: 5 }, { photo: 288, text: 5 });
-    const response = await search(db);
+    const { told, response } = searchTelling(db);
+    expect((await response).isComplete).toBe(true);
     expect(nearest.map(isExact)).toEqual([false, true]);
-    expect(response.isComplete).toBe(true);
+    expect(told).toEqual([{ list: "photo", query: "count", outcome: "index" }]);
     const lost = new Error("connection lost");
     await expect(search(categoryDb(drinkware, { photo: lost, text: 5 }).db)).rejects.toBe(lost);
+  });
+
+  it("answers without a list beside the leading one that runs past its timeout through the index, and tells of it", async () => {
+    // A text alone: its photo list through the index, its text list exact and leading
+    const text = categoryDb([], { photo: 1_441, text: 500 }, { photo: 288, text: 5 }, undefined, { photo: timedOut });
+    const byText = searchTelling(text.db, { filters: {} });
+    const answer = await byText.response;
+    expect(answer.isComplete).toBe(false);
+    expect(answer.lists).toEqual(["text-photo", "text-text"]);
+    expect(byText.told).toEqual([{ list: "text-photo", query: "index", outcome: "left-out" }]);
+    // A photo alone: the list of the models' texts gives way, the list of the catalogue's photos leads
+    const photo = categoryDb([], { photo: 1_441, text: 501 }, { photo: 288, text: 100 }, undefined, { text: timedOut });
+    const byPhoto = searchTelling(photo.db, { text: undefined, image, filters: {} });
+    expect((await byPhoto.response).isComplete).toBe(false);
+    expect(byPhoto.told).toEqual([{ list: "image-text", query: "index", outcome: "left-out" }]);
+    // An exact list that went to the index and ran past its timeout there too
+    const exact = categoryDb(drinkware, { photo: 5, text: EXACT_MAX_ROWS + 1 }, { photo: 5, text: 100 }, timedOut, { photo: timedOut });
+    const byExact = searchTelling(exact.db);
+    expect((await byExact.response).isComplete).toBe(false);
+    expect(byExact.told).toEqual([
+      { list: "text-photo", query: "exact", outcome: "index" }, { list: "text-photo", query: "index", outcome: "left-out" },
+    ]);
+    // Its text list exact too: the leading list went to the index and answered there, so the photo list is still left out
+    const twice = categoryDb(drinkware, { photo: 5, text: 5 }, { photo: 5, text: 5 }, timedOut, { photo: timedOut });
+    const byBoth = searchTelling(twice.db);
+    expect((await byBoth.response).isComplete).toBe(false);
+    expect(byBoth.told).toContainEqual({ list: "text-photo", query: "index", outcome: "left-out" });
+    expect(byBoth.told).toContainEqual({ list: "text-text", query: "exact", outcome: "index" });
+  });
+
+  it("fails when the leading list runs past its timeout through the index, or no list leads", async () => {
+    // A photo alone under a minimum stock that leaves more candidates than an exact list takes (prod 2026-12-08)
+    const photo = categoryDb([], { photo: EXACT_MAX_ROWS + 1, text: 501 }, { photo: 288, text: 100 }, undefined, { photo: timedOut });
+    const byPhoto = searchTelling(photo.db, { text: undefined, image, filters: { minStock: 30_000 } });
+    await expect(byPhoto.response).rejects.toThrow(SearchTimedOut);
+    expect(byPhoto.told).toEqual([{ list: "image-photo", query: "index", outcome: "failed" }]);
+    // A text alone, its text list through the index
+    const text = categoryDb([], { photo: 1_441, text: 501 }, { photo: 288, text: 100 }, undefined, { text: timedOut });
+    const byText = searchTelling(text.db, { filters: {} });
+    await expect(byText.response).rejects.toThrow(SearchTimedOut);
+    expect(byText.told).toEqual([{ list: "text-text", query: "index", outcome: "failed" }]);
+    // The settings turned the text's list of texts off: what is left never answered alone
+    const alone = categoryDb([], { photo: 1_441, text: 500 }, { photo: 288, text: 5 }, undefined, { photo: timedOut });
+    const byOne = searchTelling(alone.db, { filters: {}, offLists: ["text-text"] });
+    await expect(byOne.response).rejects.toThrow(SearchTimedOut);
+    expect(byOne.told).toEqual([{ list: "text-photo", query: "index", outcome: "failed" }]);
   });
 
   it("ranks either kind of list exactly up to the most candidates under a category or a mark", () => {

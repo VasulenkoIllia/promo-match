@@ -187,7 +187,9 @@ function print(response: SearchResponse): void {
       ? `  features: ${check.model} checked ${check.checked}, ${check.fits} fit, ${check.against} against`
       : `  features: not checked, ${check.model} unavailable (${check.reason}): ${check.message}`);
   }
-  if (!response.isComplete) console.log("  may be incomplete: a list through the index stopped short of its rows");
+  if (!response.isComplete) {
+    console.log("  may be incomplete: a list through the index stopped short of its rows, or ran past its timeout and was left out");
+  }
   for (const result of response.results) {
     const lists = Object.entries(result.lists).map(([name, list]) => `${name} #${list.rank} ${list.similarity.toFixed(3)}`);
     const name = (result.name ?? "").slice(0, NAME_CHARS);

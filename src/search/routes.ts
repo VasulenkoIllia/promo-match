@@ -12,7 +12,8 @@
 // could be read (owner's decision 2026-12-01).
 // Behind the login, registered in the signed-in scope of src/app.ts. A user's paid searches are limited per minute on top
 // of the daily budgets. The body and the reference photo are never logged: Fastify's request line has no body
-// (src/app.ts, requestLine), and an error's message is logged without long base64.
+// (src/app.ts, requestLine), and an error's message is logged without long base64. Of the body a search's line has the
+// filters by their codes and numbers (loggedFilters) and the settings changed, never the text or a photo.
 import { randomUUID } from "node:crypto";
 import type { FastifyInstance } from "fastify";
 import { RateLimiter } from "../auth/rate-limit.js";
@@ -27,9 +28,11 @@ import type { QueryParse } from "./query-parse.js";
 import {
   parseSearchBody, SEARCH_BODY_LIMIT_BYTES, type SearchBody, searchBodySchema, type SearchInput, searchSettingsOf,
 } from "./request.js";
-import type { SearchResponse, SearchService } from "./search.js";
+import { DEFAULT_SCOPE } from "./scope.js";
+import type { ListTimeout, SearchResponse, SearchService } from "./search.js";
 import { changedSettings, CODE_DEFAULT_SETTINGS } from "./settings.js";
 import type { SearchSettingsService } from "./settings-store.js";
+import type { SearchFilters } from "./store.js";
 
 // Claude's reading of the text (up to 10 s, src/search/query-parse.ts), then the embedding provider's call with its
 // retries (30 s); past this the client gets 504 rather than a hanging request
@@ -82,13 +85,28 @@ interface LoggedSearch {
   isParseRejected: boolean;
 }
 
-export function loggedSearch(response: SearchResponse): LoggedSearch {
+// The filters by their codes and numbers, enough to run the search again without the database's log (owner's decision
+// 2026-12-08): the schema holds each to a pattern, a list or a range (src/search/request.ts). A supplier's category
+// paths are strings of any content, so only their count. Every filter is named here: one added to the search does not
+// compile until it is. Nothing of the text or the photo.
+export function loggedFilters(filters: SearchFilters): Record<keyof SearchFilters, unknown> {
+  const { scope = DEFAULT_SCOPE, sources, categories, sharedCategories, minStock, offers, volumeMl, materials, sizeCm } = filters;
+  return { scope, sources, categories: categories?.length, sharedCategories, minStock, offers, volumeMl, materials, sizeCm };
+}
+
+// listTimeouts: the queries of its lists that ran past their timeouts (src/search/search.ts, ListTimeout), each a
+// warning: the search answered, and the database was slow
+export function loggedSearch(response: SearchResponse, listTimeouts: ListTimeout[] = []): LoggedSearch {
   const parse = response.queryParse;
   const logged = { model: response.model, lists: response.lists, results: response.results.length,
-    isComplete: response.isComplete, queryParse: loggedParse(parse), featureChecks: response.featureChecks.map(loggedCheck),
-    tookMs: response.tookMs };
+    isComplete: response.isComplete, ...(listTimeouts.length ? { listTimeouts } : {}), queryParse: loggedParse(parse),
+    featureChecks: response.featureChecks.map(loggedCheck), tookMs: response.tookMs };
+  const isLeftOut = listTimeouts.some(({ outcome }) => outcome === "left-out");
   const warnings = [
-    ...(response.isComplete ? [] : ["a list through the index stopped short, the results may be incomplete"]),
+    ...(isLeftOut ? ["a list ran past its timeout and was left out, the results may be incomplete"] : []),
+    ...(response.isComplete || isLeftOut ? [] : ["a list through the index stopped short, the results may be incomplete"]),
+    ...(listTimeouts.some(({ outcome }) => outcome === "index")
+      ? ["a count or an exact list ran past its timeout, the list went through the index"] : []),
     ...(parse?.status === "unavailable" ? ["the text was not parsed and went as it is"] : []),
     ...(response.featureChecks.some((check) => check.status === "unavailable") ? ["a feature check failed, its order stayed"] : []),
   ];
@@ -106,10 +124,14 @@ export function browserAnswer(response: SearchResponse) {
   };
 }
 
-function loggedFailure(error: unknown, input: SearchInput | undefined, statusCode: number): Record<string, unknown> {
+// input unset: the body was refused before it was read, so nothing of it is known. listTimeouts: what the lists' queries
+// had run past by the failure, the one that failed the search among them
+export function loggedFailure(error: unknown, input: SearchInput | undefined, statusCode: number,
+  listTimeouts: ListTimeout[] = []): Record<string, unknown> {
   const message = error instanceof Error ? error.message : String(error);
   return {
     statusCode, model: input?.model, hasText: Boolean(input?.text), hasImage: Boolean(input?.image),
+    filters: input && loggedFilters(input.filters), ...(listTimeouts.length ? { listTimeouts } : {}),
     error: { type: error instanceof Error ? error.name : typeof error, message: message.replace(LOGGED_BASE64, "<base64>") },
   };
 }
@@ -141,6 +163,8 @@ export function registerSearchRoutes(app: FastifyInstance, service: SearchServic
     let input: SearchInput | undefined;
     // What the search has paid so far, as it pays (src/search/spends.ts)
     let paid: Spend[] = [];
+    // The lists' queries past their timeouts so far, for the line of a search that answers or fails
+    const listTimeouts: ListTimeout[] = [];
     try {
       const { defaults } = settings ? await settings.read() : { defaults: CODE_DEFAULT_SETTINGS };
       const used = searchSettingsOf(request.body, defaults);
@@ -156,10 +180,13 @@ export function registerSearchRoutes(app: FastifyInstance, service: SearchServic
       const searched = input;
       const response = await service.search(searched, signal, (spends) => {
         paid = spends;
+      }, (timeout) => {
+        listTimeouts.push(timeout);
       });
-      const { logged: loggedResponse, warnings, isParseRejected } = loggedSearch(response);
-      // The settings a user changed for this search, by name and value: nothing of the query
-      const logged = { ...loggedResponse, changedSettings: Object.fromEntries(changed.map((key) => [key, used[key]])) };
+      const { logged: loggedResponse, warnings, isParseRejected } = loggedSearch(response, listTimeouts);
+      // The filters, and the settings a user changed for this search, by name and value: nothing of the query
+      const logged = { ...loggedResponse, filters: loggedFilters(searched.filters),
+        changedSettings: Object.fromEntries(changed.map((key) => [key, used[key]])) };
       if (isParseRejected) request.log.error({ searchId, ...logged }, `search: ${warnings.join("; ")}`);
       else if (warnings.length) request.log.warn({ searchId, ...logged }, `search: ${warnings.join("; ")}`);
       else request.log.info({ searchId, ...logged }, "search");
@@ -181,9 +208,13 @@ export function registerSearchRoutes(app: FastifyInstance, service: SearchServic
       if (!failure) {
         // Fastify logs the error itself under the same reqId
         if (isPaid) request.log.error({ searchId }, "search failed after a paid call");
+        if (listTimeouts.length) {
+          request.log.error({ filters: input && loggedFilters(input.filters), listTimeouts },
+            "search failed after its lists ran past their timeouts");
+        }
         throw error;
       }
-      const logged = { ...(isPaid ? { searchId } : {}), ...loggedFailure(error, input, failure.statusCode) };
+      const logged = { ...(isPaid ? { searchId } : {}), ...loggedFailure(error, input, failure.statusCode, listTimeouts) };
       if (failure.statusCode === CLIENT_ERROR) request.log.warn(logged, "search refused");
       else request.log.error(logged, "search failed");
       return reply.code(failure.statusCode).send({ error: failure.message });
