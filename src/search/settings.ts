@@ -2,7 +2,8 @@
 // that move the order of the results, as switches anyone can read, rather than constants in the code. The admin sets the
 // defaults for everyone (src/search/settings-store.ts), any user may change them for one search, and the journal keeps
 // the settings of each search. A setting holds a level, not a number: the numbers of each level live here, and the
-// defaults give the very search there was before the switches. None of them knows a source. Pure.
+// defaults give the very search there was before the switches, but for a rule the owner had on from its release
+// (isNameMatch). None of them knows a source. Pure.
 import { DEFAULT_CATEGORY_LIFT } from "./category-word.js";
 import { CONDITION_PASS, type ConditionPass } from "./condition-pass.js";
 import type { ListName } from "./rank.js";
@@ -28,6 +29,9 @@ export interface SearchSettings {
   hasImageTextList: boolean;
   hasTextPhotoList: boolean;
   hasTextTextList: boolean;
+  // «Спершу товари з назвою із запиту» (owner's decision 2026-12-09): the models whose names hold the text's rare words go
+  // first, as a code's (src/search/name-match.ts)
+  isNameMatch: boolean;
   // Claude reads the text first (src/search/query-parse.ts)
   isParseQuery: boolean;
   // The second pass over the models whose catalogue confirms what the query asks (src/search/condition-pass.ts)
@@ -54,6 +58,7 @@ const SETTING_VALUES = {
   hasImageTextList: BOOLEANS,
   hasTextPhotoList: BOOLEANS,
   hasTextTextList: BOOLEANS,
+  isNameMatch: BOOLEANS,
   isParseQuery: BOOLEANS,
   isConditionPass: BOOLEANS,
   isFeatureCheck: BOOLEANS,
@@ -70,8 +75,14 @@ export const SETTING_KEYS = Object.keys(SETTING_VALUES) as SettingKey[];
 // loaded before the release may still hold one: it is taken and left unused, neither refused nor logged as unknown.
 const RETIRED_SETTING_VALUES = { isColorFirst: BOOLEANS } as const satisfies Record<string, readonly (string | boolean)[]>;
 
-// The search as it was before the switches: the admin's defaults start from here, and a setting the database does not
-// hold falls back to it
+// What a search ran with before a setting existed, where the code's default is not that: a journal's row saved before the
+// name match lacks the key and ran without it (src/search/settings-quality.ts). The admin's saved row reads the code's
+// default instead, as the owner wanted the rule on for everyone.
+export const BEFORE_ADDED_SETTINGS: Partial<SearchSettings> = { isNameMatch: false };
+
+// The search as it was before the switches, with the name match on (the owner's choice of 2026-12-09: on by default, a
+// switch to turn it off): the admin's defaults start from here, and a setting the database does not hold falls back to it,
+// so the admin's saved row of before turns it on too
 export const CODE_DEFAULT_SETTINGS: SearchSettings = {
   photoOrder: "mixed",
   photoText: "separate",
@@ -79,6 +90,7 @@ export const CODE_DEFAULT_SETTINGS: SearchSettings = {
   hasImageTextList: true,
   hasTextPhotoList: true,
   hasTextTextList: true,
+  isNameMatch: true,
   isParseQuery: true,
   isConditionPass: false,
   isFeatureCheck: false,
@@ -191,6 +203,7 @@ export interface SettingsInput {
   isPhotoRefine?: boolean;
   isOtherTypeSink?: boolean;
   isFeatureCheck?: boolean;
+  isNameMatch?: boolean;
 }
 
 function isDefaultTuning(tuning: SearchTuning): boolean {
@@ -198,7 +211,7 @@ function isDefaultTuning(tuning: SearchTuning): boolean {
 }
 
 // A field at the search's own default is left out, so a search with the code's defaults gets the very input it got
-// before the switches. hasText: the query has a text (src/search/request.ts, hasQueryText), for «Авто».
+// before the switches, and isNameMatch. hasText: the query has a text (src/search/request.ts, hasQueryText), for «Авто».
 export function settingsInput(settings: SearchSettings, hasText: boolean): SettingsInput {
   const tuning: SearchTuning = {
     textCategoryLift: TEXT_CATEGORY_LIFTS[settings.categoryLift], colorLift: COLOR_LIFTS[settings.colorLift],
@@ -218,5 +231,6 @@ export function settingsInput(settings: SearchSettings, hasText: boolean): Setti
     ...(settings.photoText === "refine" ? { isPhotoRefine: true } : {}),
     ...(settings.isOtherTypeSink ? { isOtherTypeSink: true } : {}),
     ...(settings.isFeatureCheck ? { isFeatureCheck: true } : {}),
+    ...(settings.isNameMatch ? { isNameMatch: true } : {}),
   };
 }

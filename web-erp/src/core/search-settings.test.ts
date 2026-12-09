@@ -7,7 +7,7 @@ import { wordsIn } from "./words-fixture";
 
 const defaults: SearchSettings = {
   photoOrder: "mixed", photoText: "separate", isAllModelPhotos: false, hasImageTextList: true, hasTextPhotoList: true,
-  hasTextTextList: true, isParseQuery: true, isConditionPass: false, isFeatureCheck: false, colorLift: "weak",
+  hasTextTextList: true, isNameMatch: true, isParseQuery: true, isConditionPass: false, isFeatureCheck: false, colorLift: "weak",
   categoryLift: "weak", isOtherTypeSink: false, isExclusionSink: true,
 };
 

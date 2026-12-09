@@ -5,7 +5,7 @@
 // decision 2026-12-09, docs/decisions.md): the places count them as any other. Pure: the reads and the printing are in
 // scripts/settings-quality.ts.
 import {
-  changedSettings, CODE_DEFAULT_SETTINGS, mergeSettings, type SearchSettings, type SettingKey, SETTING_KEYS,
+  BEFORE_ADDED_SETTINGS, changedSettings, CODE_DEFAULT_SETTINGS, mergeSettings, type SearchSettings, type SettingKey, SETTING_KEYS,
   storedSettings,
 } from "./settings.js";
 
@@ -96,9 +96,10 @@ function addAnswer(answers: IncompleteAnswers, { isComplete, hasLeftOutList, gra
   if (grades) answers.leftOutGraded += 1;
 }
 
-// A row's settings over the code's defaults, so a key a later release added reads as its default
+// A row's settings over the code's defaults, so a key a later release added reads as the search ran before it: its
+// default, or the value of BEFORE_ADDED_SETTINGS where the default changed the search
 function fullSettings(json: unknown): SearchSettings {
-  return mergeSettings(CODE_DEFAULT_SETTINGS, storedSettings(json).settings);
+  return mergeSettings(CODE_DEFAULT_SETTINGS, BEFORE_ADDED_SETTINGS, storedSettings(json).settings);
 }
 
 // The variants with the most graded searches first
@@ -142,7 +143,7 @@ export function qualityLines(variants: VariantQuality[]): string[] {
   return variants.flatMap((variant, index) => {
     const label = variant.changed.length
       ? variant.changed.map((key) => `${key} ${String(variant.settings[key])}`).join(", ")
-      : "the code's defaults, the search of before the switches";
+      : "the code's defaults";
     const kinds = SEARCH_KINDS.filter((kind) => kind === "all" || variant.places[kind].searches > 0);
     return [`variant ${index + 1}: ${label}`, ...kinds.map((kind) => placesLine(kind, variant.places[kind])),
       answersLine(variant.incomplete)];

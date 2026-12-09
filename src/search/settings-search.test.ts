@@ -44,6 +44,9 @@ interface Catalogue {
   inCategory?: number[];
   // The models any shared category maps; inCategory when left out
   mapped?: number[];
+  // The suppliers' models by name, for the name match (src/search/name-match.ts); every one passes the filters. "failing":
+  // the read of the names fails
+  names?: Record<number, string> | "failing";
 }
 
 // The models a list is held to (src/search/store.ts, filters.modelIds): the one array of numbers among the values
@@ -54,7 +57,7 @@ function heldTo(sql: string, values: unknown[]): number[] | undefined {
 
 // A database whose nearest queries find the catalogue's lists, and which knows its models' colours, materials and the
 // category drinkware.mugs (id 4)
-function fakeDb({ lists, colors = {}, materials = {}, volumes = {}, inCategory = [], mapped = inCategory }: Catalogue): PrismaClient {
+function fakeDb({ lists, colors = {}, materials = {}, volumes = {}, inCategory = [], mapped = inCategory, names = {} }: Catalogue): PrismaClient {
   const ids = [...new Set(Object.values(lists).flat())];
   const nearest = (sql: string, values: unknown[]) => {
     const isPhoto = sql.includes("FROM photo_embedding");
@@ -85,6 +88,11 @@ function fakeDb({ lists, colors = {}, materials = {}, volumes = {}, inCategory =
     if (sql.includes("AS description")) {
       return ids.map((modelId) => ({ modelId, name: `Mug ${modelId}`, description: null, materials: [], volumeMl: null, colors: [] }));
     }
+    if (sql.includes('AS "names"')) {
+      if (names === "failing") throw new Error("connection lost");
+      return Object.entries(names).map(([modelId, name]) => ({ modelId: Number(modelId), names: [name], descriptions: [] }));
+    }
+    if (sql.includes("SELECT m.id FROM product_model m JOIN source s")) return (heldTo(sql, values) ?? []).map((id) => ({ id }));
     return [];
   };
   return {
@@ -192,6 +200,37 @@ describe("the lists", () => {
     await expect(search.response).rejects.toThrow("the search settings turn off every list of this query: text-photo, text-text");
     expect(search.provider.calls).toEqual([]);
     expect(search.texts).toEqual([]);
+  });
+});
+
+describe("«Спершу товари з назвою із запиту»", () => {
+  const named: Catalogue = { lists: { textText: [2, 3, 1], textPhoto: [3, 2, 1] }, names: { 1: "Bavary mug", 2: "Thermo mug", 3: "Lumbar mug" } };
+
+  it("puts the model the text names first by default, and leaves the lists' order when off", async () => {
+    expect(await idsOf(run(named, { text: "кружка Bavary" }))).toEqual([1, 2, 3]);
+    expect(await idsOf(run(named, { text: "кружка Bavary" }, { isNameMatch: false }))).toEqual([2, 3, 1]);
+  });
+
+  it("moves nothing for a text that names no model, a photo alone or a text beside a photo", async () => {
+    expect(await idsOf(run(named, { text: "кружка" }))).toEqual([2, 3, 1]);
+    expect(await idsOf(run({ ...named, lists: { imagePhoto: [2, 1] } }, { image }))).toEqual([2, 1]);
+    const beside = { ...named, lists: { ...named.lists, imagePhoto: [2, 3], imageText: [2, 3] } };
+    expect((await idsOf(run(beside, { text: "кружка Bavary", image })))[0]).not.toBe(1);
+  });
+
+  it("keeps the lists of a model named from past the limit", async () => {
+    const many = Array.from({ length: 30 }, (_, index) => index + 1);
+    const { response } = run({ lists: { textText: many, textPhoto: many }, names: { 30: "Bavary mug", 1: "Thermo mug" } }, { text: "Bavary" });
+    const [first] = (await response).results;
+    expect(first?.modelId).toBe(30);
+    expect(first?.lists["text-text"]?.rank).toBe(30);
+    expect((await response).results).toHaveLength(24);
+  });
+
+  it("goes on in the lists' order when the read of the names fails, and says why", async () => {
+    const { response } = run({ ...named, names: "failing" }, { text: "кружка Bavary" });
+    expect((await response).results.map((result) => result.modelId)).toEqual([2, 3, 1]);
+    expect((await response).nameMatchFailure).toBe("connection lost");
   });
 });
 

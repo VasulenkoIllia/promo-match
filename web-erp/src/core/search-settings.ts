@@ -12,6 +12,7 @@ export interface SearchSettings {
   hasImageTextList: boolean;
   hasTextPhotoList: boolean;
   hasTextTextList: boolean;
+  isNameMatch: boolean;
   isParseQuery: boolean;
   isConditionPass: boolean;
   isFeatureCheck: boolean;
@@ -31,6 +32,7 @@ export const SETTING_CHOICES: { [Key in SettingKey]: SearchSettings[Key] extends
   hasImageTextList: null,
   hasTextPhotoList: null,
   hasTextTextList: null,
+  isNameMatch: null,
   isParseQuery: null,
   isConditionPass: null,
   isFeatureCheck: null,

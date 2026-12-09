@@ -109,6 +109,7 @@ export function loggedSearch(response: SearchResponse, listTimeouts: ListTimeout
       ? ["a count or an exact list ran past its timeout, the list went through the index"] : []),
     ...(parse?.status === "unavailable" ? ["the text was not parsed and went as it is"] : []),
     ...(response.featureChecks.some((check) => check.status === "unavailable") ? ["a feature check failed, its order stayed"] : []),
+    ...(response.nameMatchFailure === undefined ? [] : [`the name match failed, the order went without it: ${response.nameMatchFailure}`]),
   ];
   return { logged, warnings, isParseRejected: parse?.status === "unavailable" && parse.reason === "rejected" };
 }

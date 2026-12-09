@@ -26,6 +26,8 @@ import {
   rankTextHits,
 } from "./rank.js";
 import { ModelNotConfigured, SearchInputError, SearchTimedOut } from "./errors.js";
+import { withNameHits } from "./name-match.js";
+import { NameIndexCache, NO_NAME_MATCH, readNameMatch } from "./name-match-store.js";
 import { sinkOtherTypes } from "./other-types.js";
 import { correctHubs, type Hubness } from "./hubness.js";
 import { type QueryParse, type QueryParser } from "./query-parse.js";
@@ -211,6 +213,9 @@ export interface SearchResponse {
   // Claude's check of the features of each product's first models (src/search/feature-check.ts); empty when the setting
   // is off or no product has a phrase
   featureChecks: FeatureCheck[];
+  // The name match's read failed and the order went without it (src/search/name-match-store.ts): the server's own, for
+  // the log
+  nameMatchFailure?: string;
   results: SearchResult[];
 }
 
@@ -622,11 +627,17 @@ function passCandidates(candidates: CandidateQuery, ranking: ProductRanking, isR
 export function createSearchService(db: PrismaClient, embedder: QueryEmbedder, parser?: TextParser,
   { hubness, textVariant }: SearchCandidate = {}, checker?: FeatureChecker): SearchService {
   const categories = loadTaxonomy().entries;
+  const names = new NameIndexCache();
   return {
     async search(input, signal, onPaid, onListTimeout = () => undefined) {
       const started = performance.now();
       const spends = new SearchSpends(input.model, onPaid);
       const [freshRuns, filters] = await Promise.all([readFreshRuns(db), resolveFilters(db, input.filters)]);
+      // The setting «Спершу товари з назвою із запиту» reads the text as typed, codes and all (src/search/name-match.ts).
+      // Not beside a photo: there the photo decides or the text only refines what it found, and it was not measured.
+      // Read beside the codes, the reading and the vectors: the first search after an import builds the index.
+      const nameText = input.isNameMatch && input.image === undefined ? input.text : undefined;
+      const nameMatch = nameText === undefined ? Promise.resolve(NO_NAME_MATCH) : readNameMatch(db, names, nameText, filters, freshRuns);
       const { text, hits } = await readNamedCodes(db, input, filters, freshRuns);
       const searched: SearchInput = { ...input, text };
       const inputLists = searchedLists(searched, hits.length > 0);
@@ -636,11 +647,13 @@ export function createSearchService(db: PrismaClient, embedder: QueryEmbedder, p
       };
       const listRows = input.isAllPhotos ? ALL_PHOTOS_LIST_ROWS : LIST_ROWS;
       // The candidates are counted while the query is read and embedded; codes alone leave nothing to read
-      const [{ vectorSets, conditions, queryParse, lists, namedCategories, phrases, isRefined }, scans] = await Promise.all([
+      const [{ vectorSets, conditions, queryParse, lists, namedCategories, phrases, isRefined }, scans,
+        { modelIds: nameIds, failure: nameMatchFailure }] = await Promise.all([
         inputLists.length ? readQuery(embedder, parser, searched, inputLists, hits.length > 0, categories, signal, spends)
           : { vectorSets: [{}], conditions: [NO_CONDITIONS], queryParse: null, lists: inputLists, namedCategories: [],
             phrases: [undefined], isRefined: false },
         listScans(db, candidates, listRows, [...new Set(inputLists.map(kindOf))], exactMaxRows, onListTimeout),
+        nameMatch,
       ]);
       // The reference photo's lists go with the first product alone
       const demotion = input.demotion ?? DEFAULT_DEMOTION;
@@ -656,7 +669,9 @@ export function createSearchService(db: PrismaClient, embedder: QueryEmbedder, p
       const isSinking = Boolean(input.isOtherTypeSink) && liftCodes.length > 0;
       const rankings = await Promise.all(vectorSets.map((vectors, index) => (isRefined && !index ? readRefinedRanking : readRanking)(db,
         nearestQueries(index ? lists.filter((name) => name.startsWith("text-")) : lists, vectors, candidates, listRows, scans),
-        input, lift > 1 || isSinking || isDemoting(conditions[index] ?? NO_CONDITIONS, demotion) || Boolean(passAsked[index]) || hasTraits,
+        // Deep for a name match too: a model it puts first keeps its lists and photos from past the limit
+        input, lift > 1 || isSinking || isDemoting(conditions[index] ?? NO_CONDITIONS, demotion) || Boolean(passAsked[index]) || hasTraits
+          || nameIds.length > 0,
         hubness?.model === input.model ? hubness : undefined, onListTimeout)));
       const lifted = lift > 1 ? await Promise.all(rankings.map((ranking) => liftNamedCategories(db, ranking, liftCodes, lift))) : rankings;
       const sunk = isSinking ? await sinkRankings(db, lifted, liftCodes) : lifted;
@@ -673,7 +688,8 @@ export function createSearchService(db: PrismaClient, embedder: QueryEmbedder, p
       const { rankings: checked, checks } = checker && input.isFeatureCheck
         ? await checkFeatures(db, checker, demoted, phrases, unwantedOf(conditions, tuning), signal, (check) => spends.addCheck(check))
         : { rankings: demoted, checks: [] };
-      const fused = withCodeHits(interleave(checked, input.limit), hits, input.limit);
+      const fused = withCodeHits(withNameHits(interleave(checked, nameIds.length ? Number.POSITIVE_INFINITY : input.limit), nameIds),
+        hits, input.limit);
       const modelIds = fused.map((model) => model.modelId);
       // The facts come after the order is settled: they fill the cards and move nothing
       const [models, variants, photos, facts] = await Promise.all([
@@ -684,7 +700,7 @@ export function createSearchService(db: PrismaClient, embedder: QueryEmbedder, p
       // The cards show first the variant a code named, else the colour the text names, and give the photo of each colour
       // for the screen's order (src/search/color-photos.ts); it moves nothing
       const cardPhotos = await readCardPhotos(db, cardFirstVariants(fused, variants, colors), cardGroupVariants(fused, variants));
-      const hasCloseMatch = hasCloseText(input.model, rankings.map(({ fused: each }) => each), !hits.length && canTellCloseness(input, queryParse));
+      const hasCloseMatch = hasCloseText(input.model, rankings.map(({ fused: each }) => each), !hits.length && !nameIds.length && canTellCloseness(input, queryParse));
       // A list a timeout left out was not searched, as one the settings turn off: the confidence is of the lists read
       const leftOut = new Set(rankings.flatMap((ranking) => ranking.leftOut));
       return {
@@ -694,6 +710,7 @@ export function createSearchService(db: PrismaClient, embedder: QueryEmbedder, p
         tookMs: Math.round(performance.now() - started),
         spends: spends.list(),
         featureChecks: checks,
+        ...(nameMatchFailure === undefined ? {} : { nameMatchFailure }),
         results: assembleResults(fused, models, variants, photos, conditionMatches(fused, conditions, facts),
           measuredQuery(input.model, input.text, lists.filter((name) => !leftOut.has(name)), queryParse, hasCloseMatch),
           { colors, photos: cardPhotos }),

@@ -19,7 +19,7 @@ describe("parseSearchBody", () => {
   it("takes a text with the defaults and squeezes its spaces", () => {
     expect(parseSearchBody({ text: "  red   mug \n" })).toEqual({
       text: "red mug", image: undefined, model: DEFAULT_SEARCH_MODEL, limit: 24, parseQuery: true, matchCodes: true, conditionPass: null,
-      filters: {},
+      isNameMatch: true, filters: {},
     });
   });
 

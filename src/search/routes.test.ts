@@ -207,6 +207,12 @@ describe("loggedSearch", () => {
     expect(checked.isParseRejected).toBe(false);
   });
 
+  it("warns of a name match that failed, and the browser never gets its message", () => {
+    const failed = { ...empty, nameMatchFailure: "connection lost" };
+    expect(loggedSearch(failed).warnings).toEqual(["the name match failed, the order went without it: connection lost"]);
+    expect(browserAnswer(failed)).not.toHaveProperty("nameMatchFailure");
+  });
+
   it("logs the timeouts of the lists and warns of each kind, an answer without them as before", () => {
     expect(loggedSearch(empty).logged).not.toHaveProperty("listTimeouts");
     const stopped = loggedSearch({ ...empty, isComplete: false });

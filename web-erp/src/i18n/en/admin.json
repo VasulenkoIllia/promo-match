@@ -86,7 +86,7 @@
     "save": "Save defaults",
     "saved": "Saved.",
     "codeDefaults": "As before the switches",
-    "codeDefaultsHint": "Sets everything the way the search worked before the switches. Save to apply.",
+    "codeDefaultsHint": "Sets everything the way the search worked before the switches, but leaves «Products named in the query first» on. Save to apply.",
     "noTextList": "With these defaults a search by text alone will not work: both text searches are off. It can only find a product by its code.",
     "changed": "changed",
     "searchLoadFailed": "I cannot load the settings: the search runs with the defaults.",
@@ -117,6 +117,10 @@
       "hasTextTextList": {
         "name": "Search by text among product descriptions",
         "hint": "Compare the query text with the product descriptions in the catalogue."
+      },
+      "isNameMatch": {
+        "name": "Products named in the query first",
+        "hint": "When the query holds a rare word of a product name, such as a brand or a model name (Bavary), up to three products with that name go first, as with a code match. Common words such as mug or blue do not change the order."
       },
       "isParseQuery": {
         "name": "Read the query with AI",

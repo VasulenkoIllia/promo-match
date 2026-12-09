@@ -102,6 +102,9 @@ export interface SearchInput {
   isOtherTypeSink?: boolean;
   // Claude checks the features of the first models against the text (the setting isFeatureCheck)
   isFeatureCheck?: boolean;
+  // The models the text names by their name go first, after those of a code (the setting isNameMatch,
+  // src/search/name-match.ts)
+  isNameMatch?: boolean;
 }
 
 // The filters of a search, the catalogue's too (src/catalog/request.ts)

@@ -11,8 +11,14 @@ import { DEFAULT_TUNING } from "./tuning.js";
 const changed = (settings: Partial<SearchSettings>, hasText = true) => settingsInput({ ...CODE_DEFAULT_SETTINGS, ...settings }, hasText);
 
 describe("settingsInput", () => {
-  it("gives the code's defaults the very input a search had before the switches", () => {
-    for (const hasText of [false, true]) expect(settingsInput(CODE_DEFAULT_SETTINGS, hasText)).toEqual({ parseQuery: true, conditionPass: null });
+  it("gives the code's defaults the very input a search had before the switches, and the name match", () => {
+    for (const hasText of [false, true]) {
+      expect(settingsInput(CODE_DEFAULT_SETTINGS, hasText)).toEqual({ parseQuery: true, conditionPass: null, isNameMatch: true });
+    }
+  });
+
+  it("turns the name match off, and leaves it out of the input then", () => {
+    expect(changed({ isNameMatch: false })).toEqual({ parseQuery: true, conditionPass: null });
   });
 
   it("weighs the photo-to-photo list by the order asked, whether the query has a text or not", () => {
@@ -39,13 +45,13 @@ describe("settingsInput", () => {
   });
 
   it("lets the photo lists read every photo of a model only when asked", () => {
-    expect(changed({ isAllModelPhotos: true })).toEqual({ parseQuery: true, conditionPass: null, isAllPhotos: true });
+    expect(changed({ isAllModelPhotos: true })).toEqual({ parseQuery: true, conditionPass: null, isNameMatch: true, isAllPhotos: true });
     expect(CODE_DEFAULT_SETTINGS.isAllModelPhotos).toBe(false);
   });
 
   it("turns the reading off and the condition pass on", () => {
-    expect(changed({ isParseQuery: false })).toEqual({ parseQuery: false, conditionPass: null });
-    expect(changed({ isConditionPass: true })).toEqual({ parseQuery: true, conditionPass: CONDITION_PASS });
+    expect(changed({ isParseQuery: false })).toEqual({ parseQuery: false, conditionPass: null, isNameMatch: true });
+    expect(changed({ isConditionPass: true })).toEqual({ parseQuery: true, conditionPass: CONDITION_PASS, isNameMatch: true });
   });
 
   it("sets the colour's lift alone", () => {
@@ -60,9 +66,9 @@ describe("settingsInput", () => {
   });
 
   it("turns each switch of stage 5 on alone, all of them off by default", () => {
-    expect(changed({ photoText: "refine" })).toEqual({ parseQuery: true, conditionPass: null, isPhotoRefine: true });
-    expect(changed({ isOtherTypeSink: true })).toEqual({ parseQuery: true, conditionPass: null, isOtherTypeSink: true });
-    expect(changed({ isFeatureCheck: true })).toEqual({ parseQuery: true, conditionPass: null, isFeatureCheck: true });
+    expect(changed({ photoText: "refine" })).toEqual({ parseQuery: true, conditionPass: null, isNameMatch: true, isPhotoRefine: true });
+    expect(changed({ isOtherTypeSink: true })).toEqual({ parseQuery: true, conditionPass: null, isNameMatch: true, isOtherTypeSink: true });
+    expect(changed({ isFeatureCheck: true })).toEqual({ parseQuery: true, conditionPass: null, isNameMatch: true, isFeatureCheck: true });
     expect(CODE_DEFAULT_SETTINGS).toMatchObject({ photoText: "separate", isOtherTypeSink: false, isFeatureCheck: false });
   });
 
@@ -135,7 +141,7 @@ describe("storedSettings", () => {
 
   it("reads every setting of the code's defaults back as it is", () => {
     expect(storedSettings(JSON.parse(JSON.stringify(CODE_DEFAULT_SETTINGS)))).toEqual({ settings: CODE_DEFAULT_SETTINGS, dropped: [] });
-    expect(SETTING_KEYS).toHaveLength(13);
+    expect(SETTING_KEYS).toHaveLength(14);
     expect(SETTING_KEYS).not.toContain("isColorFirst");
   });
 });
