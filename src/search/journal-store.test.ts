@@ -88,7 +88,8 @@ describe("journalWriter", () => {
     photo: Buffer.from([0xff, 0xd8, 0xff, 0xe0]), photoSizeBytes: 4, morePhotos: [], morePhotoSizes: [], embeddingModel: "gemini-embedding-2/1536",
     filters: { minStock: 10 }, resultLimit: 100, isParseQuery: true, isConditionPass: false,
     settings: { ...CODE_DEFAULT_SETTINGS, photoOrder: "photo-decides" },
-    results: [{ modelId: 7, rank: 1, confidencePercent: 90, photos: 2 }], tookMs: 812,
+    results: [{ modelId: 7, rank: 1, confidencePercent: 90, photos: 2 }], isComplete: false, leftOutLists: ["text-photo"],
+    tookMs: 812,
   };
 
   function writeOf(row: JournalEntry) {

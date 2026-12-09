@@ -192,7 +192,7 @@ export function registerSearchRoutes(app: FastifyInstance, service: SearchServic
       else request.log.info({ searchId, ...logged }, "search");
       await recordCosts(response.spends);
       // A failed write loses the row, not the answer, and says so in the log
-      void journal?.record(() => journalEntry(searchId, userId, searched, response, used)).catch((error: unknown) => {
+      void journal?.record(() => journalEntry(searchId, userId, searched, response, used, listTimeouts)).catch((error: unknown) => {
         request.log.error(journalFailure(searchId, error), "search journal: the search was not written");
       });
       return { searchId, ...browserAnswer(response), settings: used, changedSettings: changed };

@@ -4,7 +4,10 @@ import { type JournalSearch, qualityByVariant, qualityLines } from "./settings-q
 
 const decides = { ...CODE_DEFAULT_SETTINGS, photoOrder: "photo-decides" };
 const row = (settings: unknown, firstExactRank: number | null, grades = 3, hasText = false): JournalSearch =>
-  ({ settings, hasPhoto: true, hasText, grades, firstExactRank });
+  ({ settings, hasPhoto: true, hasText, grades, firstExactRank, isComplete: null, hasLeftOutList: false });
+// A search the journal marked: complete, stopped short, or without a list
+const marked = (isComplete: boolean, hasLeftOutList: boolean, grades: number): JournalSearch =>
+  ({ ...row(decides, grades ? 1 : null, grades), isComplete, hasLeftOutList });
 
 describe("qualityByVariant", () => {
   const variants = qualityByVariant([
@@ -28,5 +31,33 @@ describe("qualityByVariant", () => {
     expect(lines[1]).toBe("  all: 4 graded of 4 searches; the first exact first 1 (25%), in the top 3 2 (50%), in the top 10 2 (50%), below 1, no exact 1");
     expect(lines).toContain("variant 2: the code's defaults, the search of before the switches");
     expect(lines.filter((line) => line.startsWith("  text:"))).toEqual([]);
+  });
+
+  it("says the searches of before the mark are not known to be complete or not", () => {
+    expect(variants[0]?.incomplete).toEqual({ marked: 0, incomplete: 0, incompleteGraded: 0, leftOut: 0, leftOutGraded: 0 });
+    expect(qualityLines(variants).filter((line) => line.startsWith("  incomplete answers:")))
+      .toEqual(Array(2).fill("  incomplete answers: not known, the searches are of before the mark"));
+  });
+});
+
+describe("the incomplete answers of a variant", () => {
+  const searches = [
+    row(decides, 1), marked(true, false, 3), marked(true, false, 0), marked(false, false, 2), marked(false, false, 0),
+    marked(false, true, 1), marked(false, true, 0),
+    // A row that names a list left out is incomplete whatever its is_complete says
+    marked(true, true, 1),
+  ];
+  const [variant] = qualityByVariant(searches);
+
+  it("counts those that stopped short or went without a list among the marked searches, graded or not", () => {
+    expect(variant?.incomplete).toEqual({ marked: 7, incomplete: 5, incompleteGraded: 3, leftOut: 3, leftOutGraded: 2 });
+    expect(qualityLines(variant ? [variant] : []).at(-1))
+      .toBe("  incomplete answers: 5 of 7 marked searches, 3 of them graded; without a list 3, 2 of them graded");
+  });
+
+  it("leaves the places as they are: an incomplete answer counts as any other", () => {
+    const places = qualityByVariant(searches.map((search) => ({ ...search, isComplete: null, hasLeftOutList: false })))[0]?.places;
+    expect(variant?.places).toEqual(places);
+    expect(variant?.places.all).toMatchObject({ searches: 8, graded: 5, first: 5 });
   });
 });

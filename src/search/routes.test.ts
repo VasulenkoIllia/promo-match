@@ -433,6 +433,27 @@ describe("the journal of searches", () => {
     });
   });
 
+  it("keeps that an answer went without the list a timeout left out, and that another was complete", async () => {
+    const written: JournalEntry[] = [];
+    const { journal, searchAs } = journalOf((entry) => {
+      written.push(entry);
+      return Promise.resolve();
+    });
+    const withoutList = await searchAs({
+      search: (_input, _signal, _onPaid, onListTimeout) => {
+        onListTimeout?.({ list: "text", query: "count", outcome: "index" });
+        onListTimeout?.({ list: "text-photo", query: "index", outcome: "left-out" });
+        return Promise.resolve({ ...empty, isComplete: false });
+      },
+      options: () => Promise.resolve(options),
+    }, { text: "mug" });
+    await app?.close();
+    const whole = await searchAs(fakeSearch(() => Promise.resolve(empty)), { text: "mug" });
+    await journal.settle();
+    expect([withoutList.statusCode, whole.statusCode]).toEqual([200, 200]);
+    expect(written).toMatchObject([{ isComplete: false, leftOutLists: ["text-photo"] }, { isComplete: true, leftOutLists: [] }]);
+  });
+
   it("answers the search when the journal fails", async () => {
     const { journal, searchAs } = journalOf(() => Promise.reject(new Error("connection lost")));
     const response = await searchAs(fakeSearch(() => Promise.resolve(empty)), { text: "mug" });

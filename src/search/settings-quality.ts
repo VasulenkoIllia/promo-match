@@ -1,7 +1,9 @@
 // The report of quality by variant (stage 2a, docs/roadmap.md; README «Тест якості пошуку»): for each set of search
 // settings the journal kept, where the first model a manager graded exact stood in the searches graded at all: first, in
 // the top 3, in the top 10. Searches of before the settings (settings null) are not read. Not a blind test: a manager
-// grades what the search showed. Pure: the reads and the printing are in scripts/settings-quality.ts.
+// grades what the search showed. Beside the places, how many of a variant's answers may have been incomplete (owner's
+// decision 2026-12-09, docs/decisions.md): the places count them as any other. Pure: the reads and the printing are in
+// scripts/settings-quality.ts.
 import {
   changedSettings, CODE_DEFAULT_SETTINGS, mergeSettings, type SearchSettings, type SettingKey, SETTING_KEYS,
   storedSettings,
@@ -23,6 +25,11 @@ export interface JournalSearch {
   grades: number;
   // The place of the first model graded exact; null: none was
   firstExactRank: number | null;
+  // As the journal kept the answer (search_journal.is_complete): false, a list stopped short or was left out; null: a
+  // search of before the mark
+  isComplete: boolean | null;
+  // A timeout left a list out of the answer (search_journal.left_out_lists)
+  hasLeftOutList: boolean;
 }
 
 export interface Places {
@@ -35,11 +42,23 @@ export interface Places {
   noExact: number;
 }
 
+// The answers that may be incomplete among a variant's searches the journal marked; a search of before the mark is in
+// none of these counts
+export interface IncompleteAnswers {
+  marked: number;
+  incomplete: number;
+  incompleteGraded: number;
+  // Of the incomplete: a timeout left a list out
+  leftOut: number;
+  leftOutGraded: number;
+}
+
 export interface VariantQuality {
   settings: SearchSettings;
   // The settings that differ from the code's defaults: the search of before the switches has none
   changed: SettingKey[];
   places: Record<SearchKind, Places>;
+  incomplete: IncompleteAnswers;
 }
 
 function kindOf({ hasPhoto, hasText }: JournalSearch): Exclude<SearchKind, "all"> {
@@ -64,6 +83,19 @@ function addTo(places: Places, { grades, firstExactRank }: JournalSearch): void 
   }
 }
 
+// An answer without a list is incomplete whatever its row says: the database does not hold the two columns to each
+// other (migration search_journal_complete)
+function addAnswer(answers: IncompleteAnswers, { isComplete, hasLeftOutList, grades }: JournalSearch): void {
+  if (isComplete === null) return;
+  answers.marked += 1;
+  if (isComplete && !hasLeftOutList) return;
+  answers.incomplete += 1;
+  if (grades) answers.incompleteGraded += 1;
+  if (!hasLeftOutList) return;
+  answers.leftOut += 1;
+  if (grades) answers.leftOutGraded += 1;
+}
+
 // A row's settings over the code's defaults, so a key a later release added reads as its default
 function fullSettings(json: unknown): SearchSettings {
   return mergeSettings(CODE_DEFAULT_SETTINGS, storedSettings(json).settings);
@@ -78,11 +110,13 @@ export function qualityByVariant(searches: JournalSearch[]): VariantQuality[] {
     let variant = variants.get(key);
     if (!variant) {
       const places = Object.fromEntries(SEARCH_KINDS.map((kind) => [kind, noPlaces()])) as Record<SearchKind, Places>;
-      variant = { settings, changed: changedSettings(settings, CODE_DEFAULT_SETTINGS), places };
+      const incomplete = { marked: 0, incomplete: 0, incompleteGraded: 0, leftOut: 0, leftOutGraded: 0 };
+      variant = { settings, changed: changedSettings(settings, CODE_DEFAULT_SETTINGS), places, incomplete };
       variants.set(key, variant);
     }
     addTo(variant.places.all, search);
     addTo(variant.places[kindOf(search)], search);
+    addAnswer(variant.incomplete, search);
   }
   return [...variants.values()].sort((left, right) => right.places.all.graded - left.places.all.graded);
 }
@@ -98,12 +132,19 @@ function placesLine(kind: SearchKind, places: Places): string {
     + ` below ${places.below}, no exact ${places.noExact}`;
 }
 
+function answersLine({ marked, incomplete, incompleteGraded, leftOut, leftOutGraded }: IncompleteAnswers): string {
+  if (!marked) return "  incomplete answers: not known, the searches are of before the mark";
+  return `  incomplete answers: ${incomplete} of ${marked} marked searches, ${incompleteGraded} of them graded;`
+    + ` without a list ${leftOut}, ${leftOutGraded} of them graded`;
+}
+
 export function qualityLines(variants: VariantQuality[]): string[] {
   return variants.flatMap((variant, index) => {
     const label = variant.changed.length
       ? variant.changed.map((key) => `${key} ${String(variant.settings[key])}`).join(", ")
       : "the code's defaults, the search of before the switches";
     const kinds = SEARCH_KINDS.filter((kind) => kind === "all" || variant.places[kind].searches > 0);
-    return [`variant ${index + 1}: ${label}`, ...kinds.map((kind) => placesLine(kind, variant.places[kind]))];
+    return [`variant ${index + 1}: ${label}`, ...kinds.map((kind) => placesLine(kind, variant.places[kind])),
+      answersLine(variant.incomplete)];
   });
 }

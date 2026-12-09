@@ -25,7 +25,8 @@ async function main(): Promise<void> {
       db.$executeRaw`SET TRANSACTION READ ONLY`,
       db.$queryRaw<JournalSearch[]>`
         SELECT j.settings, j.has_photo AS "hasPhoto", j.query_text IS NOT NULL AS "hasText",
-          count(g.search_id)::int AS grades, min(g.rank) FILTER (WHERE g.grade = 'exact') AS "firstExactRank"
+          count(g.search_id)::int AS grades, min(g.rank) FILTER (WHERE g.grade = 'exact') AS "firstExactRank",
+          j.is_complete AS "isComplete", coalesce(cardinality(j.left_out_lists) > 0, false) AS "hasLeftOutList"
         FROM search_journal j LEFT JOIN result_grade g ON g.search_id = j.search_id
         WHERE j.settings IS NOT NULL
         GROUP BY j.search_id`,
@@ -34,6 +35,7 @@ async function main(): Promise<void> {
     console.log(`${searches.length} searches with their settings, ${graded} graded`);
     for (const line of qualityLines(qualityByVariant(searches))) console.log(line);
     console.log("not a blind test: a manager grades what the search showed, and a search without a grade counts in no place");
+    console.log("the places count an incomplete answer as any other; a search of before the journal marked it is in none of the incomplete counts");
   } finally {
     await db.$disconnect();
   }

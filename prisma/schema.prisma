@@ -671,6 +671,16 @@ model SearchJournal {
   settings        Json?
   // [{ modelId, rank, confidencePercent, photos }] as the answer gave them, best first (src/search/journal.ts)
   results         Json     @default("[]")
+  // As the answer said it (src/search/search.ts, isComplete): false, a list through the index stopped short of its rows
+  // or a list was left out, so the grades of this search stand on an answer that may be incomplete; null: a search of
+  // before this mark (owner's decision 2026-12-09, docs/decisions.md). Of the first pass's lists only: a timeout of the
+  // second pass or of the traits is not marked.
+  isComplete      Boolean? @map("is_complete")
+  // The lists that ran past their timeout and were left out of the answer's ranking, by name (src/search/journal.ts,
+  // leftOutLists); empty: none was. SQL NULL, which Prisma has no word for in a list and nothing reads through it: a
+  // search of before this mark. CHECK of migration search_journal_complete: set together with is_complete, no NULL
+  // among the names.
+  leftOutLists    String[] @map("left_out_lists")
   tookMs          Int      @map("took_ms")
 
   user AppUser @relation(fields: [userId], references: [id])

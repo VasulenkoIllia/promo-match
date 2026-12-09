@@ -1,12 +1,14 @@
 // The journal of searches (docs/integrations.md, «Журнал пошуків»; owner's decision of 2026-11-23, docs/decisions.md):
 // one row per search the API answered, so a complaint can be searched again as it was. The row is made here from the
 // input and the answer: the text, Claude's reading, the reference photo the search embedded, the request, and the
-// results as model, place and confidence, without purchase prices. The route starts the write once the answer is made
-// and does not wait for it (src/search/routes.ts); the writes and the pruning are in src/search/journal-store.ts. The
-// text and the photo go to the database only, never to a log.
+// results as model, place and confidence, without purchase prices, and whether the answer was complete (owner's
+// decision 2026-12-09): a manager's grade may stand on an answer without a list. The route starts the write once the
+// answer is made and does not wait for it (src/search/routes.ts); the writes and the pruning are in
+// src/search/journal-store.ts. The text and the photo go to the database only, never to a log.
 import type { QueryParse } from "./query-parse.js";
+import { LIST_NAMES, type ListName } from "./rank.js";
 import type { SearchInput } from "./request.js";
-import type { SearchResponse } from "./search.js";
+import type { ListTimeout, SearchResponse } from "./search.js";
 import type { SearchSettings } from "./settings.js";
 import type { SearchFilters } from "./store.js";
 
@@ -43,6 +45,12 @@ export interface JournalEntry {
   // Every search setting it ran with (src/search/settings.ts): what the report of quality by variant groups by
   settings: SearchSettings;
   results: JournalResult[];
+  // As the answer said it, of the first pass's lists: false, a list through the index stopped short of its rows or a
+  // list was left out. The second pass and the traits give way to a timeout unsaid (src/search/search.ts,
+  // keepRankingOnTimeout), so true is not a word on them.
+  isComplete: boolean;
+  // The lists a timeout left out of the answer's ranking (leftOutLists); empty: none was
+  leftOutLists: ListName[];
   tookMs: number;
 }
 
@@ -59,8 +67,18 @@ export interface SearchJournal {
 // An empty photo in more_photos: one over MAX_JOURNAL_PHOTO_BYTES, its size alone kept
 const NOT_KEPT = new Uint8Array();
 
+// The lists an answered search went without: those a timeout left out of its ranking (src/search/search.ts,
+// ListTimeout), each once, in the order of LIST_NAMES. A name stands for at least one query of the list: that of one
+// photo of several, or of one product, as the search counts it for the confidence. The other timeouts (a count, an
+// exact list that went through the index instead) left no list out and stay in the log alone.
+function leftOutLists(listTimeouts: ListTimeout[]): ListName[] {
+  const leftOut = new Set(listTimeouts.filter(({ outcome }) => outcome === "left-out").map(({ list }) => list));
+  return LIST_NAMES.filter((name) => leftOut.has(name));
+}
+
+// listTimeouts: what the lists' queries of this search ran past, as the route's log has them
 export function journalEntry(searchId: string, userId: number, input: SearchInput, response: SearchResponse,
-  settings: SearchSettings): JournalEntry {
+  settings: SearchSettings, listTimeouts: ListTimeout[]): JournalEntry {
   const photo = input.image?.bytes;
   const morePhotos = (input.moreImages ?? []).map((image) => image.bytes);
   return {
@@ -82,6 +100,8 @@ export function journalEntry(searchId: string, userId: number, input: SearchInpu
     results: response.results.map((result) => ({
       modelId: result.modelId, rank: result.rank, confidencePercent: result.confidence?.percent ?? null, photos: result.photos.length,
     })),
+    isComplete: response.isComplete,
+    leftOutLists: leftOutLists(listTimeouts),
     tookMs: response.tookMs,
   };
 }

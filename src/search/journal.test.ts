@@ -47,26 +47,42 @@ describe("journalEntry", () => {
     const input = searchInput({
       text: "  червона   чашка ", image: image(2_000), filters: { sources: ["axpol"], minStock: 10 }, limit: 100, conditionPass: null,
     });
-    const entry = journalEntry(SEARCH_ID, 4, input, response, settings);
+    const entry = journalEntry(SEARCH_ID, 4, input, response, settings, []);
     expect(entry).toEqual({
       searchId: SEARCH_ID, userId: 4, queryText: "червона чашка", queryParse, hasPhoto: true, photo: jpeg(2_000),
       photoSizeBytes: 2_000, morePhotos: [], morePhotoSizes: [], embeddingModel: "gemini-embedding-2/1536", filters: { sources: ["axpol"], minStock: 10 },
       resultLimit: 100, isParseQuery: true, isConditionPass: false, settings,
       results: [{ modelId: 7, rank: 1, confidencePercent: 90, photos: 2 }, { modelId: 3, rank: 2, confidencePercent: null, photos: 0 }],
-      tookMs: 812,
+      isComplete: true, leftOutLists: [], tookMs: 812,
     } satisfies JournalEntry);
+  });
+
+  it("says the answer was incomplete and names the lists a timeout left out, each once, not the other timeouts", () => {
+    const input = searchInput({ text: "mug", image: image(10), filters: {} });
+    const entry = journalEntry(SEARCH_ID, 4, input, { ...response, isComplete: false }, settings, [
+      { list: "photo", query: "count", outcome: "index" }, { list: "image-text", query: "exact", outcome: "index" },
+      { list: "text-text", query: "exact", outcome: "left-out" }, { list: "text-photo", query: "index", outcome: "left-out" },
+      { list: "text-photo", query: "index", outcome: "left-out" }, { list: "image-photo", query: "index", outcome: "failed" },
+    ]);
+    expect(entry).toMatchObject({ isComplete: false, leftOutLists: ["text-photo", "text-text"] });
+  });
+
+  it("keeps an answer whose list through the index stopped short as incomplete, with no list left out", () => {
+    const input = searchInput({ text: "mug", filters: {} });
+    const entry = journalEntry(SEARCH_ID, 4, input, { ...response, isComplete: false }, settings, []);
+    expect(entry).toMatchObject({ isComplete: false, leftOutLists: [] });
   });
 
   it("keeps the other photos of the product at the places of their sizes, one over the bound as no bytes", () => {
     const input = searchInput({ image: image(10), moreImages: [image(20), image(MAX_JOURNAL_PHOTO_BYTES + 1), image(30)], filters: {} });
-    const entry = journalEntry(SEARCH_ID, 4, input, response, settings);
+    const entry = journalEntry(SEARCH_ID, 4, input, response, settings, []);
     expect(entry.morePhotos).toEqual([jpeg(20), new Uint8Array(), jpeg(30)]);
     expect(entry.morePhotoSizes).toEqual([20, MAX_JOURNAL_PHOTO_BYTES + 1, 30]);
   });
 
   it("keeps no purchase price, variant or link of a result", () => {
     const input = searchInput({ text: "mug", filters: {} });
-    const kept = JSON.stringify(journalEntry(SEARCH_ID, 4, input, response, settings));
+    const kept = JSON.stringify(journalEntry(SEARCH_ID, 4, input, response, settings, []));
     expect(kept).not.toContain(PRICE);
     expect(kept).not.toContain(STEP_PRICE);
     expect(kept).not.toContain("variants");
@@ -75,22 +91,22 @@ describe("journalEntry", () => {
 
   it("keeps a search by photo alone without a text, and of a photo over the bound only its size", () => {
     const input = searchInput({ image: image(MAX_JOURNAL_PHOTO_BYTES + 1), filters: {} });
-    const entry = journalEntry(SEARCH_ID, 4, input, { ...response, queryParse: null }, settings);
+    const entry = journalEntry(SEARCH_ID, 4, input, { ...response, queryParse: null }, settings, []);
     expect(entry).toMatchObject({
       queryText: null, queryParse: null, hasPhoto: true, photo: null, photoSizeBytes: MAX_JOURNAL_PHOTO_BYTES + 1,
     });
   });
 
   it("keeps a photo of exactly the bound, and says a text alone had none", () => {
-    const atBound = journalEntry(SEARCH_ID, 4, searchInput({ image: image(MAX_JOURNAL_PHOTO_BYTES), filters: {} }), response, settings);
+    const atBound = journalEntry(SEARCH_ID, 4, searchInput({ image: image(MAX_JOURNAL_PHOTO_BYTES), filters: {} }), response, settings, []);
     expect(atBound.photo?.length).toBe(MAX_JOURNAL_PHOTO_BYTES);
-    const textAlone = journalEntry(SEARCH_ID, 4, searchInput({ text: "mug", filters: {} }), response, settings);
+    const textAlone = journalEntry(SEARCH_ID, 4, searchInput({ text: "mug", filters: {} }), response, settings, []);
     expect(textAlone).toMatchObject({ hasPhoto: false, photo: null, photoSizeBytes: null });
   });
 });
 
 describe("createSearchJournal", () => {
-  const entry = journalEntry(SEARCH_ID, 4, searchInput({ text: "mug", filters: {} }), response, settings);
+  const entry = journalEntry(SEARCH_ID, 4, searchInput({ text: "mug", filters: {} }), response, settings, []);
 
   it("writes the entry and waits for the writes still going before it settles", async () => {
     const written: JournalEntry[] = [];
