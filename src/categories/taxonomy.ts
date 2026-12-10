@@ -13,9 +13,12 @@ import inspirion from "./inspirion.json" with { type: "json" };
 import macma from "./macma.json" with { type: "json" };
 import makito from "./makito.json" with { type: "json" };
 import midocean from "./midocean.json" with { type: "json" };
+import pfconcept from "./pfconcept.json" with { type: "json" };
 import groups from "./taxonomy.json" with { type: "json" };
 
-const SOURCE_FILES: Record<string, unknown> = { axpol, midocean, inspirion, bluecollection, makito, macma, easygifts, anda };
+const SOURCE_FILES: Record<string, unknown> = {
+  axpol, midocean, inspirion, bluecollection, makito, macma, easygifts, anda, pfconcept,
+};
 
 // A level of a path in a mapping file: "DRINKWARE > ceramic mugs" is ["DRINKWARE", "ceramic mugs"]
 export const PATH_SEPARATOR = " > ";

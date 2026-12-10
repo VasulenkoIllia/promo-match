@@ -18,11 +18,13 @@ import type { UrlFetch } from "./http.js";
 import { makitoAdapter } from "./makito/adapter.js";
 import { type Credentials, MakitoSession, makitoPhotoFetch } from "./makito/api.js";
 import { midoceanAdapter } from "./midocean/adapter.js";
+import { pfconceptAdapter } from "./pfconcept/adapter.js";
+import { TOKEN_FEED_VARIABLES, type TokenFeedUrls, tokenFeedUrl } from "./pfconcept/api.js";
 import type { SourceSchedule } from "./settings.js";
 import type { SupplierAdapter } from "./types.js";
 
 export const SUPPLIER_CODES = [
-  "axpol", "midocean", "inspirion", "bluecollection", "makito", "macma", "easygifts", "anda",
+  "axpol", "midocean", "inspirion", "bluecollection", "makito", "macma", "easygifts", "anda", "pfconcept",
 ] as const;
 export type SupplierCode = (typeof SUPPLIER_CODES)[number];
 
@@ -56,7 +58,18 @@ export function adapterFor(code: SupplierCode, schedule?: SourceSchedule): Suppl
       return andaAdapter(andaSource(
         process.env.ANDA_FEED_DIR || undefined, () => required("ANDA_FEED_TOKEN"), process.env.NODE_ENV === "production",
       ));
+    case "pfconcept":
+      return pfconceptAdapter(pfconceptUrls());
   }
+}
+
+// The three feeds with the client's token in their address; the product feeds are public and fixed in the adapter
+function pfconceptUrls(): TokenFeedUrls {
+  return {
+    prices: tokenFeedUrl("prices", required(TOKEN_FEED_VARIABLES.prices)),
+    printPrices: tokenFeedUrl("printPrices", required(TOKEN_FEED_VARIABLES.printPrices)),
+    stock: tokenFeedUrl("stock", required(TOKEN_FEED_VARIABLES.stock)),
+  };
 }
 
 // The catalogue and stock feeds of Macma or Easy Gifts: both are required, the stock is read every night with the

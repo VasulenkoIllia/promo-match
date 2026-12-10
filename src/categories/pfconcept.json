@@ -1,0 +1,261 @@
+{
+  "bags.backpacks": [
+    "Bags > Backpacks",
+    "Bags > Laptop Backpacks"
+  ],
+  "bags.business": [
+    "Bags > Conference Bags",
+    "Bags > Laptop & Tablet Bags"
+  ],
+  "bags.shopping": [
+    "Bags > Cotton Bags",
+    "Bags > Foldable Bags",
+    "Bags > Shopping & Tote Bags"
+  ],
+  "bags.drawstring": [
+    "Bags > Drawstring Bags"
+  ],
+  "bags.cooler": [
+    "Bags > Cooler Bags"
+  ],
+  "bags.travel": [
+    "Bags > Sailor Bags",
+    "Bags > Sport & Gym Bags",
+    "Bags > Travel Bags"
+  ],
+  "bags.trolleys": [
+    "Bags > Trolleys & Suitcases"
+  ],
+  "bags.waist": [
+    "Bags > Messenger & Shoulder Bags"
+  ],
+  "bags.gift": [
+    "Bags > Paper Bags"
+  ],
+  "drinkware.mugs": [
+    "Drinkware > Cups",
+    "Drinkware > Standard Mugs"
+  ],
+  "drinkware.tumblers": [
+    "Drinkware > Insulated Mugs",
+    "Drinkware > Travel Mugs"
+  ],
+  "drinkware.vacuum": [
+    "Drinkware > Insulated Bottles"
+  ],
+  "drinkware.bottles": [
+    "Drinkware > Infuser Bottles",
+    "Drinkware > Sports Bottles",
+    "Drinkware > Water Bottles"
+  ],
+  "drinkware.glasses": [
+    "Drinkware > Glasses",
+    "Home & Kitchen > Glasses & Carafes"
+  ],
+  "kitchen.lunch": [
+    "Home & Kitchen > Lunch Boxes"
+  ],
+  "kitchen.utensils": [
+    "Home & Kitchen > Kitchenware"
+  ],
+  "kitchen.serving": [
+    "Home & Kitchen > Serving Boards & Sets"
+  ],
+  "kitchen.wine": [
+    "Home & Kitchen > Bottle Openers & Accessories",
+    "Home & Kitchen > Wine Accessories"
+  ],
+  "kitchen.textiles": [
+    "Home & Kitchen > Aprons",
+    "Home & Kitchen > Kitchen Linen"
+  ],
+  "electronics.power-banks": [
+    "Technology > Power Banks"
+  ],
+  "electronics.chargers": [
+    "Technology > Chargers",
+    "Technology > Wireless Charging"
+  ],
+  "electronics.cables": [
+    "Technology > Cables"
+  ],
+  "electronics.audio": [
+    "Technology > Earbuds",
+    "Technology > Headphones",
+    "Technology > Speakers"
+  ],
+  "electronics.computer": [
+    "Technology > Computer Accessories",
+    "Technology > USB Flash Drives",
+    "Technology > USB Hubs"
+  ],
+  "electronics.phone": [
+    "Giveaways > Wristbands",
+    "Technology > Stands & Holders",
+    "Technology > Telephone & Tablet Accessories"
+  ],
+  "electronics.smart": [
+    "Technology > Smartwatches"
+  ],
+  "electronics.other": [
+    "Technology > Cameras",
+    "Technology > Gadgets"
+  ],
+  "office.notebooks": [
+    "Notebooks & Paper Products > Hard Cover Notebooks",
+    "Notebooks & Paper Products > Planners",
+    "Notebooks & Paper Products > Sketchbooks",
+    "Notebooks & Paper Products > Soft Cover Notebooks"
+  ],
+  "office.notes": [
+    "Notebooks & Paper Products > Greeting Cards",
+    "Notebooks & Paper Products > Notepads",
+    "Notebooks & Paper Products > Sticky Notes"
+  ],
+  "office.folders": [
+    "Notebooks & Paper Products > Portfolios"
+  ],
+  "office.lanyards": [
+    "Giveaways > Badge Holders",
+    "Giveaways > Lanyards"
+  ],
+  "writing.ballpens": [
+    "Pens & Writing > Ballpoint Pens"
+  ],
+  "writing.premium": [
+    "Pens & Writing > Fountain Pens",
+    "Pens & Writing > Rollerball Pens"
+  ],
+  "writing.pencils": [
+    "Pens & Writing > Pencils"
+  ],
+  "writing.highlighters": [
+    "Pens & Writing > Markers"
+  ],
+  "writing.sets": [
+    "Pens & Writing > Gift Sets"
+  ],
+  "writing.cases": [
+    "Pens & Writing > Other Pens & Writing Accessories"
+  ],
+  "clothing.t-shirts": [
+    "Clothing > T-shirts"
+  ],
+  "clothing.polo": [
+    "Clothing > Polos"
+  ],
+  "clothing.shirts": [
+    "Clothing > Shirts"
+  ],
+  "clothing.sweatshirts": [
+    "Clothing > Hoodies",
+    "Clothing > Sweaters"
+  ],
+  "clothing.jackets": [
+    "Clothing > Bodywarmers",
+    "Clothing > Fleece",
+    "Clothing > Jackets"
+  ],
+  "clothing.trousers": [
+    "Clothing > Shorts & Trousers"
+  ],
+  "clothing.other": [
+    "Clothing > Sets",
+    "Clothing > Workwear"
+  ],
+  "headwear.caps": [
+    "Clothing > Caps & Hats"
+  ],
+  "headwear.winter": [
+    "Clothing > Beanies"
+  ],
+  "umbrellas.umbrellas": [
+    "Umbrellas > Folding Umbrellas",
+    "Umbrellas > Golf Umbrellas",
+    "Umbrellas > Stick Umbrellas",
+    "Umbrellas > Windproof Umbrellas"
+  ],
+  "umbrellas.rainwear": [
+    "Umbrellas > Rain Ponchos"
+  ],
+  "keyrings.basic": [
+    "Giveaways > Keychains & Keyrings"
+  ],
+  "tools.multitools": [
+    "Tools & Car Accessories > Multitools",
+    "Tools & Car Accessories > Pocket Knives"
+  ],
+  "tools.measuring": [
+    "Tools & Car Accessories > Measuring Tapes"
+  ],
+  "tools.torches": [
+    "Tools & Car Accessories > Lamps"
+  ],
+  "tools.sets": [
+    "Tools & Car Accessories > Tool Sets"
+  ],
+  "tools.car": [
+    "Tools & Car Accessories > Car Accessories"
+  ],
+  "tools.bicycle": [
+    "Sports & Leisure > Cycling Accessories"
+  ],
+  "tools.safety": [
+    "Tools & Car Accessories > Reflective Items",
+    "Tools & Car Accessories > Safety Vests"
+  ],
+  "travel.wallets": [
+    "Bags > Wallets & Card Wallets"
+  ],
+  "travel.cosmetic": [
+    "Bags > Toiletry Bags"
+  ],
+  "travel.accessories": [
+    "Bags > Travel Accessories",
+    "Sports & Leisure > Travel Accessories"
+  ],
+  "care.essentials": [
+    "Health & Personal Care > First Aid Kits"
+  ],
+  "care.cosmetics": [
+    "Health & Personal Care > Lip Balms"
+  ],
+  "care.beauty": [
+    "Health & Personal Care > Personal Care",
+    "Health & Personal Care > Wellness & Manicure Sets"
+  ],
+  "home.blankets": [
+    "Home & Kitchen > Blankets"
+  ],
+  "home.towels": [
+    "Health & Personal Care > Towels"
+  ],
+  "home.decor": [
+    "Home & Kitchen > Home Accessories"
+  ],
+  "leisure.picnic": [
+    "Sports & Leisure > BBQ Accessories"
+  ],
+  "leisure.beach": [
+    "Sports & Leisure > Beach Items"
+  ],
+  "leisure.sport": [
+    "Sports & Leisure > Fitness & Sport"
+  ],
+  "leisure.sunglasses": [
+    "Sports & Leisure > Sunglasses"
+  ],
+  "leisure.outdoor": [
+    "Sports & Leisure > Outdoor Items"
+  ],
+  "kids.anti-stress": [
+    "Giveaways > Stress Balls"
+  ],
+  "kids.games": [
+    "Toys & Games > Indoor Games",
+    "Toys & Games > Outdoor Games"
+  ],
+  "kids.colouring": [
+    "Pens & Writing > Colouring Sets"
+  ]
+}

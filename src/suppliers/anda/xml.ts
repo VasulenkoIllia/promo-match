@@ -38,7 +38,8 @@ function isCharacter(value: number): boolean {
   return value > 0 && value <= MAX_CODE_POINT && (value < SURROGATES.first || value > SURROGATES.last);
 }
 
-function decodeXmlEntities(text: string): string {
+// Also PF Concept's reader (../pfconcept/xml.ts), whose feeds escape the same five entities
+export function decodeXmlEntities(text: string): string {
   return text.replace(ENTITY, (entity, name: string) => {
     if (name[0] !== "#") return NAMED[name.toLowerCase()] ?? entity;
     const value = name[1] === "x" || name[1] === "X" ? Number.parseInt(name.slice(2), HEX_RADIX) : Number(name.slice(1));
@@ -46,7 +47,7 @@ function decodeXmlEntities(text: string): string {
   });
 }
 
-function shapeError(feed: string, xml: string, index: number, what: string): FeedError {
+export function shapeError(feed: string, xml: string, index: number, what: string): FeedError {
   return new FeedError(`${feed}: ${what} at character ${index} ("${xml.slice(index, index + CONTEXT_CHARS)}")`);
 }
 
@@ -101,17 +102,24 @@ export function parseRecords<T>(xml: string, feed: string, shape: FeedShape, map
   return records;
 }
 
-export function child(node: XmlNode, name: string): XmlNode | undefined {
+// Any tree of named nodes: these, and PF Concept's elements with their attributes (../pfconcept/xml.ts)
+interface Tree<N> {
+  name: string;
+  text: string;
+  children: N[];
+}
+
+export function child<N extends Tree<N>>(node: N, name: string): N | undefined {
   return node.children.find((each) => each.name === name);
 }
 
 // The text of the first child of that name; "" when there is none
-export function textOf(node: XmlNode, name: string): string {
+export function textOf<N extends Tree<N>>(node: N, name: string): string {
   return child(node, name)?.text ?? "";
 }
 
 // The items of a list element: <images><image>...</image></images>
-export function listOf(node: XmlNode, wrapper: string, item: string): XmlNode[] {
+export function listOf<N extends Tree<N>>(node: N, wrapper: string, item: string): N[] {
   return child(node, wrapper)?.children.filter((each) => each.name === item) ?? [];
 }
 

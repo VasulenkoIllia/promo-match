@@ -63,6 +63,19 @@ describe("adapterFor", () => {
     vi.stubEnv("ANDA_FEED_DIR", "/tmp/anda");
     expect(adapterFor("anda").source.code).toBe("anda");
   });
+
+  // The token is in the file name of three feeds; the product feeds are public and need no variable
+  it("builds PF Concept from its three token feeds, each PF Concept's own address", () => {
+    const token = "fake_token_0000";
+    vi.stubEnv("PFCONCEPT_PRICE_FEED_URL", `http://www.pfconcept.com/portal/datafeed/pricefeed_${token}_v3.xml`);
+    vi.stubEnv("PFCONCEPT_PRINTPRICE_FEED_URL", `http://www.pfconcept.com/portal/datafeed/printpricefeed_${token}_v3.xml`);
+    vi.stubEnv("PFCONCEPT_STOCK_FEED_URL", "");
+    expect(() => adapterFor("pfconcept")).toThrow("PFCONCEPT_STOCK_FEED_URL is not set");
+    vi.stubEnv("PFCONCEPT_STOCK_FEED_URL", `http://www.pfconcept.com/portal/datafeed/pricefeed_${token}_v3.xml`);
+    expect(() => adapterFor("pfconcept")).toThrow("PFCONCEPT_STOCK_FEED_URL must be");
+    vi.stubEnv("PFCONCEPT_STOCK_FEED_URL", `http://www.pfconcept.com/portal/datafeed/stockfeed_${token}_v3.xml`);
+    expect(adapterFor("pfconcept").source).toEqual({ code: "pfconcept", name: "PF Concept", kind: "supplier" });
+  });
 });
 
 describe("photoFetchFor", () => {
@@ -86,7 +99,7 @@ describe("photoFetchFor", () => {
   });
 
   it("leaves a public CDN to the plain request", () => {
-    for (const code of ["axpol", "midocean", "inspirion", "bluecollection", "anda"]) expect(photoFetchFor(code, [])).toBeUndefined();
+    for (const code of ["axpol", "midocean", "inspirion", "bluecollection", "anda", "pfconcept"]) expect(photoFetchFor(code, [])).toBeUndefined();
   });
 
   it("needs Makito's keys, and takes them without a login", () => {

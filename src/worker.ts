@@ -1,5 +1,5 @@
 // One-off jobs of the same image, picked by WORKER (src/main.ts). WORKER=import runs the catalogue import:
-//   pnpm run import:catalog [--dry-run] [--only axpol|midocean|inspirion|bluecollection|makito|macma|easygifts|anda|competitor-a|competitor-b] [--probe] [--allow-mass-deactivation]
+//   pnpm run import:catalog [--dry-run] [--only axpol|midocean|inspirion|bluecollection|makito|macma|easygifts|anda|pfconcept|competitor-a|competitor-b] [--probe] [--allow-mass-deactivation]
 // --dry-run reads the suppliers and the database and writes nothing; --probe only sends the small reads that find
 // the APIs' limits. Supplier APIs are read only. Without --only the run reads the suppliers whose settings on the card
 // say so for this day and hour (src/suppliers/settings.ts, nightlyPlan), then, from the night run's hour on, the
