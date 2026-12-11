@@ -86,6 +86,7 @@
     "entriesCount_other": "{{formatted}} actions",
     "incomplete": "I am showing the latest {{count, number}} actions of the month. The total and the breakdown by action cover the whole month.",
     "empty": "No paid actions this month.",
+    "emptyHint": "Paid actions show up here when the service calls the AI.",
     "actions": {
       "search_reading": "Search: reading the text",
       "search_vectors": "Search: photo and text vectors",

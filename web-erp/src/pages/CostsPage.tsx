@@ -137,7 +137,7 @@ export function CostsPage() {
               isPending={isPending}
               getRowId={(row) => `${row.action}-${row.provider}`}
               countLabel={(count, formatted) => t("costs.actionsCount", { count, formatted })}
-              empty={<PageState kind="empty" compact title={t("costs.empty")} />}
+              empty={<PageState kind="empty" compact title={t("costs.empty")} description={t("costs.emptyHint")} />}
             />
           </section>
           {/* A month with no paid action says so once, above */}
@@ -157,7 +157,7 @@ export function CostsPage() {
                 isPending={isPending}
                 getRowId={(row) => String(row.id)}
                 countLabel={(count, formatted) => t("costs.entriesCount", { count, formatted })}
-                empty={<PageState kind="empty" compact title={t("costs.empty")} />}
+                empty={<PageState kind="empty" compact title={t("costs.empty")} description={t("costs.emptyHint")} />}
               />
             </section>
           )}
