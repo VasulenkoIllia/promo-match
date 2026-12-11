@@ -1,4 +1,4 @@
-import { useId, useMemo } from "react";
+import { useId, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { DataTable } from "@/components/erp/data-table";
 import { PageState } from "@/components/erp/page-state";
@@ -11,6 +11,8 @@ import type { CostAccount, CostPayment, MonthStatus } from "@/core/costs-api";
 import { dayText, useWords } from "@/core/words";
 
 const USD = "USD";
+// The latest payments first, so a year of monthly payments does not push the months down the page (owner, 2026-12-11)
+const PAYMENTS_PER_PAGE = 5;
 // Not paid is no fault: the current month is not paid until the client pays for it, so it waits rather than archives
 const STATUS_LOOKS = {
   paid: { tone: "success" },
@@ -43,6 +45,15 @@ export function CostsAccount({ account, payments }: CostsAccountProps) {
   const format = useFormat();
   const paymentsId = useId();
   const columns = usePaymentColumns();
+  // A page past the list after payments were removed shows the last one, and with 5 or fewer the only one
+  const [page, setPage] = useState(1);
+  const isPaged = payments !== undefined && payments.length > PAYMENTS_PER_PAGE;
+  const lastPage = Math.max(Math.ceil((payments?.length ?? 0) / PAYMENTS_PER_PAGE), 1);
+  const shownPage = Math.min(page, lastPage);
+  const pagePayments = useMemo(
+    () => payments?.slice((shownPage - 1) * PAYMENTS_PER_PAGE, shownPage * PAYMENTS_PER_PAGE),
+    [payments, shownPage],
+  );
   const isOverpaid = account !== undefined && Number(account.overpaidUsd) > 0;
   const figures = [
     { id: "total", label: t("costs.account.total"), usd: account?.totalUsd },
@@ -76,7 +87,10 @@ export function CostsAccount({ account, payments }: CostsAccountProps) {
         <DataTable
           label={t("costs.payments.title")}
           columns={columns}
-          rows={payments}
+          rows={pagePayments}
+          pagination={isPaged
+            ? { page: shownPage, perPage: PAYMENTS_PER_PAGE, total: payments.length, onPageChange: setPage }
+            : undefined}
           isPending={!payments}
           getRowId={(row) => String(row.id)}
           countLabel={(count, formatted) => t("costs.payments.count", { count, formatted })}
