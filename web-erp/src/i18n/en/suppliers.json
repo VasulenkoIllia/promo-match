@@ -134,6 +134,7 @@
     "runsHint": "The latest import and vector runs of this supplier, newest first. Error text is shortened.",
     "runsLabel": "Runs",
     "runsEmpty": "No runs yet.",
+    "runsEmptyHint": "Runs show up here when the server imports the catalogue or makes the vectors.",
     "runsCount_one": "{{formatted}} run",
     "runsCount_other": "{{formatted}} runs",
     "runColumns": {

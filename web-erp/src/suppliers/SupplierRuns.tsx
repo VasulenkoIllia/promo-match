@@ -47,7 +47,7 @@ export function SupplierRuns({ runs }: { runs: RunView[] }) {
       rows={runs}
       getRowId={(run) => String(run.id)}
       countLabel={(count, formatted) => t("supplier.runsCount", { count, formatted })}
-      empty={<PageState kind="empty" compact title={t("supplier.runsEmpty")} />}
+      empty={<PageState kind="empty" compact title={t("supplier.runsEmpty")} description={t("supplier.runsEmptyHint")} />}
     />
   );
 }
