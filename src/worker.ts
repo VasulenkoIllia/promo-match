@@ -23,6 +23,8 @@
 // WORKER=users manages the users (src/auth/users.ts): pnpm run users add <login> [--role admin]
 // WORKER=costs-report prints the owner's report of AI costs at list prices and with the markup, reads only
 // (src/costs/report.ts): pnpm run costs:report [--from YYYY-MM-DD] [--to YYYY-MM-DD]
+// WORKER=costs-payments enters and removes the client's payments for the AI costs (src/costs/payments.ts):
+//   pnpm run costs:payments add <usd> --on YYYY-MM-DD [--again] | remove <id> | list
 import { parseArgs } from "node:util";
 import { runUsers } from "./auth/users.js";
 import { config, ConfigError } from "./config.js";
@@ -35,6 +37,7 @@ import { runPhotoMatch } from "./competitors/photo-match.js";
 import { COMPETITOR_CODES, type CompetitorCode, isCompetitorCode } from "./competitors/supplier-codes.js";
 import { translatorFromEnv } from "./competitors/translate.js";
 import { aiCostMarkup } from "./costs/markup.js";
+import { runCostsPayments } from "./costs/payments.js";
 import { runCostsReport } from "./costs/report.js";
 import { Budget } from "./embeddings/batch.js";
 import { budgetFromEnv, PROVIDER_CODES, providerCodeFromEnv, providerFromEnv } from "./embeddings/provider.js";
@@ -295,6 +298,16 @@ async function runCostsReportJob(argv: string[], context: FetchContext): Promise
   }
 }
 
+async function runCostsPaymentsJob(argv: string[], context: FetchContext): Promise<number> {
+  const db = openDatabase(context);
+  try {
+    await runCostsPayments(db, argv, context.log);
+    return 0;
+  } finally {
+    await db.$disconnect();
+  }
+}
+
 async function runPhotoMatchJob(argv: string[], context: FetchContext): Promise<number> {
   const { values } = parseArgs({ args: argv, options: { only: { type: "string" } }, strict: true });
   const { only } = values;
@@ -315,6 +328,7 @@ const JOBS: Record<string, (argv: string[], context: FetchContext) => Promise<nu
   "competitor-categories": runCompetitorCategoriesJob,
   "competitor-photo-match": runPhotoMatchJob,
   "costs-report": runCostsReportJob,
+  "costs-payments": runCostsPaymentsJob,
 };
 
 export async function runWorker(name: string, argv: string[]): Promise<number> {

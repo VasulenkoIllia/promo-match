@@ -20,6 +20,9 @@ const COSTS: ClientCosts = {
   month: "2026-12", totalUsd: "0.00069", actions: [{ action: "search_vectors", provider: "gemini", count: 1, usd: "0.00036" }],
   entries: [{ id: 7, at: new Date("2026-12-01T10:00:00Z"), action: "search_vectors", provider: "gemini", usd: "0.00036" }],
   isComplete: true,
+  account: { totalUsd: "100.00", paidUsd: "20.00", dueUsd: "80.00", overpaidUsd: "0.00" },
+  monthStatus: { kind: "partial", leftUsd: "50.73" },
+  payments: [{ id: 3, paidOn: "2026-12-11", usd: "20.00" }],
 };
 
 let app: ReturnType<typeof buildApp> | undefined;

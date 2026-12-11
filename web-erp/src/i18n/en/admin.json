@@ -57,7 +57,28 @@
       "action": "Action",
       "provider": "Where the request went",
       "count": "Count",
-      "usd": "Amount"
+      "usd": "Amount",
+      "paidOn": "Date of payment"
+    },
+    "account": {
+      "title": "All time",
+      "total": "Total costs",
+      "paid": "Paid",
+      "due": "Due",
+      "overpaid": "Overpaid",
+      "hint": "I count payments towards the oldest months first, and an overpayment goes to the next costs. Here each month's sum is rounded to the cent."
+    },
+    "payments": {
+      "title": "Payments",
+      "empty": "No payments yet.",
+      "emptyHint": "Each payment shows up here once I enter it.",
+      "count_one": "{{formatted}} payment",
+      "count_other": "{{formatted}} payments"
+    },
+    "status": {
+      "paid": "Paid",
+      "partial": "Partly paid, {{usd}} left",
+      "unpaid": "Not paid"
     },
     "actionsCount_one": "{{formatted}} kind of action",
     "actionsCount_other": "{{formatted}} kinds of action",

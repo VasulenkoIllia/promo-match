@@ -1,12 +1,18 @@
 // Reads of the ledger of AI costs (src/costs/ledger.ts): the client's view for the «Витрати» page, list_usd × markup
 // and nothing it is made of, and the owner's report with the list prices, the markup and the units (src/costs/report.ts).
+// Both carry the account of all time: the months' sums against the client's payments (src/costs/balance.ts).
 // A period is calendar days in the time zone given (Kyiv's, src/costs/routes.ts and report.ts), so the page and the
 // report agree on a month. Each read is one REPEATABLE READ, READ ONLY transaction: its sums and rows are of one moment.
 import type { Prisma, PrismaClient } from "../generated/prisma/client.js";
+import {
+  type Account, clientAccount, type ClientAccount, clientMonthStatus, type ClientMonthStatus, settle,
+} from "./balance.js";
 import type { AiAction, AiProvider } from "./ledger.js";
 
 // The page's latest actions of a period; the sums cover the whole period
 export const MAX_ENTRIES = 500;
+// The page's latest payments; the account covers all of them. A payment a month makes this decades
+export const MAX_PAYMENTS = 120;
 // USD places of every amount: a photo's vector with the markup is some $0.0004, and a sum at the same places adds up
 const USD_PLACES = 6;
 
@@ -26,6 +32,13 @@ export interface ClientCostEntry {
   usd: string;
 }
 
+export interface ClientPayment {
+  id: number;
+  // "2026-12-11", a calendar day
+  paidOn: string;
+  usd: string;
+}
+
 export interface ClientCosts {
   // "2026-12", the month in the time zone of the reads
   month: string;
@@ -35,6 +48,12 @@ export interface ClientCosts {
   entries: ClientCostEntry[];
   // false: the period has more actions than entries
   isComplete: boolean;
+  // Of all time, not of the month
+  account: ClientAccount;
+  // The month's by the payments, the oldest months paid first; null: the month has nothing to pay
+  monthStatus: ClientMonthStatus | null;
+  // The latest first, up to MAX_PAYMENTS
+  payments: ClientPayment[];
 }
 
 export interface CostsService {
@@ -72,6 +91,25 @@ function readOnly<T>(db: PrismaClient, read: (tx: Prisma.TransactionClient) => P
   });
 }
 
+// Each month's sum with the markup rounded to the cent (round() is half away from zero, and the sums are not below 0),
+// against all the payments. Reads the whole ledger: some rows a search, fine while it is not millions of rows
+async function readAccount(tx: Prisma.TransactionClient, timeZone: string): Promise<Account> {
+  const months = await tx.$queryRaw<{ month: string; cents: bigint }[]>`
+    SELECT to_char(date_trunc('month', created_at AT TIME ZONE ${timeZone}), 'YYYY-MM') AS month,
+      (round(sum(list_usd * markup), 2) * 100)::int8 AS cents
+    FROM ai_cost GROUP BY 1 ORDER BY 1`;
+  const [paid] = await tx.$queryRaw<{ cents: bigint }[]>`
+    SELECT (coalesce(sum(usd), 0) * 100)::int8 AS cents FROM ai_cost_payment`;
+  return settle(months.map(({ month, cents }) => ({ month, cents: Number(cents) })), Number(paid?.cents ?? 0n));
+}
+
+// The latest first; limit unset: all of them
+function readPayments(tx: Prisma.TransactionClient, limit?: number): Promise<ClientPayment[]> {
+  return tx.$queryRaw<ClientPayment[]>`
+    SELECT id, paid_on::text AS "paidOn", usd::text AS usd FROM ai_cost_payment ORDER BY paid_on DESC, id DESC
+    LIMIT ${limit ?? null}::int`;
+}
+
 export function readClientCosts(db: PrismaClient, timeZone: string, month: string): Promise<ClientCosts> {
   return readOnly(db, async (tx) => {
     const { from, to } = await readPeriod(tx, timeZone, `${month}-01`);
@@ -88,8 +126,11 @@ export function readClientCosts(db: PrismaClient, timeZone: string, month: strin
         trim_scale(round(list_usd * markup, ${USD_PLACES}::int))::text AS usd
       FROM ai_cost WHERE created_at >= ${from} AND created_at < ${to}
       ORDER BY created_at DESC, id DESC LIMIT ${MAX_ENTRIES + 1}`;
+    const account = await readAccount(tx, timeZone);
     return {
       month, totalUsd: total?.usd ?? "0", actions, entries: entries.slice(0, MAX_ENTRIES), isComplete: entries.length <= MAX_ENTRIES,
+      account: clientAccount(account), monthStatus: clientMonthStatus(account.months.get(month)),
+      payments: await readPayments(tx, MAX_PAYMENTS),
     };
   });
 }
@@ -123,6 +164,8 @@ export interface OwnerCostReport {
   lines: OwnerCostLine[];
   listUsd: string;
   clientUsd: string;
+  // Of all time, not of the period
+  account: Account;
 }
 
 // fromDay, toDay: calendar days (YYYY-MM-DD) in timeZone; fromDay unset, this month; toDay unset, a month after fromDay
@@ -143,6 +186,13 @@ export function readOwnerReport(db: PrismaClient, timeZone: string, fromDay?: st
       FROM ai_cost WHERE created_at >= ${period.from} AND created_at < ${period.to}`;
     return {
       fromDay: period.fromDay, toDay: period.toDay, lines, listUsd: totals?.listUsd ?? "0", clientUsd: totals?.clientUsd ?? "0",
+      account: await readAccount(tx, timeZone),
     };
   });
+}
+
+// The owner's command on the payments (src/costs/payments.ts): every payment, the latest first, and the account, of one
+// moment
+export function readOwnerPayments(db: PrismaClient, timeZone: string): Promise<{ payments: ClientPayment[]; account: Account }> {
+  return readOnly(db, async (tx) => ({ payments: await readPayments(tx), account: await readAccount(tx, timeZone) }));
 }

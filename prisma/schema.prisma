@@ -836,3 +836,17 @@ model AiCost {
   @@index([createdAt])
   @@map("ai_cost")
 }
+
+// The client's payments for the AI costs (owner's decision 2026-12-11, docs/decisions.md), in USD as the owner invoices
+// them; entered and removed by the owner on the server (pnpm run costs:payments). All of them together pay the months of
+// ai_cost from the oldest on, and what is over is the client's overpayment (src/costs/balance.ts): nothing per month is
+// kept, so a payment removed or a cost added later counts at the next read. No login: who entered it is not written.
+// CHECK constraint of migration ai_cost_payment, which Prisma does not model: the amount above 0.
+model AiCostPayment {
+  id     Int      @id @default(autoincrement())
+  // The day of the payment, a calendar day of Kyiv
+  paidOn DateTime @map("paid_on") @db.Date
+  usd    Decimal  @db.Decimal(12, 2)
+
+  @@map("ai_cost_payment")
+}

@@ -14,6 +14,7 @@ import type { CostAction, CostEntry } from "@/core/costs-api";
 import { actionName, costMonths, costsErrorText, providerName } from "@/core/costs-text";
 import { errorTextFor } from "@/core/text";
 import { useWords } from "@/core/words";
+import { CostsAccount, MonthStatusBadge } from "@/costs/CostsAccount";
 import { fetchAiCosts } from "@/app/api";
 import { ErrorNote } from "@/app/ErrorNote";
 import { usePageHeading } from "@/app/page-heading";
@@ -71,6 +72,8 @@ export function CostsPage() {
   const heading = usePageHeading(state.kind !== "loading");
   // The answer of the month picked before stays until the new one comes, and reads as loading meanwhile
   const costs = state.kind === "ok" && state.value.month === monthValue ? state.value : undefined;
+  // The account is of all time: any month's answer has it, so it stays while another month loads
+  const latest = state.kind === "ok" ? state.value : undefined;
   const isPending = state.kind !== "error" && !costs;
   const monthLabel = months.find((month) => month.value === monthValue)?.label ?? monthValue;
   const entries = costs?.entries;
@@ -100,6 +103,7 @@ export function CostsPage() {
           ),
         }]}
       />
+      {state.kind === "error" ? null : <CostsAccount account={latest?.account} payments={latest?.payments} />}
       <Field className="max-w-xs">
         <FieldLabel htmlFor={monthId}>{t("costs.month")}</FieldLabel>
         <FormSelect<string> id={monthId} items={months} value={monthValue} onValueChange={pickMonth} />
@@ -115,9 +119,12 @@ export function CostsPage() {
               <CardTitle><h2>{t("costs.totalTitle", { month: monthLabel })}</h2></CardTitle>
             </CardHeader>
             <CardContent className="space-y-1">
-              <p className="text-2xl font-semibold tabular-nums" aria-busy={isPending}>
-                {costs ? format.price(costs.totalUsd, USD) : "…"}
-              </p>
+              <div className="flex flex-wrap items-center gap-3">
+                <p className="text-2xl font-semibold tabular-nums" aria-busy={isPending}>
+                  {costs ? format.price(costs.totalUsd, USD) : "…"}
+                </p>
+                {costs?.monthStatus ? <MonthStatusBadge status={costs.monthStatus} /> : null}
+              </div>
               <p className="text-sm text-muted-foreground">{t("costs.totalHint")}</p>
             </CardContent>
           </Card>
