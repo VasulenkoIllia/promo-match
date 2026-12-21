@@ -58,6 +58,8 @@ describe("supplierPageUrl", () => {
     ["macma", "14469", "1446903", "https://macma.de/search.php?dosearch=1&query=1446903"],
     ["easygifts", "3330", "333005", "https://easygifts.de/search.php?dosearch=1&query=333005"],
     ["pfconcept", "R6634", "R66344K4", "https://www.pfconcept.com/de_de/catalogsearch/result/?q=R66344K4"],
+    // The model's code: the page shows every colour and size
+    ["stricker", "99157", "99157-105", "https://www.stricker-europe.com/de/katalog/?q=99157"],
   ])("sends to the %s search by the variant's code", (source, code, sku, url) => {
     expect(supplierPageUrl(source, model(code), { sku, externalId: null })).toBe(url);
   });

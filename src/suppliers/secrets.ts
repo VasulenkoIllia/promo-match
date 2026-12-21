@@ -6,10 +6,10 @@ const MIN_SECRET_CHARS = 4;
 // Query parameters of a presigned S3 link that hold its credentials; the others (X-Amz-Date, X-Amz-Expires=3600,
 // X-Amz-SignedHeaders=host) are ordinary words and numbers that would be scrubbed from every log line
 const AWS_CREDENTIAL_PARAM = /^(?:x-amz-(?:credential|security-token|signature)|awsaccesskeyid|signature)$/i;
-// Whatever the value: the key parameter of a URL (Axpol's API key), a bearer token and the temporary AWS credentials
-// of a presigned S3 link (Midocean's products and stock)
+// Whatever the value: the key parameter of a URL (Axpol's API key, Stricker's accessKey), a bearer token and the
+// temporary AWS credentials of a presigned S3 link (Midocean's products and stock)
 const SECRET_PATTERNS: [RegExp, string][] = [
-  [/([?&]key=)[^&\s"'<>]+/gi, `$1${REDACTED}`],
+  [/([?&](?:access)?key=)[^&\s"'<>]+/gi, `$1${REDACTED}`],
   [/(Bearer\s+)[\w.~+/=-]+/g, `$1${REDACTED}`],
   [/([?&](?:X-Amz-[A-Za-z-]+|AWSAccessKeyId|Signature)=)[^&\s"'<>]+/gi, `$1${REDACTED}`],
 ];

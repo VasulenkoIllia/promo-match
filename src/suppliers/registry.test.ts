@@ -76,6 +76,16 @@ describe("adapterFor", () => {
     vi.stubEnv("PFCONCEPT_STOCK_FEED_URL", `http://www.pfconcept.com/portal/datafeed/stockfeed_${token}_v3.xml`);
     expect(adapterFor("pfconcept").source).toEqual({ code: "pfconcept", name: "PF Concept", kind: "supplier" });
   });
+
+  // The key is sent in the address of every file, so a value that is not 16 letters and digits stops the run
+  it("builds Stricker from its access key", () => {
+    vi.stubEnv("STRICKER_ACCESS_KEY", "");
+    expect(() => adapterFor("stricker")).toThrow("STRICKER_ACCESS_KEY is not set");
+    vi.stubEnv("STRICKER_ACCESS_KEY", "FakeKey00000001&data=orders");
+    expect(() => adapterFor("stricker")).toThrow("STRICKER_ACCESS_KEY must be the 16 letters and digits Stricker gave");
+    vi.stubEnv("STRICKER_ACCESS_KEY", "FakeKey000000001");
+    expect(adapterFor("stricker").source).toEqual({ code: "stricker", name: "Stricker", kind: "supplier" });
+  });
 });
 
 describe("photoFetchFor", () => {
@@ -99,7 +109,7 @@ describe("photoFetchFor", () => {
   });
 
   it("leaves a public CDN to the plain request", () => {
-    for (const code of ["axpol", "midocean", "inspirion", "bluecollection", "anda", "pfconcept"]) expect(photoFetchFor(code, [])).toBeUndefined();
+    for (const code of ["axpol", "midocean", "inspirion", "bluecollection", "anda", "pfconcept", "stricker"]) expect(photoFetchFor(code, [])).toBeUndefined();
   });
 
   it("needs Makito's keys, and takes them without a login", () => {

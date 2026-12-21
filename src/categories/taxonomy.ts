@@ -14,10 +14,11 @@ import macma from "./macma.json" with { type: "json" };
 import makito from "./makito.json" with { type: "json" };
 import midocean from "./midocean.json" with { type: "json" };
 import pfconcept from "./pfconcept.json" with { type: "json" };
+import stricker from "./stricker.json" with { type: "json" };
 import groups from "./taxonomy.json" with { type: "json" };
 
 const SOURCE_FILES: Record<string, unknown> = {
-  axpol, midocean, inspirion, bluecollection, makito, macma, easygifts, anda, pfconcept,
+  axpol, midocean, inspirion, bluecollection, makito, macma, easygifts, anda, pfconcept, stricker,
 };
 
 // A level of a path in a mapping file: "DRINKWARE > ceramic mugs" is ["DRINKWARE", "ceramic mugs"]

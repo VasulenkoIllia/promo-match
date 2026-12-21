@@ -58,6 +58,10 @@ const PAGE_RULES = new Map<string, PageRule>([
   // variants on 2026-12-21, 2 a list of near codes. The site sends a visitor to the store of their country by IP (from
   // Ukraine ru_ru, whatever the browser's language), so the store the link names is where it starts, not where it ends.
   ["pfconcept", (_model, { sku }) => `https://www.pfconcept.com/de_de/catalogsearch/result/?q=${encodeURIComponent(sku)}`],
+  // Stricker (2026-12-21): a product's page is /de/katalog/<German category>/<code>/ and another category sends to the
+  // home page, so the German catalogue's search by the model's code: a list with that product, its page one click away.
+  // The page shows every colour, so the variant adds nothing.
+  ["stricker", ({ code }) => `https://www.stricker-europe.com/de/katalog/?q=${encodeURIComponent(code)}`],
 ]);
 
 // null: a source with no such rule, or a variant the rule cannot name

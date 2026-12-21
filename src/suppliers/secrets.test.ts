@@ -33,6 +33,10 @@ describe("scrub", () => {
     expect(result).toBe(`GET /api/?uid=86&key=${REDACTED} Authorization: Bearer ${REDACTED}`);
   });
 
+  it("scrubs Stricker's accessKey parameter whatever its value", () => {
+    expect(scrub("GET /File?accessKey=Abc123&data=products", [])).toBe(`GET /File?accessKey=${REDACTED}&data=products`);
+  });
+
   it("replaces the temporary AWS credentials of a presigned S3 link", () => {
     const link = "https://b.s3.amazonaws.com/f.json?X-Amz-Security-Token=abc%2Fdef&X-Amz-Signature=123"
       + "&AWSAccessKeyId=ASIA1&Signature=xyz&x-amz-security-token=t";

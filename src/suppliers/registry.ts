@@ -21,10 +21,12 @@ import { midoceanAdapter } from "./midocean/adapter.js";
 import { pfconceptAdapter } from "./pfconcept/adapter.js";
 import { TOKEN_FEED_VARIABLES, type TokenFeedUrls, tokenFeedUrl } from "./pfconcept/api.js";
 import type { SourceSchedule } from "./settings.js";
+import { strickerAdapter } from "./stricker/adapter.js";
+import { ACCESS_KEY_VARIABLE, strickerAccessKey } from "./stricker/api.js";
 import type { SupplierAdapter } from "./types.js";
 
 export const SUPPLIER_CODES = [
-  "axpol", "midocean", "inspirion", "bluecollection", "makito", "macma", "easygifts", "anda", "pfconcept",
+  "axpol", "midocean", "inspirion", "bluecollection", "makito", "macma", "easygifts", "anda", "pfconcept", "stricker",
 ] as const;
 export type SupplierCode = (typeof SUPPLIER_CODES)[number];
 
@@ -60,6 +62,8 @@ export function adapterFor(code: SupplierCode, schedule?: SourceSchedule): Suppl
       ));
     case "pfconcept":
       return pfconceptAdapter(pfconceptUrls());
+    case "stricker":
+      return strickerAdapter(strickerAccessKey(required(ACCESS_KEY_VARIABLE)));
   }
 }
 

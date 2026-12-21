@@ -1,0 +1,294 @@
+{
+  "bags.backpacks": [
+    "Bags > Backpacks",
+    "Bags > Laptop/tablet backpacks",
+    "Bags > PC/Tablet Backpacks"
+  ],
+  "bags.business": [
+    "Bags > Conference Folders",
+    "Bags > PC/Tablet Folders and Pouches"
+  ],
+  "bags.shopping": [
+    "Bags > Cotton Shopping Bags",
+    "Bags > Foldable Shopping Bags",
+    "Bags > Non-Woven Shopping Bags",
+    "Bags > Shopping Bags Other Materials"
+  ],
+  "bags.drawstring": [
+    "Bags > Drawstring bags"
+  ],
+  "bags.cooler": [
+    "Bags > Thermal Bags"
+  ],
+  "bags.travel": [
+    "Bags > Travel bags and trolleys",
+    "Sports > Bags"
+  ],
+  "bags.waist": [
+    "Bags > Shoulder and Waist bags"
+  ],
+  "bags.gift": [
+    "Bags > Gift Bags",
+    "Bags > Paper Bags"
+  ],
+  "bags.other": [
+    "Bags > Multiuse bags",
+    "Bags > Others"
+  ],
+  "drinkware.mugs": [
+    "Drinkware > Ceramic mugs",
+    "Drinkware > Mugs"
+  ],
+  "drinkware.tumblers": [
+    "Drinkware > Travel Cups"
+  ],
+  "drinkware.vacuum": [
+    "Drinkware > Thermal bottles"
+  ],
+  "drinkware.bottles": [
+    "Drinkware > Bottles",
+    "Drinkware > Foldable Bottles",
+    "Drinkware > Other Bottles",
+    "Drinkware > Sport bottles",
+    "Drinkware > Sports bottles"
+  ],
+  "drinkware.other": [
+    "Drinkware > Kitchen utensils"
+  ],
+  "kitchen.lunch": [
+    "Kitchen > Hermetic Boxes and Lunchboxes"
+  ],
+  "kitchen.utensils": [
+    "Kitchen > Cutlery and Dishes",
+    "Kitchen > Utilities"
+  ],
+  "kitchen.serving": [
+    "Home > Kitchen utensils",
+    "Kitchen > Boards"
+  ],
+  "kitchen.wine": [
+    "Drinks > Bar Accessories",
+    "Drinkware > Corkscrew and Bottle Openers",
+    "Drinkware > Wine Accessories"
+  ],
+  "kitchen.textiles": [
+    "Textile > Aprons and Smocks"
+  ],
+  "kitchen.tea-coffee": [
+    "Drinkware > Tea / coffee sets"
+  ],
+  "electronics.power-banks": [
+    "Technology > Powerbanks and Chargers"
+  ],
+  "electronics.chargers": [
+    "Technology > Chargers and adapters"
+  ],
+  "electronics.audio": [
+    "Technology > Headsets and Earphones",
+    "Technology > Speakers"
+  ],
+  "electronics.computer": [
+    "Technology > Computer Accessories",
+    "Technology > USB/UDP Pen Drives"
+  ],
+  "electronics.phone": [
+    "Technology > Mobile Phone Accessories"
+  ],
+  "electronics.smart": [
+    "Technology > Smart Watches"
+  ],
+  "electronics.clocks": [
+    "Technology > Digital Watches and Desk Stations"
+  ],
+  "electronics.other": [
+    "Technology > Other Accessories"
+  ],
+  "office.notebooks": [
+    "Office > Notepads"
+  ],
+  "office.folders": [
+    "Office > Document Folders"
+  ],
+  "office.desk": [
+    "Office > Rulers",
+    "Office > Supplies"
+  ],
+  "office.lamps": [
+    "Office > Lamps"
+  ],
+  "office.lanyards": [
+    "Identification > Badges and Pins",
+    "Identification > Lanyards",
+    "Keyrings > Other",
+    "Leisure > Various Accessories"
+  ],
+  "writing.ballpens": [
+    "Write",
+    "Write > Ecological Ball Pens",
+    "Writing > ECOlogic Ball pens",
+    "Writing > Metal Ball pens",
+    "Writing > Plastic Ball pens",
+    "Writing > Plastic and Metal Ball pens"
+  ],
+  "writing.premium": [
+    "Write > Metal Rollers",
+    "Writing > Ball pens with Lid/Roller"
+  ],
+  "writing.pencils": [
+    "Writing > Pencils and Mechanical Pencils"
+  ],
+  "writing.highlighters": [
+    "Writing > Higlighters"
+  ],
+  "writing.sets": [
+    "Kits > Writing sets",
+    "Write > Writing sets",
+    "Writing > Writing sets"
+  ],
+  "writing.cases": [
+    "Writing > Cases and Pouches"
+  ],
+  "clothing.t-shirts": [
+    "Textile > T-Shirts"
+  ],
+  "clothing.polo": [
+    "Textile > Polos"
+  ],
+  "clothing.shirts": [
+    "Textile > Shirts"
+  ],
+  "clothing.sweatshirts": [
+    "Textile > Pullovers and Sweatshirts"
+  ],
+  "clothing.jackets": [
+    "Textiles > Coats and vests"
+  ],
+  "clothing.trousers": [
+    "Textile > Pants & Shorts"
+  ],
+  "headwear.caps": [
+    "Textile > Hats"
+  ],
+  "headwear.hats": [
+    "Textile > Chapeus and Panamas"
+  ],
+  "headwear.winter": [
+    "Textile > Scarves and écharpes",
+    "Textile > Scarves, Gloves and Hats"
+  ],
+  "headwear.footwear": [
+    "Textile > Fashion Accessories"
+  ],
+  "umbrellas.umbrellas": [
+    "Sun & Rain > Umbrellas",
+    "Umbrellas > Automatic",
+    "Umbrellas > Manual",
+    "Umbrellas > Retractable"
+  ],
+  "umbrellas.rainwear": [
+    "Textile > Raincoats"
+  ],
+  "keyrings.basic": [
+    "Keychains > Keyring",
+    "Keychains > Metal Keyrings",
+    "Keychains > Various"
+  ],
+  "keyrings.torches": [
+    "Keychains > With light"
+  ],
+  "keyrings.multi": [
+    "Keychains > Multifunction"
+  ],
+  "tools.multitools": [
+    "Tools > Pocket knives"
+  ],
+  "tools.torches": [
+    "Sports & Outdoor > Flashlights",
+    "Tools > Lanterns"
+  ],
+  "tools.sets": [
+    "Tools > Various"
+  ],
+  "tools.car": [
+    "Car > Auto Accessories"
+  ],
+  "tools.safety": [
+    "Security > Reflective Accessories"
+  ],
+  "travel.wallets": [
+    "Accessories > Cardholders",
+    "Accessories > Wallets and Coin Pouch",
+    "Personal & Travel > Cardholders"
+  ],
+  "travel.cosmetic": [
+    "Personal Care > Bags"
+  ],
+  "travel.accessories": [
+    "Leisure > Travel Accessories"
+  ],
+  "care.essentials": [
+    "Personal Care > Pill Boxes",
+    "Personal Care > Sanitizers and protective equipment"
+  ],
+  "care.cosmetics": [
+    "Personal Care > Lip Protector"
+  ],
+  "care.beauty": [
+    "Personal Care > Cosmetic sets",
+    "Personal Care > Mirrors and Brushes",
+    "Personal Care > Various"
+  ],
+  "care.bath": [
+    "Personal care > Bath"
+  ],
+  "home.blankets": [
+    "Home > Blankets",
+    "Textile > Blankets"
+  ],
+  "home.towels": [
+    "Home > Decoration",
+    "Sports > Towels"
+  ],
+  "leisure.picnic": [
+    "Leisure > Picnic and BBQ"
+  ],
+  "leisure.beach": [
+    "Leisure > Beach Accessories"
+  ],
+  "leisure.sport": [
+    "Sports > Accessories"
+  ],
+  "leisure.sunglasses": [
+    "Accessories > Sunglasses"
+  ],
+  "leisure.outdoor": [
+    "Pets > Pet Accessories"
+  ],
+  "kids.games": [
+    "Home > Cards",
+    "Kids > Games",
+    "Kids > Puzzles",
+    "Leisure > Games and Toys"
+  ],
+  "kids.anti-stress": [
+    "Personal Care > Anti-Stress"
+  ],
+  "kids.colouring": [
+    "Writing > Colouring"
+  ],
+  "seasonal.decor": [
+    "Christmas > Ornaments and Decorations",
+    "Xmas > Christmas Decorations"
+  ],
+  "seasonal.gifts": [
+    "Xmas > Christmas props"
+  ],
+  "other.gift-sets": [
+    "Office > Writing sets"
+  ],
+  "other.samples": [
+    "Showcases > Diaries and notepads",
+    "Showcases > Diverse",
+    "Showcases > Lanyards"
+  ]
+}
