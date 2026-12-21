@@ -158,6 +158,7 @@
     "colorGroup": "Колір",
     "colorFirst": "спершу {{name}}",
     "empty": "Нічого не знайшов. Спробуйте прибрати частину фільтрів чи змінити запит.",
+    "toTop": "Нагору",
     "confidence": "Впевненість {{percent}}%, {{level}}",
     "confidenceLevels": {
       "high": "висока",

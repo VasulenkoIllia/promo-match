@@ -8,6 +8,7 @@ import { priceSpanText, priceStepText } from "@/core/text";
 import { useWords } from "@/core/words";
 
 const SECONDARY_LINE = "text-xs font-normal text-muted-foreground";
+const PRICE_LINE = "text-destructive-foreground";
 
 interface PriceLadderProps extends Omit<LadderLine, "currency"> {
   className?: string;
@@ -52,7 +53,10 @@ export function CardPrices({ prices, variants, quantity }: CardPricesProps) {
   const ladders = ladderLines(variants, quantity);
   return (
     <>
-      <p>{prices.length ? prices.map((span) => priceSpanText(words, span, quantity)).join("; ") : words.t("results.noPrice")}</p>
+      {/* Red, for the eye to find it on every card (managers' feedback 2026-12-14); the kit's one red for text */}
+      {prices.length ? (
+        <p className={PRICE_LINE}>{prices.map((span) => priceSpanText(words, span, quantity)).join("; ")}</p>
+      ) : <p>{words.t("results.noPrice")}</p>}
       {regular.length ? (
         <p className={SECONDARY_LINE}>{words.t("results.regularPrice", { price: regular.map((span) => priceSpanText(words, span)).join("; ") })}</p>
       ) : null}

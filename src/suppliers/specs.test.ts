@@ -168,6 +168,22 @@ describe("readGsm", () => {
     expect(readGsm(["500 gsm hard cover, 70 blank 70 gsm pages"])).toBeNull();
     expect(readGsm(["Bag 180 gsm", "Bag in cotton 180 g/m²"])).toBe(180);
   });
+
+  it("takes the first group of texts that names a value", () => {
+    expect(readGsm(["160 g/m2"], ["T-shirt 150 g/m² (white 145 g/m²)"])).toBe(160);
+    expect(readGsm([], ["Polyester Waffle Interlock 135 g/ m2"], ["Unisex Hoodie, 280gr/m²"])).toBe(135);
+    expect(readGsm([], ["Modern fit hoodie"], ["Unisex Hoodie, 280gr/m²", "bawełna, 280 g/m2"])).toBe(280);
+  });
+
+  it("reads no value from a range, so the next group decides", () => {
+    expect(readGsm(["cotton (140-150 g/m2)"], ["Shopping bag 140 g/m²"])).toBe(140);
+    expect(readGsm(["Polyester 110/350 g/m²", "fleece (170 – 180 g/m2)"])).toBeNull();
+    expect(readGsm(["A5 - 80 g/m2 paper"])).toBe(80);
+  });
+
+  it("lets no later group settle two values of an earlier one", () => {
+    expect(readGsm(["T-shirt 150 g/m² (white 145 g/m²)"], ["T-Shirt 150 g/m²"])).toBeNull();
+  });
 });
 
 describe("specsOf", () => {
@@ -186,5 +202,16 @@ describe("specsOf", () => {
       specFields: { volume: null, texts: [] },
     };
     expect(specsOf(other)).toEqual(specsOf(model));
+  });
+
+  it("reads the weight of the fabric from the field, the material and the other languages too, not the rest from them", () => {
+    const shirt = {
+      ...model, name: { en: "Adult T-Shirt", de: "T-Shirt 500 ml" }, description: { en: "Round neck, 100 g/m²", de: "Rundhals" },
+      material: { en: "100% Polyester 135 g/ m2" }, dimensions: null, specFields: { volume: null, texts: [] },
+    } as unknown as ModelInput;
+    expect(specsOf(shirt)).toMatchObject({ volumeMl: null, gsm: 135 });
+    expect(specsOf({ ...shirt, specFields: { volume: null, texts: [], gsm: "160 g/m2" } }).gsm).toBe(160);
+    const hoodie = { ...shirt, material: { en: "organic cotton", de: "Bio-Baumwolle" }, description: { en: "Hoodie", de: "Hoodie, 280gr/m²" } };
+    expect(specsOf(hoodie).gsm).toBe(280);
   });
 });

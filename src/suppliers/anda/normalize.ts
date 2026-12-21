@@ -17,6 +17,10 @@ const FLAG_ON = "1";
 const MATERIAL = /^Material \d$/;
 const SIZE = "Size";
 const CAPACITY = "Capacity";
+// "Material 1 weight": "160 g/m2", "Paper weight": "80 g/m2" (2026-12-21: Material 1, 2 and 3 weight in 337, 54 and 1
+// models, Paper weight in 91). Left in the
+// attributes too, as before: taking it out would change the hash of every model that has it.
+const FABRIC_WEIGHT = /^(?:Material \d|Paper) weight$/;
 // Read into columns or the model's attributes; the rest of a variant's texts go to its attributes as they are
 const MAPPED_FIELDS = new Set([
   "itemNumber", "rootItemNumber", "designName", "name", "descriptions", "primaryColor", "secondaryColor", "primaryImage",
@@ -84,6 +88,13 @@ export function materialOf(specification: Property[]): string | null {
   const materials = specification.filter((each) => MATERIAL.test(each.name)).sort((left, right) => compareCodes(left.name, right.name))
     .map(valuesOf).filter((value) => value !== null);
   return materials.length ? materials.join(", ") : null;
+}
+
+// The weight of the first material that has one, as the first is the body ("Material 2 weight" alone is the fleece of
+// a jacket), then of the paper
+export function fabricWeightOf(specification: Property[]): string | null {
+  return specification.filter((each) => FABRIC_WEIGHT.test(each.name)).sort((left, right) => compareCodes(left.name, right.name))
+    .map(valuesOf).find((value) => value !== null) ?? null;
 }
 
 // The levels 1 to 3 by their level, the deepest one's id as the code. A level without a number or a name is counted:
@@ -218,7 +229,7 @@ function modelOf(code: string, group: ProductRecord[], joined: Joined, checks: C
     category: category.path.length ? { [LANGUAGE]: category.path } : {}, categoryCode: category.code,
     material: localized({ [LANGUAGE]: materialOf(head.specification) }), brand: cleanText(head.fields.brandName),
     dimensions: propertyValue(head.specification, SIZE),
-    specFields: { volume: propertyValue(head.specification, CAPACITY), texts: [] },
+    specFields: { volume: propertyValue(head.specification, CAPACITY), texts: [], gsm: fabricWeightOf(head.specification) },
     weightGrams: checks.read("weights", head.fields.individualProductWeightGram, parseGrams, code),
     countryOfOrigin: cleanText(head.fields.countryOfOrigin),
     printing: variants.find((variant) => variant.sku === head.fields.itemNumber)?.printing ?? null,

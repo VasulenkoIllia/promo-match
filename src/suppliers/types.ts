@@ -83,6 +83,9 @@ export interface SpecFields {
   volume: string | null;
   // English texts besides the name and the description, the most specific first
   texts: string[];
+  // The weight of the fabric or paper from a field of its own, with its unit: "160 g/m2" (Anda's characteristics,
+  // PF Concept's grammage)
+  gsm?: string | null;
 }
 
 export interface ModelInput {

@@ -53,6 +53,11 @@ const PAGE_RULES = new Map<string, PageRule>([
   // the product for 197 of 199 Macma variants and 193 of 199 Easy Gifts ones, the rest mostly gone from the site
   ["macma", (_model, { sku }) => `https://macma.de/search.php?dosearch=1&query=${encodeURIComponent(sku)}`],
   ["easygifts", (_model, { sku }) => `https://easygifts.de/search.php?dosearch=1&query=${encodeURIComponent(sku)}`],
+  // PF Concept (managers' feedback 2026-12-14): a product's address is made of its English name, so the German store's
+  // search by the variant's code, which opens the model's page with that colour and size chosen: 18 of 20 random
+  // variants on 2026-12-21, 2 a list of near codes. The site sends a visitor to the store of their country by IP (from
+  // Ukraine ru_ru, whatever the browser's language), so the store the link names is where it starts, not where it ends.
+  ["pfconcept", (_model, { sku }) => `https://www.pfconcept.com/de_de/catalogsearch/result/?q=${encodeURIComponent(sku)}`],
 ]);
 
 // null: a source with no such rule, or a variant the rule cannot name

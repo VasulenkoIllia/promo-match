@@ -200,10 +200,10 @@ function modelFacts(item: ProductItem): string {
     item.fields.countryOfOrigin].map((value) => cleanText(value) ?? "").join("|");
 }
 
-// Texts beside the name and the description for the shared parser: the paper or fabric weight, the sheets of a pad
-function specTexts(model: ProductModel, head: ProductItem): string[] {
+// A text beside the name and the description for the shared parser: the sheets of a pad
+function specTexts(model: ProductModel): string[] {
   const sheets = parseInteger(model.attributes[SHEETS]);
-  return [cleanText(head.measurements.grammage), sheets ? `${sheets} sheets` : null].filter((text) => text !== null);
+  return sheets ? [`${sheets} sheets`] : [];
 }
 
 function modelOf(model: ProductModel, items: ProductItem[], joined: Joined, checks: Checks): ModelInput {
@@ -226,7 +226,8 @@ function modelOf(model: ProductModel, items: ProductItem[], joined: Joined, chec
     category: path.length ? { [LANGUAGE]: path } : {}, categoryCode: cleanText(head.category.catCode),
     material: localized({ [LANGUAGE]: head.fields.material }), brand: brand === NO_BRAND ? null : brand,
     dimensions: dimensionsOf(head.measurements),
-    specFields: { volume: capacity ? `${capacity} ml` : null, texts: specTexts(model, head) },
+    // The paper or fabric weight has a field of its own: "280 g/m2"
+    specFields: { volume: capacity ? `${capacity} ml` : null, texts: specTexts(model), gsm: cleanText(head.measurements.grammage) },
     weightGrams: checks.read("weights", head.measurements.weightGr, parseGrams, model.code),
     countryOfOrigin: cleanText(head.fields.countryOfOrigin),
     printing: variants[0]?.printing ?? null,

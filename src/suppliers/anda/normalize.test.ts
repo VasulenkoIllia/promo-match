@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { Checks } from "../checks.js";
-import { categoryOf, colorOf, materialOf, nameOf, normalizeAnda } from "./normalize.js";
+import { categoryOf, colorOf, fabricWeightOf, materialOf, nameOf, normalizeAnda } from "./normalize.js";
 import { FEED_SHAPES, labelingOf, priceOf, productOf, stockOf } from "./records.js";
 import { parseRecords } from "./xml.js";
 
@@ -87,7 +87,7 @@ describe("normalizeAnda", () => {
     expect(cup).toMatchObject({
       name: { en: "Teston thermo cup" }, description: { en: "Double-wall thermo cup & lid." },
       category: { en: ["Food & Drinkware", "Mugs, Cups & Glasses", "Thermo mugs & cups"] }, categoryCode: "14063",
-      material: { en: "Stainless steel, Plastic" }, dimensions: "ø85×155 mm", specFields: { volume: "400 ml", texts: [] },
+      material: { en: "Stainless steel, Plastic" }, dimensions: "ø85×155 mm", specFields: { volume: "400 ml", texts: [], gsm: null },
       weightGrams: "29", countryOfOrigin: "CN", brand: null, printTechniques: ["laser"],
     });
     expect(cup?.attributes).toEqual({
@@ -191,6 +191,15 @@ describe("model fields", () => {
     expect(nameOf({})).toBeNull();
     expect(materialOf([{ name: "Material 1 weight", values: ["10 g"] }, { name: "Material 1", values: ["Bamboo", "ABS"] }]))
       .toBe("Bamboo, ABS");
+  });
+
+  it("takes the weight of the first material that has one, then of the paper", () => {
+    const weight = (name: string, value: string) => ({ name, values: [value] });
+    expect(fabricWeightOf([weight("Paper weight", "80 g/m2"), weight("Material 2 weight", "300 g/m2"), weight("Material 1", "Fleece")]))
+      .toBe("300 g/m2");
+    expect(fabricWeightOf([weight("Material 2 weight", "100 g/m2"), weight("Material 1 weight", "160 g/m2")])).toBe("160 g/m2");
+    expect(fabricWeightOf([weight("Paper weight", "80 g/m2")])).toBe("80 g/m2");
+    expect(fabricWeightOf([weight("Material 1", "Cotton")])).toBeNull();
   });
 
   it("orders the category levels by their number, as the feed does not, and counts a level it cannot place", () => {

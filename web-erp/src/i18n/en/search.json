@@ -154,6 +154,7 @@
     "colorGroup": "Colour",
     "colorFirst": "{{name}} first",
     "empty": "I found nothing. Try removing some filters or changing the query.",
+    "toTop": "Back to top",
     "confidence": "Confidence {{percent}}%, {{level}}",
     "confidenceLevels": {
       "high": "high",

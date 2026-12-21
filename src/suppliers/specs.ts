@@ -3,7 +3,7 @@
 // model means the same whatever the supplier. Pure.
 import { type MaterialCode, readMaterials } from "./materials.js";
 import { parseDecimal } from "./normalize.js";
-import type { ModelInput } from "./types.js";
+import type { Localized, ModelInput } from "./types.js";
 
 export interface ModelSpecs {
   // The capacity in millilitres; null: no text gives it
@@ -45,8 +45,9 @@ const SHEET_WORDS = String.raw`(?:(?:lined|blank|plain|squared|dotted|ruled|grid
 const SHEETS = new RegExp(String.raw`(?<![\w.,])(\d{2,3})\s*${SHEET_WORDS}(?:sheets?|leaves)\b`, "i");
 const PAGES = new RegExp(String.raw`(?<![\w.,])(\d{2,3})\s*${SHEET_WORDS}(?:pages?|pg)\b(?!\s+markers?)`, "i");
 const PAGES_PER_SHEET = 2;
-// "160 gr/m²", "80g/m2", "58 gm/m2", "70gsm"; a bare "190gr" may as well be the weight of the product
-const GSM = /(?<![\w.,])(\d{2,3})\s*(?:(?:g|gr|gm|gram|grams)\s*\/\s*(?:m2|m²|sqm)|gsm)(?!\w)/gi;
+// "160 gr/m²", "80g/m2", "58 gm/m2", "70gsm"; a bare "190gr" may as well be the weight of the product. A range or a pair
+// ("140-150 g/m2", "110/350 g/m²") names no one value, so it gives none rather than its last number
+const GSM = /(?<![\w.,]|\d{2,3}\s*[-–/~]\s*)(\d{2,3})\s*(?:(?:g|gr|gm|gram|grams)\s*\/\s*(?:m2|m²|sqm)|gsm)(?!\w)/gi;
 
 function millilitres(amount: string, unit: string): number | null {
   const volume = Math.round(Number(parseDecimal(amount)) * (MILLILITRES_PER[unit.charAt(0).toLowerCase()] ?? 0));
@@ -119,11 +120,22 @@ export function readSheets(texts: string[]): number | null {
   return firstNumber(SHEETS, texts) ?? (pages === null ? null : Math.round(pages / PAGES_PER_SHEET));
 }
 
-// Only a text with one value: "500 gsm hard cover, 70 blank 70 gsm pages" names two things, and nothing says which is asked
-export function readGsm(texts: string[]): number | null {
-  const values = new Set(texts.flatMap((text) => [...text.matchAll(GSM)].map(([, value]) => Number(value))));
-  return values.size === 1 ? [...values][0] ?? null : null;
+// The groups of texts, the most trusted first: the first group that names any value decides. Only a group with one
+// value: "500 gsm hard cover, 70 blank 70 gsm pages" names two things, and nothing says which is asked, nor does a
+// later group.
+export function readGsm(...groups: string[][]): number | null {
+  for (const group of groups) {
+    const values = new Set(group.flatMap((text) => [...text.matchAll(GSM)].map(([, value]) => Number(value))));
+    if (values.size) return values.size === 1 ? [...values][0] ?? null : null;
+  }
+  return null;
 }
+
+function otherLanguages(...texts: Localized[]): string[] {
+  return texts.flatMap((byLanguage) => Object.entries(byLanguage).filter(([language]) => language !== "en").map(([, text]) => text));
+}
+
+const present = (...texts: (string | null | undefined)[]): string[] => texts.filter((text) => text !== null && text !== undefined);
 
 export function specsOf(model: ModelInput): ModelSpecs {
   const texts = [model.name.en, ...model.specFields.texts, model.description.en].filter((text) => text !== undefined);
@@ -132,6 +144,11 @@ export function specsOf(model: ModelInput): ModelSpecs {
     materials: readMaterials(model.material.en ?? ""),
     sizesCm: readSizesCm(model.dimensions),
     sheets: readSheets(texts),
-    gsm: readGsm(texts),
+    // A field of its own before the texts, as for the capacity: Anda's characteristic, then the material, where Makito,
+    // Axpol, Inspirion and PF Concept write it ("Thick Non-Woven 90 g/ m2" over "100 g/m²" of the description, as the
+    // supplier's site lists the material among the characteristics), then the texts, then the other languages' (Axpol
+    // writes some in the German or Polish description only, "280gr/m²")
+    gsm: readGsm(present(model.specFields.gsm), present(model.material.en), texts,
+      otherLanguages(model.name, model.description, model.material)),
   };
 }

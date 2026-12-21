@@ -71,7 +71,7 @@ describe("normalizePfconcept", () => {
       description: { en: "Double wall & lid.", de: "Doppelwand." },
       category: { en: ["Drinkware", "Insulated Mugs"], de: ["Trinkgefäße", "Isolierte Becher"] }, categoryCode: "sc235",
       material: { en: "Stainless Steel, Plastic", de: "Edelstahl, Kunststoff" }, brand: null, dimensions: "12 x 18 x Ø 8 cm",
-      specFields: { volume: "400 ml", texts: ["200 g/m2"] }, weightGrams: "234", countryOfOrigin: "PRC",
+      specFields: { volume: "400 ml", texts: [], gsm: "200 g/m2" }, weightGrams: "234", countryOfOrigin: "PRC",
       printTechniques: ["laser", "pad", "wrap"],
       attributes: { keywords: "Mug, Mugs,", attributes: { pa_dishwasherSafe: "No" } },
     });
