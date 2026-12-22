@@ -14,6 +14,7 @@ import { EMPTY_FILTERS, initialModel, isPageSearchKey, MAX_PHOTOS } from "@/app/
 import { useLoad } from "@/app/use-load";
 import { QueryPanel } from "@/search/QueryPanel";
 import { SearchResults } from "@/search/SearchResults";
+import { ToTopButton } from "@/search/ToTopButton";
 import { type PhotoSearchState, useSearchRun, useSettingsSource } from "@/search/use-search";
 
 // Back on the search from another page (the shell keeps it mounted): the focus goes to its heading, as the kit's hook does
@@ -139,7 +140,7 @@ export function SearchPage({ isActive }: { isActive: boolean }) {
     heading.current?.focus({ preventScroll: true });
     announce(t("search.cleared"));
   };
-  // «Нагору» under the cards (managers' feedback 2026-12-14): the page from its top at once, as Home does, and the focus
+  // «Нагору» (managers' feedback 2026-12-14, ToTopButton.tsx): the page from its top at once, as Home does, and the focus
   // on its heading, so the keyboard goes on from the form rather than from the end of the cards
   const toTop = () => {
     window.scrollTo(0, 0);
@@ -191,10 +192,10 @@ export function SearchPage({ isActive }: { isActive: boolean }) {
             isBusy={search.isBusy}
             onApplyCategory={applyCategory}
             onApplyFact={(facts: FactFilters) => searchWith({ ...filters, facts: { ...filters.facts, ...facts } })}
-            onTop={toTop}
           />
         </section>
       </div>
+      <ToTopButton onTop={toTop} />
     </div>
   );
 }

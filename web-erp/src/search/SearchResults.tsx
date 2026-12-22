@@ -4,7 +4,6 @@ import { ErrorBoundary } from "@/components/erp/error-boundary";
 import { ProductGrid } from "@/components/erp/product-grid";
 import { LoadingFallback } from "@/components/erp/page-state";
 import { Alert, AlertDescription } from "@/components/ui/alert";
-import { Button } from "@/components/ui/button";
 import { Field, FieldError, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectGroup, SelectItem, SelectLabel, SelectTrigger, SelectValue } from "@/components/ui/select";
@@ -169,11 +168,9 @@ interface SearchResultsProps {
   isBusy: boolean;
   onApplyCategory: (code: string) => void;
   onApplyFact: (facts: FactFilters) => void;
-  // «Нагору» under the last card (managers' feedback 2026-12-14): back to the form of the page
-  onTop: () => void;
 }
 
-export function SearchResults({ state, categories, query, photos, isBusy, onApplyCategory, onApplyFact, onTop }: SearchResultsProps) {
+export function SearchResults({ state, categories, query, photos, isBusy, onApplyCategory, onApplyFact }: SearchResultsProps) {
   const words = useWords();
   const { t } = words;
   const { hasMarksFailed } = useOwnProducts();
@@ -251,11 +248,6 @@ export function SearchResults({ state, categories, query, photos, isBusy, onAppl
               </p>
             ) : null}
             <ResultCards results={sorted} search={shown} quantity={quantity} />
-            {sorted.length ? (
-              <div className="flex justify-end">
-                <Button type="button" variant="outline" onClick={onTop}>{t("results.toTop")}</Button>
-              </div>
-            ) : null}
           </ErrorBoundary>
         </div>
       ) : null}
