@@ -6,6 +6,7 @@
 // answer is made and does not wait for it (src/search/routes.ts); the writes and the pruning are in
 // src/search/journal-store.ts. The text and the photo go to the database only, never to a log.
 import type { QueryParse } from "./query-parse.js";
+import type { ExactConditions } from "./exact.js";
 import { LIST_NAMES, type ListName } from "./rank.js";
 import type { SearchInput } from "./request.js";
 import type { ListTimeout, SearchResponse } from "./search.js";
@@ -25,6 +26,10 @@ export interface JournalResult {
   photos: number;
 }
 
+// What narrowed the search: the filters, and the conditions of the text asked to hold («Лише точні збіги»), kept beside
+// them in the same column
+export type JournalFilters = SearchFilters & { exactConditions?: ExactConditions };
+
 export interface JournalEntry {
   searchId: string;
   userId: number;
@@ -38,7 +43,7 @@ export interface JournalEntry {
   morePhotos: Uint8Array[];
   morePhotoSizes: number[];
   embeddingModel: string;
-  filters: SearchFilters;
+  filters: JournalFilters;
   resultLimit: number;
   isParseQuery: boolean;
   isConditionPass: boolean;
@@ -92,7 +97,7 @@ export function journalEntry(searchId: string, userId: number, input: SearchInpu
     morePhotos: morePhotos.map((bytes) => (bytes.length <= MAX_JOURNAL_PHOTO_BYTES ? bytes : NOT_KEPT)),
     morePhotoSizes: morePhotos.map((bytes) => bytes.length),
     embeddingModel: input.model,
-    filters: input.filters,
+    filters: { ...input.filters, ...(input.exactConditions ? { exactConditions: input.exactConditions } : {}) },
     resultLimit: input.limit,
     isParseQuery: input.parseQuery,
     isConditionPass: Boolean(input.conditionPass),

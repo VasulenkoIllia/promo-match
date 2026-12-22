@@ -8,7 +8,7 @@ import { buildNameIndex, type NameIndex, nameHits, type NameRow } from "./name-m
 import { type FreshRuns, readPassingModels, type StoreFilters } from "./store.js";
 
 // A failure's message in the log: Prisma's tell the query, never its values
-const FAILURE_CHARS = 300;
+export const FAILURE_CHARS = 300;
 
 // Names and descriptions in the languages the screen shows: names the managers copy from it. The suppliers alone, as the
 // rule was measured: a competitor's name is its own and its descriptions say little.

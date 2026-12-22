@@ -8,7 +8,7 @@ import { supplierPageUrl } from "../suppliers/page-url.js";
 import type { OfferKind, SourceKind } from "../suppliers/types.js";
 import { type CardPhotos, type ColorVariant, colorVariants, type GroupVariant, groupVariants } from "./color-photos.js";
 import { colorGroupsOf } from "./colors.js";
-import type { ConditionMatch } from "./conditions.js";
+import type { CardConditions, ConditionKey, ConditionMatch } from "./conditions.js";
 import { type Confidence, confidenceOf, type MeasuredQuery } from "./confidence.js";
 import type { ColorGroup } from "./query-parse-contract.js";
 import { type FusedModel, type ListName, PHOTOS_PER_RESULT } from "./rank.js";
@@ -64,6 +64,9 @@ export interface SearchResult {
   // What the catalogue says of each condition of the query's product that found it (src/search/conditions.ts); null:
   // that product has no conditions, or only a code found it
   conditionMatch: ConditionMatch | null;
+  // Of the conditions that fit, those whose number only comes near the one asked (src/search/conditions.ts,
+  // nearConditions): a card says so
+  nearConditions: ConditionKey[];
   // src/search/confidence.ts; null: nothing was measured for such a search
   confidence: Confidence | null;
   modelId: number;
@@ -220,7 +223,7 @@ function pageOf(model: ModelRow, paged: VariantRow | undefined): Pick<SearchResu
 
 // A model an import deactivated between the reads is left out (src/search/store.ts, readModels)
 export function assembleResults(fused: FusedModel[], models: ModelRow[], variants: VariantRow[], photos: PhotoRow[],
-  matches: Map<number, ConditionMatch>, query: MeasuredQuery, colorCards = NO_COLOR_CARDS): SearchResult[] {
+  matches: Map<number, CardConditions>, query: MeasuredQuery, colorCards = NO_COLOR_CARDS): SearchResult[] {
   const modelById = new Map(models.map((model) => [model.id, model]));
   const photoById = new Map(photos.map((photo) => [photo.id, photo]));
   const rowsByModel = variantsByModel(variants);
@@ -242,10 +245,11 @@ export function assembleResults(fused: FusedModel[], models: ModelRow[], variant
       firstShownVariants(rows, entry.matchedCode, colorCards.colors), colorPhoto && resultPhoto(colorPhoto, null));
     const found = {
       rank: results.length + 1, lists: entry.lists, matchedCode: entry.matchedCode ?? null,
-      matchedCodeModels: entry.matchedCode === undefined ? null : entry.matchedCodeModels ?? 1, conditionMatch: matches.get(model.id) ?? null,
+      matchedCodeModels: entry.matchedCode === undefined ? null : entry.matchedCodeModels ?? 1, conditionMatch: matches.get(model.id)?.match ?? null,
     };
     results.push({
       ...found,
+      nearConditions: matches.get(model.id)?.near ?? [],
       score: entry.score,
       // Measured on the suppliers' models only (src/search/confidence.ts): a competitor's found by the lists gets none, one
       // its supplier's code named is as sure as the code

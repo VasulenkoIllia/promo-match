@@ -2,8 +2,9 @@ import { type KeyboardEvent, type RefObject, type SubmitEvent, useId, useMemo } 
 import { useTranslation } from "react-i18next";
 import { PhotoInput } from "@/components/erp/photo-input";
 import { Button } from "@/components/ui/button";
-import { Field, FieldDescription, FieldError, FieldLabel } from "@/components/ui/field";
+import { Field, FieldContent, FieldDescription, FieldError, FieldLabel } from "@/components/ui/field";
 import { Spinner } from "@/components/ui/spinner";
+import { Switch } from "@/components/ui/switch";
 import { Textarea } from "@/components/ui/textarea";
 import type { PhotoChoiceState } from "@/hooks/use-photo-choice";
 import { optionsOfKinds, SCOPE_KINDS, type SearchOptions } from "@/core/api";
@@ -32,6 +33,9 @@ interface QueryPanelProps {
   categories: Map<string, SharedCategoryEntry>;
   settings: SearchSettingsChoice;
   isPending: boolean;
+  // «Лише точні збіги» (app/exact-conditions.ts)
+  isExactOnly: boolean;
+  onExactOnly: (isOn: boolean) => void;
   formError: Message | null;
   onSearch: () => void;
   onClear: () => void;
@@ -49,6 +53,7 @@ export function QueryPanel(props: QueryPanelProps) {
   const words = useWords();
   const { formRef, photoFieldRef, photos, query, onQuery, options, filters, onFilters, settings, isPending, formError, onSearch, onClear } = props;
   const queryId = useId();
+  const exactId = useId();
   const scope = filters.scope ?? "suppliers";
   // The sources of the scope, and the shared categories counting its models
   const scopeOptions = useMemo(() => (options.kind === "ok" ? optionsOfKinds(options.value, SCOPE_KINDS[scope]) : null), [options, scope]);
@@ -97,6 +102,22 @@ export function QueryPanel(props: QueryPanelProps) {
           onKeyDown={onQueryKeyDown}
         />
         <FieldDescription id={`${queryId}-hint`}>{t("query.hint")}</FieldDescription>
+      </Field>
+      {/* Under the text it is about, apart from the filters, to be turned on and off at hand (owner's request 2026-12-22):
+          «Шукати» stands below every filter, two screens down on a laptop */}
+      <Field orientation="horizontal">
+        <Switch
+          id={exactId}
+          className="pointer-coarse:touch-target"
+          checked={props.isExactOnly}
+          disabled={isPending}
+          aria-describedby={`${exactId}-hint`}
+          onCheckedChange={props.onExactOnly}
+        />
+        <FieldContent>
+          <FieldLabel htmlFor={exactId}>{t("exact.switch")}</FieldLabel>
+          <FieldDescription id={`${exactId}-hint`}>{t("exact.switchHint")}</FieldDescription>
+        </FieldContent>
       </Field>
       {options.kind === "loading" ? <p className="text-sm text-muted-foreground">{t("options.loading")}</p> : null}
       {options.kind === "error" ? (

@@ -61,9 +61,6 @@
     "supplierCategories": "{{name}} categories",
     "pickSupplierCategory": "Choose a section or a category",
     "supplierCategoriesHint": "The tree from the supplier's catalogue, in English. With a shared category too, a product has to pass both filters.",
-    "facts": "Exact conditions",
-    "factsHint": "Only products whose catalogue confirms the condition. Products without this data are not shown.",
-    "removeFact": "Remove condition {{name}}",
     "minStock": "Minimum stock",
     "minStockHint": "At least one variant has this many in stock.",
     "minStockInvalid": "Minimum stock: a whole number from 1 to {{max, number}}.",
@@ -87,8 +84,6 @@
     "stale": "The query changed after the search: the suggestions are about the previous one.",
     "other": "Also in the query, with no filter for it yet:",
     "material": "material {{name}}",
-    "facts": "Show only those whose catalogue confirms it:",
-    "applyFact": "Keep only products where {{name}}, and search again. Products without this data are left out.",
     "failures": {
       "not-configured": "no Claude key",
       "budget-spent": "the daily Claude limit is used up",
@@ -106,9 +101,6 @@
       "to": "price up to {{max}}",
       "from": "price from {{min}}"
     },
-    "volume": "volume {{bounds}}",
-    "materials": "material {{names}}",
-    "size": "size {{bounds}}",
     "bounds": {
       "exact": "{{value}} {{unit}}",
       "range": "{{min}}-{{max}} {{unit}}",
@@ -117,7 +109,30 @@
     },
     "units": {
       "ml": "ml",
-      "cm": "cm"
+      "cm": "cm",
+      "sheets": "sheets",
+      "gsm": "g/m²"
+    },
+    "print": "print: {{names}}"
+  },
+  "exact": {
+    "switch": "Exact matches only",
+    "switchHint": "Only products whose catalogue confirms the conditions of the description: volume, material, size, print, sheets, weight. A single condition can be unticked above the results.",
+    "legend": "Only products whose catalogue confirms:",
+    "option": "{{name}} ({{count, number}})",
+    "together": "All conditions together: {{count, number}}.",
+    "togetherHeld": "All ticked conditions together: {{count, number}}.",
+    "hidden": "Hidden for lack of data: {{count, number}}. These are products of the same categories whose catalogue does not state all of these conditions.",
+    "stale": "The query changed after the search: the conditions are about the previous one.",
+    "empty": "There is no product whose catalogue confirms all the ticked conditions. The numbers beside the conditions show how many products have each of them. Untick one to see more.",
+    "issues": {
+      "unread": "Exact matches are not applied: the description could not be read. Try searching again.",
+      "several": "Exact matches are not applied: the description names several products. Search for each one on its own.",
+      "noProduct": "Exact matches are not applied: the description names no product. Say what you are looking for, for example \"mug 330 ml\".",
+      "off": "Exact matches are not applied: reading the description is turned off in the search settings.",
+      "noText": "Exact matches are not applied: there is no description. Add conditions, for example \"330 ml\".",
+      "notRead": "Exact matches are not applied: this search did not read the description.",
+      "none": "Exact matches are not applied: the description names no condition the catalogue can confirm (volume, material, size, print, sheets, weight)."
     }
   },
   "grades": {
@@ -180,6 +195,7 @@
     },
     "matches": {
       "fits": "fits",
+      "near": "near",
       "unknown": "not checked",
       "against": "does not fit"
     },

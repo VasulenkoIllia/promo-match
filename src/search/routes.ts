@@ -1,7 +1,8 @@
 // The search API of stage 4 (docs/integrations.md, «Пошук»).
 //   POST /api/search          { text?, image?, model?, limit?, parseQuery?, conditionPass?, settings?, filters?: {
-//                               sources?, categories?, sharedCategories?, minStock? } }; the answer carries the settings
-//                               it ran with and those that differ from the defaults (src/search/settings.ts)
+//                               sources?, categories?, sharedCategories?, minStock? }, exactConditions? }; the answer
+//                               carries the settings it ran with and those that differ from the defaults
+//                               (src/search/settings.ts)
 //   GET  /api/search/options  the models the screen offers (and which are configured), sources (and which have stock),
 //                             the suppliers' category paths and the shared categories with counts, the paths no shared
 //                             category covers
@@ -13,7 +14,8 @@
 // Behind the login, registered in the signed-in scope of src/app.ts. A user's paid searches are limited per minute on top
 // of the daily budgets. The body and the reference photo are never logged: Fastify's request line has no body
 // (src/app.ts, requestLine), and an error's message is logged without long base64. Of the body a search's line has the
-// filters by their codes and numbers (loggedFilters) and the settings changed, never the text or a photo.
+// filters by their codes and numbers (loggedFilters), the settings changed and the conditions asked to hold by their
+// names, with the counts of the answer, never the text or a photo.
 import { randomUUID } from "node:crypto";
 import type { FastifyInstance } from "fastify";
 import { RateLimiter } from "../auth/rate-limit.js";
@@ -99,7 +101,8 @@ export function loggedFilters(filters: SearchFilters): Record<keyof SearchFilter
 export function loggedSearch(response: SearchResponse, listTimeouts: ListTimeout[] = []): LoggedSearch {
   const parse = response.queryParse;
   const logged = { model: response.model, lists: response.lists, results: response.results.length,
-    isComplete: response.isComplete, ...(listTimeouts.length ? { listTimeouts } : {}), queryParse: loggedParse(parse),
+    isComplete: response.isComplete, ...(response.exact?.conditions.length ? { exact: response.exact } : {}),
+    ...(listTimeouts.length ? { listTimeouts } : {}), queryParse: loggedParse(parse),
     featureChecks: response.featureChecks.map(loggedCheck), tookMs: response.tookMs };
   const isLeftOut = listTimeouts.some(({ outcome }) => outcome === "left-out");
   const warnings = [
@@ -110,6 +113,7 @@ export function loggedSearch(response: SearchResponse, listTimeouts: ListTimeout
     ...(parse?.status === "unavailable" ? ["the text was not parsed and went as it is"] : []),
     ...(response.featureChecks.some((check) => check.status === "unavailable") ? ["a feature check failed, its order stayed"] : []),
     ...(response.nameMatchFailure === undefined ? [] : [`the name match failed, the order went without it: ${response.nameMatchFailure}`]),
+    ...(response.countFailures?.length ? [`the exact conditions went without a count: ${response.countFailures.join("; ")}`] : []),
   ];
   return { logged, warnings, isParseRejected: parse?.status === "unavailable" && parse.reason === "rejected" };
 }
@@ -117,9 +121,9 @@ export function loggedSearch(response: SearchResponse, listTimeouts: ListTimeout
 // The answer as the browser gets it, field by field, so a field the server adds for itself stays on the server: the
 // spends left out, Claude's tokens taken off the reading and the checks (JSON drops an undefined field)
 export function browserAnswer(response: SearchResponse) {
-  const { model, lists, isComplete, hasCloseMatch, queryParse, tookMs, featureChecks, results } = response;
+  const { model, lists, isComplete, hasCloseMatch, queryParse, tookMs, featureChecks, exact, results } = response;
   return {
-    model, lists, isComplete, hasCloseMatch, tookMs, results,
+    model, lists, isComplete, hasCloseMatch, tookMs, exact, results,
     queryParse: queryParse && { ...queryParse, usage: undefined },
     featureChecks: featureChecks.map((check) => ({ ...check, usage: undefined })),
   };
@@ -132,7 +136,8 @@ export function loggedFailure(error: unknown, input: SearchInput | undefined, st
   const message = error instanceof Error ? error.message : String(error);
   return {
     statusCode, model: input?.model, hasText: Boolean(input?.text), hasImage: Boolean(input?.image),
-    filters: input && loggedFilters(input.filters), ...(listTimeouts.length ? { listTimeouts } : {}),
+    filters: input && loggedFilters(input.filters), exactConditions: input?.exactConditions,
+    ...(listTimeouts.length ? { listTimeouts } : {}),
     error: { type: error instanceof Error ? error.name : typeof error, message: message.replace(LOGGED_BASE64, "<base64>") },
   };
 }

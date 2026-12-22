@@ -4,7 +4,7 @@ import type { SearchSettings } from "@/core/search-settings";
 import type { Words } from "@/core/words";
 import { wordsIn } from "@/core/words-fixture";
 import {
-  createSingleFlight, EMPTY_FILTERS, formIssue, initialModel, isPageSearchKey, isSearchKey, resultsViewOf, type ResultsView, type SearchForm, searchBody,
+  createSingleFlight, EMPTY_FILTERS, formIssue, initialModel, isPageSearchKey, isSearchKey, isStaleSearch, resultsViewOf, type ResultsView, type SearchForm, searchBody,
   searchFailure, type SearchState, type ShownSearch, shownOf,
 } from "./search-form";
 
@@ -64,6 +64,12 @@ describe("searchBody", () => {
       filters: { sources: ["axpol"], minStock: 50 },
       limit: 100,
     });
+  });
+
+  it("sends the conditions to hold as the switch or the ticks ask", async () => {
+    expect(await searchBody(form({ query: "80 аркушів", exactConditions: "all" }), encode)).toMatchObject({ exactConditions: "all" });
+    expect(await searchBody(form({ query: "80 аркушів", exactConditions: ["sheets"] }), encode)).toMatchObject({ exactConditions: ["sheets"] });
+    expect(await searchBody(form({ query: "80 аркушів" }), encode)).not.toHaveProperty("exactConditions");
   });
 
   it("leaves out what the form does not set", async () => {
@@ -166,6 +172,16 @@ describe("shownOf", () => {
       [{ kind: "error", error, previous: null }, null],
     ];
     for (const [state, expected] of states) expect(shownOf(state)).toBe(expected);
+  });
+});
+
+describe("isStaleSearch", () => {
+  it("is so once the text or the photos of the form are others than the search's, spaces around the text aside", () => {
+    const photos = ["a"];
+    const shown = { id: 1, query: "mug", photos } as unknown as ShownSearch<string>;
+    expect(isStaleSearch(shown, " mug ", photos)).toBe(false);
+    expect(isStaleSearch(shown, "red mug", photos)).toBe(true);
+    expect(isStaleSearch(shown, "mug", ["a"])).toBe(true);
   });
 });
 

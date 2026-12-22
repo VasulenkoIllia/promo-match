@@ -1,7 +1,7 @@
 import { Button } from "@/components/ui/button";
-import type { FactFilters, FeatureCheck, QueryParse } from "@/core/api";
-import { factChoices, isFactApplied, type SharedCategoryEntry } from "@/core/format";
-import { colorName, factText, featureCheckText, materialName, parseFailureText, suggestedPriceText } from "@/core/text";
+import type { FeatureCheck, QueryParse } from "@/core/api";
+import type { SharedCategoryEntry } from "@/core/format";
+import { colorName, featureCheckText, materialName, parseFailureText, suggestedPriceText } from "@/core/text";
 import { useWords } from "@/core/words";
 
 const NOTE_CLASS = "space-y-2 rounded-md border bg-muted/50 p-3 text-sm";
@@ -11,7 +11,6 @@ interface QueryParseNoteProps {
   categories: Map<string, SharedCategoryEntry>;
   // The shared categories of the search shown
   appliedCategories: string[];
-  appliedFacts: FactFilters;
   // A code named a model: words with no product beside it went into no list
   hasCodeHit: boolean;
   isPending: boolean;
@@ -19,8 +18,6 @@ interface QueryParseNoteProps {
   isStale: boolean;
   // Adds the shared category to the filters and searches again (decision of the owner 2026-10-30)
   onApplyCategory: (code: string) => void;
-  // Adds a hard filter by what the query asks of the product, and searches again
-  onApplyFact: (facts: FactFilters) => void;
 }
 
 interface Suggestion {
@@ -58,10 +55,9 @@ function Suggestions({ label, items }: { label: string; items: Suggestion[] }) {
 }
 
 // How Claude read the text: the English that went into the search and the filters it
-// suggests. Colours and price have no filter yet and are shown for information. A query of several products gets no
-// fact filters: one would hide the others.
-export function QueryParseNote({ parse, categories, appliedCategories, appliedFacts, hasCodeHit, isPending, isStale,
-  onApplyCategory, onApplyFact }: QueryParseNoteProps) {
+// suggests. Colours and price have no filter yet and are shown for information. What it asks the catalogue to confirm is
+// in ExactConditions.tsx for one product; of several, the materials are named here.
+export function QueryParseNote({ parse, categories, appliedCategories, hasCodeHit, isPending, isStale, onApplyCategory }: QueryParseNoteProps) {
   const words = useWords();
   const { t } = words;
   if (parse.status === "unavailable") {
@@ -69,11 +65,10 @@ export function QueryParseNote({ parse, categories, appliedCategories, appliedFa
   }
 
   const { sharedCategories, colors, materials, price } = parse.suggestedFilters;
-  const [only] = parse.conditions.length === 1 ? parse.conditions : [];
-  const choices = only ? factChoices(only) : [];
+  const isOneProduct = parse.conditions.length === 1;
   const other = [
     ...colors.map((group) => colorName(words, group)),
-    ...(only ? [] : materials.map((code) => t("parse.material", { name: materialName(words, code) }))),
+    ...(isOneProduct ? [] : materials.map((code) => t("parse.material", { name: materialName(words, code) }))),
     ...(price ? [suggestedPriceText(words, price)] : []),
   ].filter(Boolean);
   const categoryItems = sharedCategories.map((code) => {
@@ -84,15 +79,6 @@ export function QueryParseNote({ parse, categories, appliedCategories, appliedFa
     const canApply = !isApplied && !isPending && !isStale && Boolean(category?.models);
     return { key: code, name, isApplied, canApply, hint: t("parse.applyCategory", { name }), onApply: () => onApplyCategory(code) };
   });
-  const factItems = choices.map((choice) => {
-    const name = factText(words, choice);
-    const isApplied = isFactApplied(appliedFacts, choice);
-    return {
-      // Not the name: it changes with the language, and a new key would drop the focus on the button
-      key: JSON.stringify(choice), name, isApplied, canApply: !isApplied && !isPending && !isStale, hint: t("parse.applyFact", { name }),
-      onApply: () => onApplyFact(choice),
-    };
-  });
   return (
     <div className={NOTE_CLASS}>
       {parse.englishText === null ? (
@@ -101,8 +87,7 @@ export function QueryParseNote({ parse, categories, appliedCategories, appliedFa
         <p>{t("parse.english")} <q lang="en">{parse.englishText}</q></p>
       )}
       <Suggestions label={t("parse.categories")} items={categoryItems} />
-      <Suggestions label={t("parse.facts")} items={factItems} />
-      {(categoryItems.length > 0 || factItems.length > 0) && isStale
+      {categoryItems.length > 0 && isStale
         ? <p className="text-muted-foreground">{t("parse.stale")}</p> : null}
       {other.length > 0 ? <p className="text-muted-foreground">{t("parse.other")} {other.join(", ")}.</p> : null}
     </div>

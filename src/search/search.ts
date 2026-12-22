@@ -26,6 +26,8 @@ import {
   rankTextHits,
 } from "./rank.js";
 import { ModelNotConfigured, SearchInputError, SearchTimedOut } from "./errors.js";
+import { type ExactAnswer, oneProductConditions, withExact } from "./exact.js";
+import { keepConfirmed, type OnCountFailure, readConditionCounts, readHiddenCount } from "./exact-store.js";
 import { withNameHits } from "./name-match.js";
 import { NameIndexCache, NO_NAME_MATCH, readNameMatch } from "./name-match-store.js";
 import { sinkOtherTypes } from "./other-types.js";
@@ -213,9 +215,14 @@ export interface SearchResponse {
   // Claude's check of the features of each product's first models (src/search/feature-check.ts); empty when the setting
   // is off or no product has a phrase
   featureChecks: FeatureCheck[];
+  // The conditions the text names and how many models confirm them (src/search/exact.ts); null: the text was not read,
+  // or it asks for several products
+  exact: ExactAnswer | null;
   // The name match's read failed and the order went without it (src/search/name-match-store.ts): the server's own, for
   // the log
   nameMatchFailure?: string;
+  // Why a count of `exact` was not made, for the log as well
+  countFailures?: string[];
   results: SearchResult[];
 }
 
@@ -273,10 +280,12 @@ function kindOf(name: ListName): ListKind {
 // minimum stock do not follow the photo, but a photo list that fits has a tenth of the photo index's vectors at most
 // (205 thousand): on the copy of prod 2026-12-08, of 370 such lists through the index 43 stopped short (5 of Easy
 // Gifts' 20), and they found 47-98% of the exact rows in 96-433 ms at the median of a filter, where the exact list
-// takes 24-174 ms (decision 2026-12-08, docs «Пошук»). A text list stays with EXACT_ROWS_PER_ROW_ASKED: its index is
-// small and fills a hundred rows at once.
+// takes 24-174 ms (decision 2026-12-08, docs «Пошук»). The exact conditions of the text (src/search/exact.ts) go as a
+// category does: they follow what a photo shows. Most leave a few to a couple of thousand models; a wide one, such as pad
+// or laser printing, 15 thousand, whose text list takes 221 ms (EXPLAIN 2026-12-22). A text list stays otherwise with
+// EXACT_ROWS_PER_ROW_ASKED: its index is small and fills a hundred rows at once.
 export function exactMaxRows(filters: StoreFilters, rows: number, kind: ListKind): number {
-  const isNarrow = Boolean(filters.categories?.length || filters.sharedCategoryIds || filters.offers?.length);
+  const isNarrow = Boolean(filters.categories?.length || filters.sharedCategoryIds || filters.offers?.length || filters.exact);
   const hasSourceOrStock = Boolean(filters.sources?.length || filters.minStock !== undefined);
   return isNarrow || (kind === "photo" && hasSourceOrStock) ? EXACT_MAX_ROWS
     : Math.min(rows * EXACT_ROWS_PER_ROW_ASKED, EXACT_MAX_ROWS);
@@ -400,20 +409,31 @@ async function resolveSharedCategories(db: PrismaClient, codes: string[]): Promi
   return ids;
 }
 
+// The text as Claude read it, before anything is embedded
+interface TextReading {
+  text: string | undefined;
+  queryParse: QueryParse | null;
+  // The text gives details of the photo's product and orders only what the photo's lists found (the setting photoText
+  // «refine»)
+  isRefined: boolean;
+  products: string[];
+  // What is asked of each of those products
+  conditions: Conditions[];
+}
+
+const NOTHING_READ: TextReading = { text: undefined, queryParse: null, isRefined: false, products: [], conditions: [NO_CONDITIONS] };
+
 interface QueryReading {
   // One set per product of the text, the reference photo on the first; one set when the text names no products
   vectorSets: QueryVectors[];
-  // What is asked of each of those products
-  conditions: Conditions[];
-  queryParse: QueryParse | null;
   lists: ListName[];
   // The categories a text beside a photo only named: it adds no lists, they lift what is in them
   namedCategories: string[];
   // Claude's phrase of each of those products, which the feature check holds the models to; undefined: none
   phrases: (string | undefined)[];
-  // The text orders only what the photo's lists found (the setting photoText «refine»)
-  isRefined: boolean;
 }
+
+const NOTHING_EMBEDDED: QueryReading = { vectorSets: [{}], lists: [], namedCategories: [], phrases: [undefined] };
 
 type TextParser = Pick<QueryParser, "parse">;
 
@@ -424,34 +444,41 @@ function categoriesOfText(input: SearchInput, text: string | undefined, queryPar
   return categoriesNamedAlone(products.length ? products : [text], suggestedFilters.sharedCategories, categories);
 }
 
-// Only the inputs the lists use are read and embedded (and paid for); the text is embedded in English when Claude read
-// it, as it is otherwise. A model without its key is refused before Claude is paid for. Beside a code, words Claude finds
-// no product in ("Artikelnummer:") are not embedded: their nearest models would only follow the right one as noise.
-// What is paid goes into spends as it is paid.
-async function readQuery(embedder: QueryEmbedder, parser: TextParser | undefined, input: SearchInput, lists: ListName[],
-  hasCodeHits: boolean, categories: CategoryEntry[], signal: AbortSignal, spends: SearchSpends): Promise<QueryReading> {
+// Only a text some list uses is read (and paid for). A model without its key is refused before Claude is paid for. What
+// is paid goes into spends as it is paid, here and in embedQuery.
+async function readText(embedder: QueryEmbedder, parser: TextParser | undefined, input: SearchInput, lists: ListName[],
+  signal: AbortSignal, spends: SearchSpends): Promise<TextReading> {
   embedder.provider(input.model);
   const text = lists.some((name) => name.startsWith("text-")) ? input.text : undefined;
   const isRefined = Boolean(input.isPhotoRefine && input.image) && lists.some((name) => name.startsWith("image-"));
   const queryParse = text !== undefined && input.parseQuery && parser
     ? await parser.parse(text, signal, { isWithPhoto: isRefined, onPaid: (reading) => spends.addReading(reading) }) : null;
-  const isRead = queryParse?.status === "ok";
-  // Beside a photo whose details it gives, a text has the photo's product alone; with none read, the text goes as it is,
-  // as it does without the setting: "300 ml" orders the photo's models by their texts
-  const products = isRead ? queryParse.products.slice(0, isRefined ? 1 : undefined) : [];
+  const read = queryParse?.status === "ok" ? queryParse : null;
+  return {
+    text, queryParse, isRefined,
+    // Beside a photo whose details it gives, a text has the photo's product alone; with none read, the text goes as it is,
+    // as it does without the setting: "300 ml" orders the photo's models by their texts
+    products: read?.products.slice(0, isRefined ? 1 : undefined) ?? [],
+    conditions: read?.conditions.length ? read.conditions.slice(0, isRefined ? 1 : undefined) : [NO_CONDITIONS],
+  };
+}
+
+// Only the inputs the lists use are embedded (and paid for); the text is embedded in English when Claude read it, as it is
+// otherwise. Beside a code, words Claude finds no product in ("Artikelnummer:") are not embedded: their nearest models
+// would only follow the right one as noise.
+async function embedQuery(embedder: QueryEmbedder, input: SearchInput, { text, queryParse, products }: TextReading, lists: ListName[],
+  hasCodeHits: boolean, categories: CategoryEntry[], signal: AbortSignal, spends: SearchSpends): Promise<QueryReading> {
   const namedCategories = categoriesOfText(input, text, queryParse, categories);
-  const isTextEmpty = namedCategories.length > 0 || (hasCodeHits && isRead && !products.length);
+  const isTextEmpty = namedCategories.length > 0 || (hasCodeHits && queryParse?.status === "ok" && !products.length);
   const [firstProduct, ...otherProducts] = isTextEmpty ? [undefined] : products.length ? products : [text];
   const inputs: QueryInput[] = [
     { images: lists.some((name) => name.startsWith("image-")) ? queryImagesOf(input) : undefined, text: firstProduct },
     ...otherProducts.map((product) => ({ text: product })),
   ];
-  const vectorSets = await embedder.embed(input.model, inputs, signal, (spend) => spends.addVectors(spend));
-  const conditions = isRead && queryParse.conditions.length ? queryParse.conditions.slice(0, isRefined ? 1 : undefined) : [NO_CONDITIONS];
   return {
-    vectorSets, conditions, queryParse, namedCategories,
+    vectorSets: await embedder.embed(input.model, inputs, signal, (spend) => spends.addVectors(spend)), namedCategories,
     lists: isTextEmpty ? lists.filter((name) => !name.startsWith("text-")) : lists,
-    phrases: isTextEmpty || !products.length ? [undefined] : products, isRefined,
+    phrases: isTextEmpty || !products.length ? [undefined] : products,
   };
 }
 
@@ -622,6 +649,41 @@ function passCandidates(candidates: CandidateQuery, ranking: ProductRanking, isR
     : candidates;
 }
 
+interface PreparedQuery {
+  reading: TextReading;
+  embedded: QueryReading;
+  // The search's filters, held to the conditions of the text where that is asked
+  candidates: CandidateQuery;
+  scans: Partial<Record<ListKind, ListScan>>;
+  // Never rejects; still on its way, as only the answer waits for it
+  counts: Promise<Omit<ExactAnswer, "hidden"> | null>;
+}
+
+// The text read, then, side by side, the query embedded, the candidates of its lists counted and so the models that
+// confirm its conditions. The candidates wait for the reading only when its conditions hold them (exactConditions);
+// otherwise they are counted beside it. base: under the user's filters alone, which the counts of the conditions stand on.
+async function prepareQuery(db: PrismaClient, embedder: QueryEmbedder, parser: TextParser | undefined,
+  { input, lists, base, listRows, hasCodeHits, categories }: {
+    input: SearchInput; lists: ListName[]; base: CandidateQuery; listRows: Record<ListKind, number>; hasCodeHits: boolean; categories: CategoryEntry[];
+  }, signal: AbortSignal, spends: SearchSpends, onListTimeout: OnListTimeout, onCountFailure: OnCountFailure): Promise<PreparedQuery> {
+  // Codes alone leave nothing to read or to embed
+  const reading = lists.length ? readText(embedder, parser, input, lists, signal, spends) : Promise.resolve(NOTHING_READ);
+  const held = (read: TextReading): CandidateQuery =>
+    ({ ...base, filters: withExact(base.filters, input.exactConditions, oneProductConditions(read.conditions)) });
+  const narrowing = input.exactConditions === undefined ? Promise.resolve(base) : reading.then(held);
+  // A reading that fails fails the search below
+  const counts = reading.then((each) => {
+    const asked = each.queryParse?.status === "ok" ? oneProductConditions(each.conditions) : null;
+    return asked && readConditionCounts(db, base, asked, held(each).filters.exact, onCountFailure);
+  }, () => null);
+  const [read, candidates, embedded, scans] = await Promise.all([
+    reading, narrowing,
+    lists.length ? reading.then((each) => embedQuery(embedder, input, each, lists, hasCodeHits, categories, signal, spends)) : NOTHING_EMBEDDED,
+    narrowing.then((query) => listScans(db, query, listRows, [...new Set(lists.map(kindOf))], exactMaxRows, onListTimeout)),
+  ]);
+  return { reading: read, embedded, candidates, scans, counts };
+}
+
 // parser undefined: the text is embedded as it is; checker undefined: no feature check, whatever the setting. The screen
 // has no candidate.
 export function createSearchService(db: PrismaClient, embedder: QueryEmbedder, parser?: TextParser,
@@ -632,29 +694,30 @@ export function createSearchService(db: PrismaClient, embedder: QueryEmbedder, p
     async search(input, signal, onPaid, onListTimeout = () => undefined) {
       const started = performance.now();
       const spends = new SearchSpends(input.model, onPaid);
+      const countFailures: string[] = [];
+      const onCountFailure: OnCountFailure = (reason) => void countFailures.push(reason);
       const [freshRuns, filters] = await Promise.all([readFreshRuns(db), resolveFilters(db, input.filters)]);
       // The setting «Спершу товари з назвою із запиту» reads the text as typed, codes and all (src/search/name-match.ts).
       // Not beside a photo: there the photo decides or the text only refines what it found, and it was not measured.
       // Read beside the codes, the reading and the vectors: the first search after an import builds the index.
       const nameText = input.isNameMatch && input.image === undefined ? input.text : undefined;
       const nameMatch = nameText === undefined ? Promise.resolve(NO_NAME_MATCH) : readNameMatch(db, names, nameText, filters, freshRuns);
-      const { text, hits } = await readNamedCodes(db, input, filters, freshRuns);
+      const { text, hits: codes } = await readNamedCodes(db, input, filters, freshRuns);
       const searched: SearchInput = { ...input, text };
-      const inputLists = searchedLists(searched, hits.length > 0);
+      const inputLists = searchedLists(searched, codes.length > 0);
       const isVariant = textVariant !== undefined && TEXT_VARIANTS[textVariant].model === input.model;
-      const candidates: CandidateQuery = {
+      const base: CandidateQuery = {
         model: input.model, ...(isVariant ? { textVariant } : {}), filters, freshRuns, ...(input.isAllPhotos ? { isAllPhotos: true } : {}),
       };
       const listRows = input.isAllPhotos ? ALL_PHOTOS_LIST_ROWS : LIST_ROWS;
-      // The candidates are counted while the query is read and embedded; codes alone leave nothing to read
-      const [{ vectorSets, conditions, queryParse, lists, namedCategories, phrases, isRefined }, scans,
-        { modelIds: nameIds, failure: nameMatchFailure }] = await Promise.all([
-        inputLists.length ? readQuery(embedder, parser, searched, inputLists, hits.length > 0, categories, signal, spends)
-          : { vectorSets: [{}], conditions: [NO_CONDITIONS], queryParse: null, lists: inputLists, namedCategories: [],
-            phrases: [undefined], isRefined: false },
-        listScans(db, candidates, listRows, [...new Set(inputLists.map(kindOf))], exactMaxRows, onListTimeout),
+      const [{ reading: { queryParse, conditions, isRefined }, candidates, embedded: { vectorSets, lists, namedCategories, phrases }, scans, counts: counting },
+        { modelIds: namedIds, failure: nameMatchFailure }] = await Promise.all([
+        prepareQuery(db, embedder, parser, { input: searched, lists: inputLists, base, listRows, hasCodeHits: codes.length > 0, categories },
+          signal, spends, onListTimeout, onCountFailure),
         nameMatch,
       ]);
+      const { exact } = candidates.filters;
+      const { hits, nameIds } = await keepConfirmed(db, candidates, codes, namedIds);
       // The reference photo's lists go with the first product alone
       const demotion = input.demotion ?? DEFAULT_DEMOTION;
       const tuning = tuningOf(input);
@@ -665,7 +728,7 @@ export function createSearchService(db: PrismaClient, embedder: QueryEmbedder, p
       const hasTraits = (tuning.colorLift !== null && colors.length > 0) || (tuning.exclusionFactor !== null && conditions.some(hasExclusions));
       const pass = input.conditionPass ?? null;
       const passAsked = vectorSets.map(({ text: vector }: QueryVectors, index) => (vector
-        ? passConditions(conditions[index] ?? NO_CONDITIONS, pass, filters) : null));
+        ? passConditions(conditions[index] ?? NO_CONDITIONS, pass, candidates.filters) : null));
       const isSinking = Boolean(input.isOtherTypeSink) && liftCodes.length > 0;
       const rankings = await Promise.all(vectorSets.map((vectors, index) => (isRefined && !index ? readRefinedRanking : readRanking)(db,
         nearestQueries(index ? lists.filter((name) => name.startsWith("text-")) : lists, vectors, candidates, listRows, scans),
@@ -692,15 +755,18 @@ export function createSearchService(db: PrismaClient, embedder: QueryEmbedder, p
         hits, input.limit);
       const modelIds = fused.map((model) => model.modelId);
       // The facts come after the order is settled: they fill the cards and move nothing
-      const [models, variants, photos, facts] = await Promise.all([
+      const [models, variants, photos, facts, hidden, counts] = await Promise.all([
         readModels(db, modelIds), readVariants(db, modelIds, freshRuns),
         readPhotos(db, fused.flatMap((model) => model.photos.map((photo) => photo.photoId))),
         readModelFacts(db, conditions.some(hasConditions) ? modelIds : []),
+        exact ? readHiddenCount(db, base, exact, modelIds, liftCodes, onCountFailure) : null,
+        counting,
       ]);
       // The cards show first the variant a code named, else the colour the text names, and give the photo of each colour
       // for the screen's order (src/search/color-photos.ts); it moves nothing
       const cardPhotos = await readCardPhotos(db, cardFirstVariants(fused, variants, colors), cardGroupVariants(fused, variants));
-      const hasCloseMatch = hasCloseText(input.model, rankings.map(({ fused: each }) => each), !hits.length && !nameIds.length && canTellCloseness(input, queryParse));
+      const hasCloseMatch = hasCloseText(input.model, rankings.map(({ fused: each }) => each),
+        !hits.length && !nameIds.length && !exact && canTellCloseness(input, queryParse));
       // A list a timeout left out was not searched, as one the settings turn off: the confidence is of the lists read
       const leftOut = new Set(rankings.flatMap((ranking) => ranking.leftOut));
       return {
@@ -710,7 +776,9 @@ export function createSearchService(db: PrismaClient, embedder: QueryEmbedder, p
         tookMs: Math.round(performance.now() - started),
         spends: spends.list(),
         featureChecks: checks,
+        exact: counts && { ...counts, hidden },
         ...(nameMatchFailure === undefined ? {} : { nameMatchFailure }),
+        ...(countFailures.length ? { countFailures } : {}),
         results: assembleResults(fused, models, variants, photos, conditionMatches(fused, conditions, facts),
           measuredQuery(input.model, input.text, lists.filter((name) => !leftOut.has(name)), queryParse, hasCloseMatch),
           { colors, photos: cardPhotos }),

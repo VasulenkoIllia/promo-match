@@ -2,7 +2,7 @@ import { useMemo, useRef, useState } from "react";
 import type { PhotoChoiceState } from "@/hooks/use-photo-choice";
 import { type ChosenPhoto, encodeChosenPhoto } from "@/lib/photo-choice";
 import { blobToDataUrl } from "@/lib/photo-frame";
-import type { SearchResponse } from "@/core/api";
+import type { ExactConditions, SearchResponse } from "@/core/api";
 import type { FilterState } from "@/core/format";
 import { changedKeys, type SettingsAnswer } from "@/core/search-settings";
 import { settingsErrorText } from "@/core/settings-text";
@@ -12,6 +12,7 @@ import type { SettingsSource } from "@/core/useSettingsAnswer";
 import type { Message } from "@/core/words";
 import { search } from "@/app/api";
 import { useOwnProducts } from "@/app/own-products";
+import type { AskedSearch } from "@/app/exact-conditions";
 import { createSingleFlight, formIssue, searchBody, searchFailure, type SearchState, shownOf } from "@/app/search-form";
 import type { Loaded } from "@/app/use-load";
 
@@ -50,9 +51,12 @@ export interface SearchRun {
   state: PhotoSearchState;
   // From the press on: while its photos are encoded too, before the search is sent
   isBusy: boolean;
+  // What the search on its way was asked, from the press on; null: none is
+  running: AskedSearch | null;
   formError: Message | null;
   clearFormError: () => void;
-  run: (filters: FilterState) => Promise<void>;
+  // Settles with whether its results are on screen: false for a form that lacks something, a failure or a press dropped
+  run: (filters: FilterState, exactConditions: ExactConditions | undefined) => Promise<boolean>;
   // No search on screen: «Очистити», offered only while none is busy, since one on its way would show its results after
   clear: () => void;
 }
@@ -62,17 +66,17 @@ export interface SearchRun {
 export function useSearchRun({ query, photos, settings, onSettingsStale }: SearchRunInput): SearchRun {
   const own = useOwnProducts();
   const [state, setState] = useState<PhotoSearchState>({ kind: "idle" });
-  const [isRunning, setIsRunning] = useState(false);
+  const [running, setRunning] = useState<AskedSearch | null>(null);
   // What the form lacks, for the photos it was said of: another photo, or another crop, takes it away
   const [formError, setFormError] = useState<{ message: Message; photos: readonly ChosenPhoto[] } | null>(null);
   const [once] = useState(createSingleFlight);
   const searchCount = useRef(0);
 
-  const send = async (filters: FilterState, chosen: readonly ChosenPhoto[]) => {
-    const body = await searchBody({ query, photos: chosen, filters, overrides: settings.overrides }, encodePhoto);
+  const send = async (filters: FilterState, exactConditions: ExactConditions | undefined, chosen: readonly ChosenPhoto[]): Promise<boolean> => {
+    const body = await searchBody({ query, photos: chosen, filters, exactConditions, overrides: settings.overrides }, encodePhoto);
     if (typeof body === "function") {
       setFormError({ message: body, photos: chosen });
-      return;
+      return false;
     }
     setFormError(null);
     setState((current) => ({ kind: "pending", previous: shownOf(current) }));
@@ -82,43 +86,46 @@ export function useSearchRun({ query, photos, settings, onSettingsStale }: Searc
     } catch (error) {
       const failure = searchFailure(error, settings.value, chosen.length > 0);
       setState((current) => ({ kind: "error", error: failure, previous: shownOf(current) }));
-      return;
+      return false;
     }
     // Paid by now: nothing after this may turn the results into an error, which would ask for the search again
     searchCount.current += 1;
     setState({ kind: "done", shown: {
       id: searchCount.current, response, query: query.trim(), photos: chosen, categories: filters.sharedCategories,
-      facts: filters.facts, filters: body.filters,
+      exactConditions, filters: body.filters,
     } });
     own.showModels(response.results.map((result) => result.modelId));
     if (response.settings && settings.value && changedKeys(response.settings, settings.value).length) onSettingsStale();
+    return true;
   };
 
-  const isBusy = isRunning || state.kind === "pending";
-  const run = async (filters: FilterState) => {
+  const isBusy = running !== null || state.kind === "pending";
+  const run = async (filters: FilterState, exactConditions: ExactConditions | undefined) => {
     // With no photo still being read, what the form lacks is known at the press: said at once, with no busy spinner over
     // the results for a search that sends nothing. A press while one runs is dropped below, as before.
     if (!isBusy && !photos.loading) {
       const issue = formIssue({ query, photos: photos.value.photos, filters });
       if (issue) {
         setFormError({ message: issue, photos: photos.value.photos });
-        return;
+        return false;
       }
     }
+    let isShown = false;
     await once(async () => {
-      setIsRunning(true);
+      setRunning({ query: query.trim(), exactConditions });
       try {
         const { photos: chosen } = await photos.settled();
-        await send(filters, chosen);
+        isShown = await send(filters, exactConditions, chosen);
       } finally {
-        setIsRunning(false);
+        setRunning(null);
       }
     });
+    return isShown;
   };
 
   const shownError = formError && formError.photos === photos.value.photos ? formError.message : null;
   return {
-    state, isBusy, formError: shownError, clearFormError: () => setFormError(null), run,
+    state, isBusy, running, formError: shownError, clearFormError: () => setFormError(null), run,
     clear: () => {
       setState({ kind: "idle" });
       setFormError(null);

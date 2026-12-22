@@ -125,6 +125,15 @@ describe("normalizeMidocean", () => {
     expect(snapshot.checks["variants with a repeated sku"]).toBe(1);
   });
 
+  it("reads the weight of a fabric from the English texts of clothing, and nothing from those of a mug", () => {
+    const [shirt] = normalizeMidocean({
+      products: products.map((row) => (row.master_code === "A03272" ? { ...row, long_description: "Jersey 150, 100% cotton" } : row)),
+      productsDe, stock, pricelist, printdata,
+    }).models;
+    expect(shirt?.specFields.gsm).toBe("150 g/m2");
+    expect(mug?.specFields.gsm).toBeNull();
+  });
+
   it("shares a picture between the sizes of a colour", () => {
     expect(tshirt?.photos).toEqual([
       {

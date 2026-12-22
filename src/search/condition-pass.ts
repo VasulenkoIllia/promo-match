@@ -33,7 +33,7 @@ export const CONDITION_PASS: ConditionPass = { weight: 0.5, hasMaterials: false,
 // What the pass holds a product to; null: no pass. A fact the screen asked for already holds the first pass to it, and
 // the room around a number would let past the filter what the screen left out.
 export function passConditions(asked: Conditions, pass: ConditionPass | null, filters: StoreFilters): Conditions | null {
-  if (!pass || filters.volumeMl || filters.materials || filters.sizeCm) return null;
+  if (!pass || filters.volumeMl || filters.materials || filters.sizeCm || filters.exact) return null;
   const isPrintHeld = pass.hasPrint && !asked.printTechniques?.some((each) => UNEVEN_TECHNIQUES.includes(each));
   const conditions: Conditions = {
     // The weight in g/m2 is in the texts of few models, and unevenly so between suppliers: a card says it, a vote does not
@@ -54,7 +54,8 @@ function isAgainst(conditions: Conditions, facts: ModelFacts): boolean {
   return Object.values(conditionMatch(conditions, facts)).includes("against");
 }
 
-// The filter is the screen's, wider than a card's word in one place: a side a model does not state passes it. A model
+// The filter is the API's, wider than a card's word in one place: a side a model does not state passes it; and narrower in
+// another: it holds the longest side alone where a card looks among them all (src/search/conditions.ts, isAnySide). A model
 // votes only when its card would say it fits, so each list is ranked again among those. What the pass does not hold a
 // product to still stops a vote when the catalogue says the opposite: a bag of the size but of another material.
 export function fittingEntries(entries: ListEntry[], conditions: Conditions, asked: Conditions, facts: Map<number, ModelFacts>): ListEntry[] {

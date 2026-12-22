@@ -11,7 +11,7 @@ const STEP_PRICE = "2.1700";
 
 const result = (rank: number, modelId: number, percent: number | null, photos: number): SearchResult => ({
   rank, score: 0.03, lists: { "image-photo": { rank, similarity: 0.9 } }, matchedCode: null, matchedCodeModels: null,
-  conditionMatch: null, confidence: percent === null ? null : { percent, level: "high" }, modelId,
+  conditionMatch: null, nearConditions: [], confidence: percent === null ? null : { percent, level: "high" }, modelId,
   source: { code: "axpol", name: "Axpol", kind: "supplier" }, code: `V${modelId}`, name: `Mug ${modelId}`, category: ["DRINKWARE"],
   textLanguage: "en", categoryLanguage: "en",
   pageUrl: `https://supplier.test/${modelId}`, collectedAt: null, priceTerms: null,
@@ -33,7 +33,7 @@ const queryParse = {
 
 const response: SearchResponse = {
   model: "gemini-embedding-2/1536", lists: ["image-photo", "text-text"], isComplete: true, hasCloseMatch: true, queryParse,
-  tookMs: 812, spends: [], featureChecks: [], results: [result(1, 7, 90, 2), result(2, 3, null, 0)],
+  tookMs: 812, spends: [], featureChecks: [], exact: null, results: [result(1, 7, 90, 2), result(2, 3, null, 0)],
 };
 
 // Not the defaults: the entry keeps what the search ran with
@@ -55,6 +55,11 @@ describe("journalEntry", () => {
       results: [{ modelId: 7, rank: 1, confidencePercent: 90, photos: 2 }, { modelId: 3, rank: 2, confidencePercent: null, photos: 0 }],
       isComplete: true, leftOutLists: [], tookMs: 812,
     } satisfies JournalEntry);
+  });
+
+  it("keeps the conditions asked to hold beside the filters", () => {
+    const input = searchInput({ text: "чашка 300 мл", filters: { minStock: 10 }, exactConditions: ["volumeMl"] });
+    expect(journalEntry(SEARCH_ID, 4, input, response, settings, []).filters).toEqual({ minStock: 10, exactConditions: ["volumeMl"] });
   });
 
   it("says the answer was incomplete and names the lists a timeout left out, each once, not the other timeouts", () => {

@@ -25,6 +25,11 @@ export interface ModelFacts {
 // catalogues round it and may give it folded or with the packaging
 const NEAR_SHARE = 0.1;
 const NEAR_SHARE_OF_SIZE = 0.2;
+// The exact conditions take a number as it is said, but a size with this room (owner's decision 2026-12-22): of 700
+// notebooks 31 are A5 to the millimetre and 438 within it
+const EXACT_SHARE_OF_SIZE = 0.1;
+// numeric(7,2), as the catalogue keeps a side
+const SIDE_PLACES = 100;
 
 type Verdict = "fits" | "near" | "against";
 
@@ -58,7 +63,12 @@ export interface ConditionMatch {
   gsm: Match | null;
 }
 
-const NO_FACTS: ModelFacts = { volumeMl: null, materials: [], sizesCm: [], printTechniques: [], sheets: null, gsm: null };
+// Every condition the catalogue can confirm, in the order the cards and the exact conditions show them
+export const CONDITION_KEYS = ["volumeMl", "materials", "sizeCm", "printTechniques", "sheets", "gsm"] as const satisfies
+  readonly (keyof ConditionMatch)[];
+export type ConditionKey = (typeof CONDITION_KEYS)[number];
+
+export const NO_FACTS: ModelFacts = { volumeMl: null, materials: [], sizesCm: [], printTechniques: [], sheets: null, gsm: null };
 
 export function hasConditions({ volumeMl, materials, sizeCm, printTechniques, sheets, gsm }: Conditions): boolean {
   return volumeMl !== null || materials.length > 0 || sizeCm !== null || Boolean(printTechniques?.length || sheets || gsm);
@@ -86,8 +96,7 @@ function sizeRoom({ min, max }: SizeRange): Partial<SizeRange> {
   return { ...(lower.length ? { min: lower } : {}), ...(upper.length ? { max: upper } : {}) };
 }
 
-// A query's conditions as the hard filters take them, with the room a number said exactly gets on a card, the same as
-// the buttons on the screen give it (web-erp/src/core/format.ts)
+// A query's conditions as the hard filters take them, with the room a number said exactly gets on a card
 export function conditionRoom({ volumeMl, materials, sizeCm, printTechniques, sheets }: Conditions): FactFilters {
   return {
     ...(volumeMl ? { volumeMl: volumeRoom(volumeMl) } : {}),
@@ -152,8 +161,7 @@ export function demoteByConditions(fused: FusedModel[], conditions: Conditions, 
   return sortFused(scored).slice(0, limit);
 }
 
-// Near is the room a number said exactly gets, the same as the screen's filter gives it (web-erp/src/core/format.ts): past an
-// open bound it is against, as 750 ml is no "over 800 ml"
+// Near is the room a number said exactly gets: past an open bound it is against, as 750 ml is no "over 800 ml"
 function matchOf(verdict: Verdict, isExact: boolean): Match {
   return verdict === "fits" || (verdict === "near" && isExact) ? "fits" : "against";
 }
@@ -172,16 +180,43 @@ function materialMatch(asked: MaterialCode[], materials: MaterialCode[]): Match 
   return asked.some((each) => materials.some((material) => areRelated(each, material))) ? "unknown" : "against";
 }
 
-// Side by side when the query and the model state as many sides. Otherwise nothing says which are meant: 8 cm across is
-// the second side of a mug 12 cm high. Then a size stays unknown while a side could be the one meant, and a side the
-// model does not state confirms nothing; only with no such side does it go against.
+// The asked sides one by one, longest first
+export function sideRanges(asked: SizeRange): ValueRange[] {
+  return Array.from({ length: Math.max(asked.min.length, asked.max.length) }, (_, index) => sideRange(asked, index));
+}
+
+// How the asked sides are looked for among a model's, both longest first. One with a lower bound may be any side of the
+// model, in the order of length: a mug asked 8 cm across is 12 x 8 cm in the catalogue, and nothing says which side a
+// query means. An upper bound alone holds the longest side: "up to 15 cm" is no bag 30 cm wide. Where the model has as
+// many sides as are asked, the two are the same.
+export function isAnySide(ranges: ValueRange[]): boolean {
+  return ranges.every(({ min }) => min !== null);
+}
+
+function hasSides(ranges: ValueRange[], sizesCm: number[], isWithin: (side: number, range: ValueRange) => boolean): boolean {
+  if (!isAnySide(ranges)) {
+    return ranges.every((range, index) => {
+      const side = sizesCm[index];
+      return side !== undefined && isWithin(side, range);
+    });
+  }
+  let next = 0;
+  return ranges.every((range) => {
+    const place = sizesCm.findIndex((side, index) => index >= next && isWithin(side, range));
+    next = place + 1;
+    return place >= 0;
+  });
+}
+
+// A side the model does not state confirms nothing. Without the sides asked a size stays unknown while a side could be
+// the one meant, and goes against with none.
 function sizeMatch(asked: SizeRange, sizesCm: number[]): Match {
   const isExact = asked.min.join() === asked.max.join();
-  const ranges = Array.from({ length: Math.max(asked.min.length, asked.max.length) }, (_, index) => sideRange(asked, index));
-  const match = matchOf(sizeVerdict(asked, sizesCm), isExact);
-  if (sizesCm.length === ranges.length || (match === "fits" && sizesCm.length > ranges.length)) return match;
+  const ranges = sideRanges(asked);
   const isWithin = (side: number, range: ValueRange) =>
     matchOf(verdictOf(shareOutside(side, range), NEAR_SHARE_OF_SIZE), isExact) === "fits";
+  if (hasSides(ranges, sizesCm, isWithin)) return "fits";
+  if (sizesCm.length === ranges.length) return "against";
   const couldBeMeant = sizesCm.length < ranges.length
     ? sizesCm.every((side) => ranges.some((range) => isWithin(side, range)))
     : ranges.every((range) => sizesCm.some((side) => isWithin(side, range)));
@@ -206,13 +241,68 @@ export function conditionMatch({ volumeMl, materials, sizeCm, printTechniques, s
   };
 }
 
+// A size said exactly with the room of the exact conditions; its bounds otherwise as they are
+export function exactSize(asked: SizeRange): SizeRange {
+  if (!asked.min.length || asked.min.join() !== asked.max.join()) return asked;
+  const around = (sides: number[], share: number) => sides.map((side) => Math.round(side * share * SIDE_PLACES) / SIDE_PLACES);
+  return { min: around(asked.min, 1 - EXACT_SHARE_OF_SIZE), max: around(asked.max, 1 + EXACT_SHARE_OF_SIZE) };
+}
+
+const isInRange = (value: number, { min, max }: ValueRange): boolean => (min === null || value >= min) && (max === null || value <= max);
+
+// unknown only for want of a side: a bag of 30 x 20 cm goes against "up to 15 cm", though its second side alone would not,
+// and against 21 x 14.8 as well. A model that states fewer sides than asked goes against with one none of them could be.
+function exactSizeMatch(asked: SizeRange, sizesCm: number[]): Match {
+  const ranges = sideRanges(exactSize(asked));
+  if (hasSides(ranges, sizesCm, isInRange)) return "fits";
+  const isAny = isAnySide(ranges);
+  const couldFit = sizesCm.every((side, index) => {
+    const range = ranges[index];
+    return isAny ? ranges.some((each) => isInRange(side, each)) : range === undefined || isInRange(side, range);
+  });
+  return sizesCm.length < ranges.length && couldFit ? "unknown" : "against";
+}
+
+function exactAmountMatch(asked: ValueRange | null | undefined, amount: number | null): Match | null {
+  if (!asked) return null;
+  return amount === null ? "unknown" : isInRange(amount, asked) ? "fits" : "against";
+}
+
+// What the exact filter says of a model (src/search/exact-sql.ts, the same rules in SQL): a number is the one said,
+// bounds hold strictly, a size has its room. unknown stays unknown: the catalogue does not say.
+export function exactMatch(asked: Conditions, facts: ModelFacts): ConditionMatch {
+  const words = conditionMatch(asked, facts);
+  return {
+    ...words,
+    volumeMl: exactAmountMatch(asked.volumeMl, facts.volumeMl),
+    sizeCm: asked.sizeCm && exactSizeMatch(asked.sizeCm, facts.sizesCm),
+    sheets: exactAmountMatch(asked.sheets, facts.sheets),
+    gsm: exactAmountMatch(asked.gsm, facts.gsm),
+  };
+}
+
+// The conditions that fit only nearly: 480 ml for "500 ml". The card says so apart from what fits exactly, as the exact
+// filter leaves such a model out (owner's decision 2026-12-22); conditionMatch keeps its words, which the confidence, the
+// second pass and the grades stand on.
+export function nearConditions(asked: Conditions, facts: ModelFacts): ConditionKey[] {
+  const [words, exact] = [conditionMatch(asked, facts), exactMatch(asked, facts)];
+  return CONDITION_KEYS.filter((key) => words[key] === "fits" && exact[key] !== "fits");
+}
+
+export interface CardConditions {
+  match: ConditionMatch;
+  near: ConditionKey[];
+}
+
 // The cards of a search: each model is held to the product of the query that gave it its place (src/search/rank.ts,
 // interleave). One only a code found has no product, and a product with no conditions has nothing to say: neither is
 // here. A model with no facts read is unknown, as one the catalogue says nothing of.
 export function conditionMatches(fused: FusedModel[], conditions: Conditions[], facts: Map<number, ModelFacts>):
-  Map<number, ConditionMatch> {
-  return new Map(fused.flatMap(({ modelId, productIndex }): [number, ConditionMatch][] => {
+  Map<number, CardConditions> {
+  return new Map(fused.flatMap(({ modelId, productIndex }): [number, CardConditions][] => {
     const asked = productIndex === undefined ? undefined : conditions[productIndex];
-    return asked && hasConditions(asked) ? [[modelId, conditionMatch(asked, facts.get(modelId) ?? NO_FACTS)]] : [];
+    if (!asked || !hasConditions(asked)) return [];
+    const known = facts.get(modelId) ?? NO_FACTS;
+    return [[modelId, { match: conditionMatch(asked, known), near: nearConditions(asked, known) }]];
   }));
 }

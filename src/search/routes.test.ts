@@ -44,7 +44,7 @@ function fakeSearch(answer: () => Promise<SearchResponse>): SearchService & { in
 
 const empty: SearchResponse = {
   model: "gemini-embedding-2/1536", lists: ["text-photo", "text-text"], isComplete: true, hasCloseMatch: null, queryParse: null, tookMs: 5,
-  spends: [], featureChecks: [], results: [],
+  spends: [], featureChecks: [], exact: null, results: [],
 };
 let app: ReturnType<typeof buildApp> | undefined;
 
@@ -108,6 +108,10 @@ describe("POST /api/search", () => {
     ["an offer no supplier marks", { text: "mug", filters: { offers: ["new"] } }],
     ["a field the API does not take", { text: "mug", lists: ["text-text"] }],
     ["a parse flag that is not a boolean", { text: "mug", parseQuery: "no" }],
+    ["exact conditions that are not «all»", { text: "mug", exactConditions: "some" }],
+    ["an empty list of exact conditions", { text: "mug", exactConditions: [] }],
+    ["an exact condition the catalogue does not hold", { text: "mug", exactConditions: ["color"] }],
+    ["an exact condition twice", { text: "mug", exactConditions: ["gsm", "gsm"] }],
   ])("answers 400 to %s, before any search", async (_title, payload) => {
     const service = fakeSearch(() => Promise.resolve(empty));
     const response = await post(service, payload);
@@ -211,6 +215,12 @@ describe("loggedSearch", () => {
     const failed = { ...empty, nameMatchFailure: "connection lost" };
     expect(loggedSearch(failed).warnings).toEqual(["the name match failed, the order went without it: connection lost"]);
     expect(browserAnswer(failed)).not.toHaveProperty("nameMatchFailure");
+  });
+
+  it("warns of a count of the exact conditions that failed, which the browser gets as no number", () => {
+    const failed = { ...empty, countFailures: ["connection lost"] };
+    expect(loggedSearch(failed).warnings).toEqual(["the exact conditions went without a count: connection lost"]);
+    expect(browserAnswer(failed)).not.toHaveProperty("countFailures");
   });
 
   it("logs the timeouts of the lists and warns of each kind, an answer without them as before", () => {

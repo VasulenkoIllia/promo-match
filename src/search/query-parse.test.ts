@@ -320,6 +320,15 @@ describe("QueryParser", () => {
     expect(parse.status === "ok" && parse.suggestedFilters.materials).toEqual(["stainless-steel"]);
   });
 
+  it("puts the bounds of a side the right way round, whichever way they came", async () => {
+    const parse = await parser(fakeCreate(answered({
+      products: [product("mug", { sizeCm: { min: [8.5], max: [8] } }), product("bag", { sizeCm: { min: [40, 30], max: [35, 32] } })],
+    })).create).parse("кружка 80-85 мм", signal());
+    expect(parse).toMatchObject({
+      conditions: [{ sizeCm: { min: [8], max: [8.5] } }, { sizeCm: { min: [35, 30], max: [40, 32] } }], dropped: [],
+    });
+  });
+
   it("leaves out a material off the list and a bound of nothing", async () => {
     const parse = await parser(fakeCreate(answered({
       products: [product("bag", { materials: ["unobtainium", "cotton"], volumeMl: { min: 0, max: null }, sizeCm: { min: [], max: [] } })],

@@ -1,4 +1,4 @@
-import { type ReactNode, type RefObject, useId, useRef } from "react";
+import { type ReactNode, useId } from "react";
 import { useTranslation } from "react-i18next";
 import { Checkbox } from "@/components/ui/checkbox";
 import {
@@ -6,14 +6,13 @@ import {
 } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { OFFER_KINDS, type OfferKind, type SearchOptions } from "@/core/api";
-import { factKeysOf, type FilterState, isFactKey, MAX_MIN_STOCK, parseMinStock, type SharedCategoryEntry, withoutFact } from "@/core/format";
+import { type FilterState, MAX_MIN_STOCK, parseMinStock, type SharedCategoryEntry } from "@/core/format";
 import { SCREEN_SETTING } from "@/core/search-settings";
 import { withSources } from "@/core/supplier-categories";
-import { factText, moreFiltersText, offerName } from "@/core/text";
+import { moreFiltersText, offerName } from "@/core/text";
 import type { SearchSettingsChoice } from "@/core/useSearchSettings";
 import { useWords } from "@/core/words";
 import { CategoryPicker, SupplierCategoryPicker } from "./CategoryPickers";
-import { Chips } from "./Chips";
 import { SettingsBlock } from "./SettingsBlock";
 
 interface FiltersProps {
@@ -24,8 +23,6 @@ interface FiltersProps {
   isMinStockInvalid: boolean;
   settings: SearchSettingsChoice;
 }
-
-type Change = (next: FilterState) => void;
 
 // The suppliers' checkboxes, the minimum stock and the supplier's marks, here and in the catalogue's filters
 // (src/catalog/CatalogFilters.tsx)
@@ -58,36 +55,6 @@ export function Sources<Value extends SourcesValue>({ options, value, onChange, 
           </Field>
         ))}
       </FieldGroup>
-    </FieldSet>
-  );
-}
-
-interface AppliedFactsProps {
-  value: FilterState;
-  onChange: Change;
-  // Where the focus goes once the last one is taken away: the field after them
-  fallbackFocus: RefObject<HTMLElement | null>;
-}
-
-// The hard filters added from what a query asked; a model the catalogue says nothing of does not pass them
-function AppliedFacts({ value, onChange, fallbackFocus }: AppliedFactsProps) {
-  const words = useWords();
-  const keys = factKeysOf(value.facts);
-  if (!keys.length) return null;
-  return (
-    <FieldSet>
-      <FieldLegend variant="label">{words.t("filters.facts")}</FieldLegend>
-      <Chips
-        chips={keys.map((key) => {
-          const name = factText(words, { [key]: value.facts[key] });
-          return { key, name, removeLabel: words.t("filters.removeFact", { name }) };
-        })}
-        onRemove={(key) => {
-          if (isFactKey(key)) onChange({ ...value, facts: withoutFact(value.facts, key) });
-        }}
-        fallbackFocus={fallbackFocus}
-      />
-      <FieldDescription>{words.t("filters.factsHint")}</FieldDescription>
     </FieldSet>
   );
 }
@@ -162,17 +129,15 @@ interface MoreProps {
   // in error is never hidden unsaid
   count: number;
   hasError: boolean;
-  summaryRef: RefObject<HTMLElement | null>;
   children: ReactNode;
 }
 
 // «Додатково», folded (owner's decision 2026-12-01): what a manager seldom needs, on the native disclosure, as the kit has none
-function More({ count, hasError, summaryRef, children }: MoreProps) {
+function More({ count, hasError, children }: MoreProps) {
   const words = useWords();
   return (
     <details className="rounded-md border" data-slot="search-more">
       <summary
-        ref={summaryRef}
         className="min-h-touch cursor-pointer rounded-md px-3 py-2 text-sm font-medium outline-none select-none focus-visible:ring-2 focus-visible:ring-ring"
       >
         {moreFiltersText(words, count, hasError)}
@@ -182,13 +147,12 @@ function More({ count, hasError, summaryRef, children }: MoreProps) {
   );
 }
 
-// The search's filters on the kit's fields, in the words of i18n filters: the scope's sources, the shared category and the
-// exact conditions open, the rest in «Додатково»
+// The search's filters on the kit's fields, in the words of i18n filters: the scope's sources and the shared category
+// open, the rest in «Додатково»
 export function Filters({ options, value, onChange, categories, isMinStockInvalid, settings }: FiltersProps) {
   const { t } = useTranslation();
   // The one supplier chosen, whose own tree is shown
   const onlySource = value.sources.length === 1 ? options.sources.find((source) => source.code === value.sources[0]) : undefined;
-  const more = useRef<HTMLElement>(null);
   const moreCount = Number(parseMinStock(value.minStock) !== undefined) + Number(value.supplierCategories.length > 0)
     + Number(value.offers.length > 0) + Number(settings.changed.includes(SCREEN_SETTING));
   return (
@@ -202,8 +166,7 @@ export function Filters({ options, value, onChange, categories, isMinStockInvali
         categories={categories}
         onChange={(sharedCategories) => onChange({ ...value, sharedCategories })}
       />
-      <AppliedFacts value={value} onChange={onChange} fallbackFocus={more} />
-      <More count={moreCount} hasError={isMinStockInvalid} summaryRef={more}>
+      <More count={moreCount} hasError={isMinStockInvalid}>
         <SettingsBlock choice={settings} />
         <MinStock options={options} value={value} onChange={onChange} isMinStockInvalid={isMinStockInvalid} />
         {/* No competitor marks an offer: the scope's switch clears them too (QueryPanel.tsx) */}

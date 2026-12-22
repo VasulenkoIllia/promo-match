@@ -17,6 +17,7 @@ interface JournalRow {
   searchId: string;
   userId: number;
   results: unknown;
+  filters?: unknown;
 }
 
 interface GradeRow {
@@ -26,6 +27,7 @@ interface GradeRow {
   grade: string;
   rank: number;
   confidencePercent: number | null;
+  filters?: unknown;
 }
 
 // The calls the service makes, on arrays; modelIds: the models in the database
@@ -68,6 +70,14 @@ describe("createGradesService", () => {
     const grades: GradeRow[] = [];
     await createGradesService(fakeDb([journaled()], grades)).set({ searchId: SEARCH_ID, modelId: 7 }, 1, BODY);
     expect(grades).toEqual([expect.objectContaining({ modelId: 7, grade: "exact", rank: 2, confidencePercent: null })]);
+  });
+
+  it("keeps with the filters the conditions its results were held to, as the journal has them", async () => {
+    const grades: GradeRow[] = [];
+    const exact = { ...journaled(), filters: { minStock: 10, exactConditions: ["volumeMl"] } };
+    await createGradesService(fakeDb([exact], grades)).set({ searchId: SEARCH_ID, modelId: 7 }, 1, BODY);
+    await createGradesService(fakeDb([{ ...journaled(), filters: { minStock: 10 } }], grades)).set({ searchId: SEARCH_ID, modelId: 8 }, 1, BODY);
+    expect(grades.map((row) => row.filters)).toEqual([{ minStock: 10, exactConditions: ["volumeMl"] }, { minStock: 10 }]);
   });
 
   it("keeps the screen's word for a search the journal does not have", async () => {

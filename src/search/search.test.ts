@@ -384,6 +384,9 @@ describe("QueryEmbedder", () => {
     // The suppliers' marks leave few candidates, as a category does (decision 2026-12-07)
     expect(exactMaxRows({ offers: ["promotion"] }, 288, "photo")).toBe(EXACT_MAX_ROWS);
     expect(exactMaxRows({ offers: ["promotion"], sources: ["axpol"] }, 100, "text")).toBe(EXACT_MAX_ROWS);
+    // So do the conditions of the text the search is held to
+    const exact = { conditions: { ...NO_CONDITIONS, sheets: { min: 80, max: 80 } }, keys: ["sheets" as const] };
+    expect(exactMaxRows({ exact }, 100, "text")).toBe(EXACT_MAX_ROWS);
   });
 
   it("ranks a photo list exactly up to the most candidates under a source or a minimum stock, a text list up to its few", () => {
@@ -628,10 +631,11 @@ describe("QueryEmbedder", () => {
         const textReads: Prisma.Sql[] = [];
         const db = {
           $queryRaw: (query: readonly string[] | Prisma.Sql, ...values: unknown[]) => {
-            const sql = query instanceof Prisma.Sql ? query.sql : query.join("");
+            const { sql, values: sent } = query instanceof Prisma.Sql ? query : new Prisma.Sql(query, values);
             if (sql.includes("AS candidates")) return Promise.resolve([{ candidates: 0 }]);
+            if (sql.includes("AS together")) return Promise.resolve([{ models: [0], together: 0 }]);
             if (sql.includes("volume_ml AS")) {
-              factReads.push(values[0] as number[]);
+              factReads.push(sent[0] as number[]);
               return Promise.resolve(rows);
             }
             if (sql.includes("\"sourceName\"")) {

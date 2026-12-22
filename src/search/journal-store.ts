@@ -3,9 +3,8 @@
 // by hand: the pruning comes with a release), by one copy of the app at a time.
 import { Prisma, type PrismaClient } from "../generated/prisma/client.js";
 import { jsonParam } from "../import/write.js";
-import { journalErrorKind, type JournalWrite } from "./journal.js";
+import { journalErrorKind, type JournalFilters, type JournalWrite } from "./journal.js";
 import type { QueryParse } from "./query-parse.js";
-import type { SearchFilters } from "./store.js";
 
 // The owner's decision of 2026-11-23 (docs/decisions.md)
 export const JOURNAL_DAYS = 90;
@@ -32,7 +31,7 @@ export function journalWriter(db: PrismaClient): JournalWrite {
     // Postgres text and jsonb refuse NUL and a lone surrogate, which no screen sends: they are cut from the strings
     // (src/import/write.ts, jsonParam) rather than the row lost
     const [queryText, queryParse, filters] = JSON.parse(jsonParam([entry.queryText, entry.queryParse, entry.filters])) as
-      [string | null, QueryParse | null, SearchFilters];
+      [string | null, QueryParse | null, JournalFilters];
     await db.searchJournal.create({
       data: {
         ...entry,

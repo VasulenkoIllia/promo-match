@@ -48,6 +48,7 @@ describe("passConditions", () => {
     expect(passConditions(over800, numbersOnly, { volumeMl: { min: 900 } })).toBeNull();
     expect(passConditions(over800, numbersOnly, { materials: ["glass"] })).toBeNull();
     expect(passConditions(over800, numbersOnly, { sizeCm: { min: [20] } })).toBeNull();
+    expect(passConditions(over800, numbersOnly, { exact: { conditions: over800, keys: ["volumeMl"] } })).toBeNull();
   });
 });
 

@@ -162,8 +162,9 @@ describe("results summary", () => {
     expect(confidenceText(en, 60, "medium")).toBe("Confidence 60%, medium");
   });
 
-  it("names each condition with one of the three words", () => {
+  it("names each condition with one of the four words", () => {
     expect(conditionText(uk, "volumeMl", "fits")).toBe("Об'єм: підходить");
+    expect(conditionText(uk, "volumeMl", "near")).toBe("Об'єм: близько");
     expect(conditionText(uk, "materials", "unknown")).toBe("Матеріал: не перевірено");
     expect(conditionText(uk, "sizeCm", "against")).toBe("Розмір: не підходить");
     expect(conditionText(uk, "printTechniques", "unknown")).toBe("Друк: не перевірено");

@@ -7,13 +7,15 @@ import { shownLanguage, shownPath, shownPathLanguage, shownText, type TextLangua
 import { Prisma, type PrismaClient } from "../generated/prisma/client.js";
 import { IN_CATALOGUE, IN_SCOPE, IN_SEARCH, vectorText } from "../embeddings/store.js";
 import { jsonParam } from "../import/write.js";
-import { isKindOf, isMaterialCode, MATERIAL_CODES, type MaterialCode } from "../suppliers/materials.js";
+import { isMaterialCode, type MaterialCode } from "../suppliers/materials.js";
 import { isPrintFact, type PrintTechnique } from "../suppliers/printing.js";
 import { isRecord } from "../suppliers/normalize.js";
 import type { OfferKind, SourceKind } from "../suppliers/types.js";
 import { type CodeMatch, REF_CODE_SOURCES } from "./codes.js";
 import type { ModelFacts } from "./conditions.js";
 import { SearchTimedOut } from "./errors.js";
+import type { ExactFilter } from "./exact.js";
+import { confirmingMaterials, exactSql } from "./exact-sql.js";
 import { isSearchModelName, isTextVariantName, SEARCH_MODELS, type SearchModelName, TEXT_VARIANTS, type TextVariantName } from "./models.js";
 import type { SizeRange, ValueRange } from "./query-parse-contract.js";
 import type { PhotoHit, TextHit } from "./rank.js";
@@ -72,6 +74,8 @@ export type StoreFilters = Omit<SearchFilters, "sharedCategories"> & {
   // Facts no screen filters by: only the second pass holds a list to them (src/search/condition-pass.ts)
   printTechniques?: PrintTechnique[];
   sheets?: Partial<ValueRange>;
+  // The conditions of the query's text the search is held to (src/search/exact.ts)
+  exact?: ExactFilter;
   // Only these models: a text beside a photo orders what the photo's lists found (src/search/search.ts, refined)
   modelIds?: number[];
 };
@@ -140,7 +144,7 @@ const STATEMENT_TIMEOUT = "4s";
 // A count runs beside the provider's call and gives up sooner: its list then goes through the index, as before the
 // count (src/search/search.ts, listScans). A count up to EXACT_MAX_ROWS takes 2-104 ms under a source and 111-255 ms
 // under a minimum stock alone, and 20 of those at once 571-698 ms (the copy of prod, EXPLAIN 2026-12-08).
-const COUNT_TIMEOUT = "1s";
+export const COUNT_TIMEOUT = "1s";
 const STATEMENT_TIMEOUT_CODE = "57014";
 // hnsw.ef_search at least the rows asked for, which pgvector caps at 1000
 const MAX_EF_SEARCH = 1_000;
@@ -176,13 +180,10 @@ function sideFilters(sides: number[] | undefined, operator: Prisma.Sql): Prisma.
 
 function factFilters({ volumeMl, materials, sizeCm, printTechniques, sheets }: StoreFilters): Prisma.Sql[] {
   const parts: Prisma.Sql[] = [];
-  // numeric: the screen's bounds around an exact number are not whole (web-erp/src/core/format.ts), the column is
+  // numeric: the bounds around an exact number are not whole (src/search/conditions.ts, conditionRoom), the column is
   if (volumeMl?.min != null) parts.push(Prisma.sql`m.volume_ml >= ${volumeMl.min}::numeric`);
   if (volumeMl?.max != null) parts.push(Prisma.sql`m.volume_ml <= ${volumeMl.max}::numeric`);
-  if (materials?.length) {
-    const confirming = MATERIAL_CODES.filter((code) => materials.some((each) => isKindOf(code, each)));
-    parts.push(Prisma.sql`m.materials[1] = ANY(${confirming}::text[])`);
-  }
+  if (materials?.length) parts.push(Prisma.sql`m.materials[1] = ANY(${confirmingMaterials(materials)}::text[])`);
   if (sizeCm?.min?.length || sizeCm?.max?.length) {
     parts.push(Prisma.sql`cardinality(m.sizes_cm) > 0`, ...sideFilters(sizeCm.min, Prisma.sql`>=`),
       ...sideFilters(sizeCm.max, Prisma.sql`<=`));
@@ -250,11 +251,12 @@ export function offerFilter(offers: OfferKind[] | undefined): Prisma.Sql {
 // A model passes when it is of the scope's sources (the suppliers' when left out), active, in its place (placeFilters),
 // and has an active variant (with fresh stock and a mark of its supplier when asked). On product_model m joined with
 // source s.
-function modelFilter(filters: StoreFilters, freshRuns: FreshRuns): Prisma.Sql {
+export function modelFilter(filters: StoreFilters, freshRuns: FreshRuns): Prisma.Sql {
   const scope = filters.scope ?? DEFAULT_SCOPE;
   const parts = [...scopeFilters(scope), Prisma.sql`m.is_active`];
   if (filters.modelIds) parts.push(Prisma.sql`m.id = ANY(${filters.modelIds}::integer[])`);
   parts.push(...placeFilters(filters, scope));
+  if (filters.exact) parts.push(exactSql(filters.exact));
   parts.push(Prisma.sql`EXISTS (SELECT 1 FROM variant v WHERE v.model_id = m.id AND v.is_active
     ${stockFilter(filters.minStock, freshRuns)} ${offerFilter(filters.offers)})`);
   return Prisma.join(parts, " AND ");
@@ -317,7 +319,7 @@ function scanSettings({ scan, limit }: NearestQuery, kind: ListKind): Prisma.Sql
 // by side. On the copy of prod 2026-12-08, of 30 exact photo lists of a source read 5 at once 9-14 failed with 53100
 // (could not resize shared memory segment), and of 60 counts under a minimum stock read 10 at once 38-44 did. That is no
 // timeout, so the whole search would fail; without workers none failed.
-function serialSettings(timeout: string): Prisma.Sql {
+export function serialSettings(timeout: string): Prisma.Sql {
   return Prisma.sql`SELECT set_config('max_parallel_workers_per_gather', '0', true),
     set_config('statement_timeout', ${timeout}, true)`;
 }
@@ -501,19 +503,30 @@ export async function readModels(db: PrismaClient, modelIds: number[]): Promise<
     WHERE m.id IN (SELECT jsonb_array_elements_text(${jsonParam(modelIds)}::jsonb)::integer) AND m.is_active`;
 }
 
+export interface FactsRow {
+  id: number;
+  volumeMl: number | null;
+  materials: string[];
+  sizesCm: number[];
+  printTechniques: string[];
+  sheets: number | null;
+  gsm: number | null;
+}
+
+// What the catalogue says of product_model m, and its row as the conditions take it (src/search/conditions.ts)
+export const FACT_COLUMNS = Prisma.sql`m.id, m.volume_ml AS "volumeMl", coalesce(m.materials, '{}') AS materials,
+  coalesce(m.sizes_cm, '{}')::float8[] AS "sizesCm", coalesce(m.print_techniques, '{}') AS "printTechniques", m.sheets, m.gsm`;
+
+export function factsOf({ volumeMl, materials, sizesCm, printTechniques, sheets, gsm }: FactsRow): ModelFacts {
+  return { volumeMl, materials: materials.filter(isMaterialCode), sizesCm, printTechniques: printTechniques.filter(isPrintFact), sheets, gsm };
+}
+
 // What the conditions of a query are held against (src/search/conditions.ts): the models shown, for their cards, and
 // with the demotion on the rows of its lists too; bounded by those
 export async function readModelFacts(db: PrismaClient, modelIds: number[]): Promise<Map<number, ModelFacts>> {
   if (!modelIds.length) return new Map();
-  const rows = await db.$queryRaw<{
-    id: number; volumeMl: number | null; materials: string[]; sizesCm: number[]; printTechniques: string[]; sheets: number | null; gsm: number | null;
-  }[]>`
-    SELECT id, volume_ml AS "volumeMl", coalesce(materials, '{}') AS materials, coalesce(sizes_cm, '{}')::float8[] AS "sizesCm",
-      coalesce(print_techniques, '{}') AS "printTechniques", sheets, gsm
-    FROM product_model
-    WHERE id = ANY(${modelIds}::integer[])`;
-  return new Map(rows.map(({ id, volumeMl, materials, sizesCm, printTechniques, sheets, gsm }) =>
-    [id, { volumeMl, materials: materials.filter(isMaterialCode), sizesCm, printTechniques: printTechniques.filter(isPrintFact), sheets, gsm }]));
+  const rows = await db.$queryRaw<FactsRow[]>`SELECT ${FACT_COLUMNS} FROM product_model m WHERE m.id = ANY(${modelIds}::integer[])`;
+  return new Map(rows.map((row) => [row.id, factsOf(row)]));
 }
 
 // The colour names of the given models' active variants; one read per search, bounded by the rows of its lists

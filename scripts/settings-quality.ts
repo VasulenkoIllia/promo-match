@@ -19,7 +19,8 @@ async function main(): Promise<void> {
   try {
     // The name first: a DATABASE_URL of the prod database shows before anything is read
     console.log(`database ${databaseName(config.databaseUrl)}`);
-    // One row per search the journal keeps with its settings (90 days at most), its grades counted beside it; in a
+    // One row per search the journal keeps with its settings (90 days at most), its grades counted beside it, without those
+    // held to the conditions of their text, whose places say nothing of the order the settings give; in a
     // read-only transaction, so the report can write nothing whatever the URL
     const [, searches] = await db.$transaction([
       db.$executeRaw`SET TRANSACTION READ ONLY`,
@@ -28,7 +29,7 @@ async function main(): Promise<void> {
           count(g.search_id)::int AS grades, min(g.rank) FILTER (WHERE g.grade = 'exact') AS "firstExactRank",
           j.is_complete AS "isComplete", coalesce(cardinality(j.left_out_lists) > 0, false) AS "hasLeftOutList"
         FROM search_journal j LEFT JOIN result_grade g ON g.search_id = j.search_id
-        WHERE j.settings IS NOT NULL
+        WHERE j.settings IS NOT NULL AND j.filters->'exactConditions' IS NULL
         GROUP BY j.search_id`,
     ]);
     const graded = searches.filter((search) => search.grades > 0).length;

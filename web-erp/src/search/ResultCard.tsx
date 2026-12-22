@@ -5,8 +5,8 @@ import { ProductCard, ProductVariants } from "@/components/erp/product-grid";
 import { Badge } from "@/components/ui/badge";
 import { useFormat } from "@/lib/format";
 import { ACTION_ICONS } from "@/lib/icons";
-import type { ConditionMatch, ConfidenceLevel, Grade, Match, ModelLink, SearchResult } from "@/core/api";
-import { askedMatches, categoryLine, photoSrc, variantSummary } from "@/core/format";
+import type { ConditionKey, ConditionMatch, ConfidenceLevel, Grade, ModelLink, SearchResult } from "@/core/api";
+import { askedMatches, type CardMatch, categoryLine, photoSrc, variantSummary } from "@/core/format";
 import { conditionText, confidenceText, matchedCodeText, offerText, stockText } from "@/core/text";
 import { useWords } from "@/core/words";
 import { CompetitorBadge } from "@/catalog/CatalogItemCard";
@@ -24,7 +24,7 @@ type BadgeVariant = "success" | "warning" | "destructive" | "secondary";
 const WRAP = "h-auto whitespace-normal";
 
 // Every mark says its word: the colour only repeats it
-const MATCH_BADGES: Record<Match, BadgeVariant> = { fits: "success", unknown: "secondary", against: "destructive" };
+const MATCH_BADGES: Record<CardMatch, BadgeVariant> = { fits: "success", near: "warning", unknown: "secondary", against: "destructive" };
 const CONFIDENCE_BADGES: Record<ConfidenceLevel, BadgeVariant> = { high: "success", medium: "warning", low: "secondary" };
 
 const SupplierPageIcon = ACTION_ICONS.external;
@@ -49,9 +49,9 @@ function BadgeGroup({ label, children }: { label: string; children: ReactNode })
   return <span role="group" aria-label={label} className="flex flex-wrap gap-1">{children}</span>;
 }
 
-function ConditionBadges({ match }: { match: ConditionMatch }) {
+function ConditionBadges({ match, near }: { match: ConditionMatch; near: readonly ConditionKey[] | undefined }) {
   const words = useWords();
-  const asked = askedMatches(match);
+  const asked = askedMatches(match, near);
   if (!asked.length) return null;
   return (
     <BadgeGroup label={words.t("results.conditions")}>
@@ -186,7 +186,7 @@ export const ResultCard = memo(function ResultCard({ result, grade, links, quant
                 ))}
               </BadgeGroup>
             ) : null}
-            {result.conditionMatch ? <ConditionBadges match={result.conditionMatch} /> : null}
+            {result.conditionMatch ? <ConditionBadges match={result.conditionMatch} near={result.nearConditions} /> : null}
           </>
         ) : null
       }

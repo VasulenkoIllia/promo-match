@@ -162,7 +162,7 @@ const bound = (value: number | undefined | "invalid") => (typeof value === "numb
 // The body of POST /api/catalog; a field it cannot read (an address typed by hand) is left out
 export function catalogBodyOf({ scope, form, order, page }: CatalogState): CatalogBody {
   // The catalogue sends its offers beside the filters (src/catalog/request.ts), which refuses them in the filters
-  const filterState: FilterState = { ...form, offers: [], model: "", facts: {} };
+  const filterState: FilterState = { ...form, offers: [], model: "" };
   const minStock = parseMinStock(form.minStock);
   const filters = apiFilters(filterState, minStock === "invalid" ? undefined : minStock);
   const min = bound(parsePrice(form.priceMin));

@@ -1,9 +1,9 @@
 import { describe, expect, it } from "vitest";
 import type { Grade, ModelLink, ResultVariant, SearchResult } from "./api";
 import {
-  amountOf, apiFilters, askedMatches, categoryLine, countChoices, factChoices, factKeysOf, gradeBody, isFactApplied, isFactKey, keptLinks,
+  amountOf, apiFilters, askedMatches, categoryLine, countChoices, gradeBody, keptLinks,
   linksByModel,
-  parseMinStock, photoSrc, sharedCategoryIndex, variantSummary, withGrade, withoutFact,
+  parseMinStock, photoSrc, sharedCategoryIndex, variantSummary, withGrade,
 } from "./format";
 
 function variant(overrides: Partial<ResultVariant>): ResultVariant {
@@ -107,26 +107,6 @@ describe("parseMinStock", () => {
   });
 });
 
-describe("factChoices", () => {
-  const none = { volumeMl: null, materials: [], sizeCm: null };
-
-  it("gives one filter per condition, without a bound not asked for", () => {
-    expect(factChoices({ volumeMl: { min: 800, max: null }, materials: ["plastic"], sizeCm: { min: [35, 35], max: [] } })).toEqual([
-      { volumeMl: { min: 800 } }, { materials: ["plastic"] }, { sizeCm: { min: [35, 35] } },
-    ]);
-    expect(factChoices(none)).toEqual([]);
-  });
-
-  it("gives a number said exactly the room catalogues need", () => {
-    expect(factChoices({ ...none, volumeMl: { min: 500, max: 500 } })).toEqual([{ volumeMl: { min: 450, max: 550 } }]);
-    expect(factChoices({ ...none, sizeCm: { min: [20], max: [20] } })).toEqual([{ sizeCm: { min: [16], max: [24] } }]);
-  });
-
-  it("keeps a range as it is", () => {
-    expect(factChoices({ ...none, volumeMl: { min: 300, max: 350 } })).toEqual([{ volumeMl: { min: 300, max: 350 } }]);
-  });
-});
-
 describe("askedMatches", () => {
   it("keeps the conditions the query asks, in one order on every card", () => {
     const none = { volumeMl: null, materials: null, sizeCm: null, printTechniques: null, sheets: null, gsm: null };
@@ -138,43 +118,28 @@ describe("askedMatches", () => {
       { key: "printTechniques", value: "fits" }, { key: "sheets", value: "against" }, { key: "gsm", value: "unknown" },
     ]);
   });
-});
 
-describe("fact filters on the form", () => {
-  it("knows an applied choice and takes one off", () => {
-    const facts = { volumeMl: { min: 800 }, materials: ["plastic"] };
-    expect(isFactApplied(facts, { materials: ["plastic"] })).toBe(true);
-    expect(isFactApplied(facts, { materials: ["glass"] })).toBe(false);
-    expect(isFactApplied({}, { materials: ["plastic"] })).toBe(false);
-    expect(withoutFact(facts, "materials")).toEqual({ volumeMl: { min: 800 } });
-  });
-
-  it("names the facts held by the keys it knows, in the filters' order", () => {
-    expect(factKeysOf({ sizeCm: { min: [10] }, volumeMl: { min: 800 } })).toEqual(["volumeMl", "sizeCm"]);
-    expect(factKeysOf({ materials: undefined })).toEqual([]);
-    expect(isFactKey("materials")).toBe(true);
-    expect(isFactKey("colors")).toBe(false);
-  });
-
-  it("sends them with the other filters", () => {
-    expect(apiFilters({ sources: [], supplierCategories: [], sharedCategories: [], minStock: "", offers: [], model: "m", facts: { materials: ["glass"] } }, undefined))
-      .toEqual({ materials: ["glass"] });
+  it("says near of what fits only by the room around its number, and of nothing else", () => {
+    const match = { volumeMl: "fits", materials: "fits", sizeCm: "against", printTechniques: null, sheets: null, gsm: null } as const;
+    expect(askedMatches(match, ["volumeMl", "sizeCm"])).toEqual([
+      { key: "volumeMl", value: "near" }, { key: "materials", value: "fits" }, { key: "sizeCm", value: "against" },
+    ]);
   });
 });
 
 describe("apiFilters", () => {
   it("leaves out the filters not set, since the API refuses an empty list", () => {
-    expect(apiFilters({ sources: [], supplierCategories: [], sharedCategories: [], minStock: "", offers: [], model: "m", facts: {} }, undefined)).toEqual({});
+    expect(apiFilters({ sources: [], supplierCategories: [], sharedCategories: [], minStock: "", offers: [], model: "m" }, undefined)).toEqual({});
   });
 
   it("passes the filters that are set", () => {
-    const form = { sources: ["axpol"], supplierCategories: [], sharedCategories: ["drinkware.mugs"], minStock: "5", model: "m", facts: {} };
+    const form = { sources: ["axpol"], supplierCategories: [], sharedCategories: ["drinkware.mugs"], minStock: "5", model: "m" };
     expect(apiFilters({ ...form, offers: ["promotion", "sale"] }, 5))
       .toEqual({ sources: ["axpol"], sharedCategories: ["drinkware.mugs"], minStock: 5, offers: ["promotion", "sale"] });
   });
 
   it("sends a scope other than the suppliers', and theirs as before", () => {
-    const form = { sources: [], supplierCategories: [], sharedCategories: [], minStock: "", offers: [], model: "m", facts: {} };
+    const form = { sources: [], supplierCategories: [], sharedCategories: [], minStock: "", offers: [], model: "m" };
     expect(apiFilters({ ...form, scope: "competitors" }, undefined)).toEqual({ scope: "competitors" });
     expect(apiFilters({ ...form, scope: "suppliers" }, undefined)).toEqual({});
   });

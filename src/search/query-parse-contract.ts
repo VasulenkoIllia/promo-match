@@ -112,10 +112,14 @@ function categoryList(categories: CategoryEntry[]): string {
 const WITH_PHOTO = `
 
 The query comes with a photo of one product, which you do not see, and its text gives details of that product: its \
-capacity, material, colour, finish, a part, a print technique; it may not name the type. Read it so:
-- products has exactly one item, the product of the photo, whenever the text gives anything of it, a capacity, a \
-material, a colour or a print technique alone included: its phrase keeps those details in English, and the type only \
-when the text names it ("mug, cup" are two words for that one product).
+capacity, size, material, colour, finish, the weight of its fabric or paper, its sheets, a part, a print technique; it \
+may not name the type. Read it so:
+- products has exactly one item, the product of the photo, whenever the text gives anything of it, one detail alone \
+included, a capacity, a size, a material, a colour, a fabric or paper weight, a number of sheets or a print technique: \
+its phrase keeps those details in English, and the type only when the text names it ("mug, cup" are two words for that \
+one product). Each detail goes into its field as well: "80 аркушів" is that product's sheets, "А5" its sizeCm, \
+"диаметр 80-85 мм" its sizeCm with min [8] and max [8.5], "1,5 л" its volumeMl with min and max 1500, "140 г/м2" its gsm: \
+a weight or a number of sheets alone names no material, so materials stays empty.
 - The text names no other product: a part it names ("ручка", a handle, a lid, a strap, a clip, a carabiner) is a part \
 of the photo's product, never a pen or a product of its own. "нержавеющая сталь, цветная ручка карабин" is a stainless \
 steel product with a coloured carabiner handle.
@@ -329,8 +333,13 @@ function sidesOf(value: unknown, field: string): number[] {
 function sizeOf(value: unknown): SizeRange | null {
   if (value === null || value === undefined) return null;
   if (!isRecord(value)) throw badAnswer("sizeCm is neither an object nor null");
-  const size = { min: sidesOf(value.min, "sizeCm.min"), max: sidesOf(value.max, "sizeCm.max") };
-  return size.min.length || size.max.length ? size : null;
+  const min = sidesOf(value.min, "sizeCm.min");
+  const max = sidesOf(value.max, "sizeCm.max");
+  if (!min.length && !max.length) return null;
+  // The model may give a range the wrong way round ("80-85 mm" as min 8.5 and max 8, 2026-12-22): no size is within it
+  const isEachWay = min.length === max.length;
+  return isEachWay ? { min: min.map((side, index) => Math.min(side, max[index] ?? side)), max: max.map((side, index) => Math.max(side, min[index] ?? side)) }
+    : { min, max };
 }
 
 function conditionsOf(item: Record<string, unknown>, dropped: string[]): Conditions {

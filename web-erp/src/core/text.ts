@@ -1,11 +1,11 @@
-// The search's words that take more than a key: prices, parse notes, facts and the errors of the API calls, put together
+// The search's words that take more than a key: prices, parse notes and the errors of the API calls, put together
 // from the strings of i18n (src/i18n/<language>/*.json) in the interface's language. Pure: the words of the moment come in
 // (core/words.ts), nothing here is Ukrainian or English of its own.
 import {
-  ApiError, type ApiFailure, type ConfidenceLevel, type FactFilters, type FeatureCheck, type LinkType, type Match, type OfferKind,
+  ApiError, type ApiFailure, type ConditionKey, type ConfidenceLevel, type FeatureCheck, type LinkType, type OfferKind,
   type OwnProduct, type PriceRange,
 } from "./api";
-import { amountOf, type MatchKey, type PriceSpan } from "./format";
+import { amountOf, type CardMatch, type PriceSpan } from "./format";
 import type { StepSpan } from "./quantity-price";
 import { dayText, type Message, type Words } from "./words";
 
@@ -145,7 +145,7 @@ export function matchedCodeText({ t }: Words, code: string, color: string | null
   ]);
 }
 
-export function conditionText({ t }: Words, key: MatchKey, value: Match): string {
+export function conditionText({ t }: Words, key: ConditionKey, value: CardMatch): string {
   return t("results.condition", { name: t(`results.conditionNames.${key}`), value: t(`results.matches.${value}`) });
 }
 
@@ -241,30 +241,4 @@ export function errorTextFor(error: unknown, words: (failure: ApiFailure) => Err
 // A failure of a call of the own products API (the forms that make, link and unlink them show it)
 export function ownProductErrorOf(error: unknown): ErrorText {
   return errorTextFor(error, ownProductErrorText);
-}
-
-function boundsText({ t }: Words, min: string | undefined, max: string | undefined, unit: string): string {
-  if (min !== undefined && max !== undefined) {
-    return min === max ? t("parse.bounds.exact", { value: min, unit }) : t("parse.bounds.range", { min, max, unit });
-  }
-  return min === undefined ? t("parse.bounds.to", { max: max ?? "", unit }) : t("parse.bounds.from", { min, unit });
-}
-
-function numberText({ format }: Words, value: number | undefined): string | undefined {
-  return value === undefined ? undefined : format.number(value);
-}
-
-function sidesText({ format }: Words, sides: number[] | undefined): string | undefined {
-  return sides?.map((side) => format.number(side)).join(" × ");
-}
-
-// One fact filter in words: on a suggestion and on its chip
-export function factText(words: Words, { volumeMl, materials, sizeCm }: FactFilters): string {
-  const { t } = words;
-  if (volumeMl) {
-    const bounds = boundsText(words, numberText(words, volumeMl.min), numberText(words, volumeMl.max), t("parse.units.ml"));
-    return t("parse.volume", { bounds });
-  }
-  if (materials) return t("parse.materials", { names: materials.map((code) => materialName(words, code)).join(", ") });
-  return t("parse.size", { bounds: boundsText(words, sidesText(words, sizeCm?.min), sidesText(words, sizeCm?.max), t("parse.units.cm")) });
 }

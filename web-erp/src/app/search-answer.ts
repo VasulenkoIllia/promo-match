@@ -58,6 +58,7 @@ const RESULT_CHECKS: readonly Check[] = [
   ["priceTerms", (result) => result.priceTerms === null || PRICE_TERM_VALUES.includes(result.priceTerms)],
   ["matchedCode", (result) => isStringOrNull(result.matchedCode) && isNumberOrNull(result.matchedCodeModels)],
   ["conditionMatch", (result) => isObjectOrNull(result.conditionMatch)],
+  ["nearConditions", (result) => result.nearConditions === undefined || Array.isArray(result.nearConditions)],
   ["confidence", (result) => isConfidence(result.confidence)],
   ["lists", (result) => isObject(result.lists)],
   ["photos", (result) => isListOf(result.photos, isPhoto)],
@@ -70,9 +71,17 @@ const RESULT_CHECKS: readonly Check[] = [
 const isRange = (value: unknown): value is Fields => isObject(value) && isNumberOrNull(value.min) && isNumberOrNull(value.max);
 const isSizeRange = (value: unknown) => isObject(value) && isListOf(value.min, isNumber) && isListOf(value.max, isNumber);
 
-// What a condition offers as a filter (core/format.ts, factChoices) and says on the cards
+// What a condition says on its tick (core/condition-text.ts); the later three are absent from an older server
 const isCondition = (value: unknown) => isObject(value) && (value.volumeMl === null || isRange(value.volumeMl))
-  && isListOf(value.materials, isString) && (value.sizeCm === null || isSizeRange(value.sizeCm));
+  && isListOf(value.materials, isString) && (value.sizeCm === null || isSizeRange(value.sizeCm))
+  && (value.printTechniques === undefined || isListOf(value.printTechniques, isString))
+  && [value.sheets, value.gsm].every((range) => range === undefined || range === null || isRange(range));
+
+// A key of a newer server passes here and is left out of the ticks (exact-conditions.ts, namedConditions)
+const isExactCondition = (value: unknown) => isObject(value) && isString(value.key) && isNumberOrNull(value.models) && typeof value.isHeld === "boolean";
+
+const isExactAnswer = (value: unknown) => value === undefined || value === null
+  || (isObject(value) && isListOf(value.conditions, isExactCondition) && isNumberOrNull(value.together) && isNumberOrNull(value.hidden));
 
 function isQueryParse(value: unknown): boolean {
   if (value === null) return true;
@@ -99,6 +108,7 @@ const RESPONSE_CHECKS: readonly Check[] = [
   ["hasCloseMatch", (answer) => answer.hasCloseMatch === null || typeof answer.hasCloseMatch === "boolean"],
   ["tookMs", (answer) => isNumber(answer.tookMs)],
   ["queryParse", (answer) => isQueryParse(answer.queryParse)],
+  ["exact", (answer) => isExactAnswer(answer.exact)],
   ["results", (answer) => Array.isArray(answer.results)],
   ["settings", (answer) => answer.settings === undefined || isObject(answer.settings)],
   ["changedSettings", (answer) => answer.changedSettings === undefined || isListOf(answer.changedSettings, isString)],

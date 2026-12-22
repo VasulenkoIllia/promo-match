@@ -38,11 +38,12 @@ describe("assembleResults", () => {
         priceMinQuantity: null, priceSteps: [], offer: null, regularPrice: "3.1000",
       }],
       [{ id: 10, url: "https://cdn.test/p10.jpg", urlLarge: null, thumbSha256: null, skus: ["M1-05"] }],
-      new Map([[1, against]]),
+      new Map([[1, { match: against, near: ["gsm"] }]]),
       query,
     );
     expect(results.map((result) => [result.rank, result.modelId])).toEqual([[1, 2], [2, 1]]);
     expect(results.map((result) => result.conditionMatch)).toEqual([null, against]);
+    expect(results.map((result) => result.nearConditions)).toEqual([[], ["gsm"]]);
     expect(results.map((result) => result.confidence)).toEqual([{ percent: 90, level: "high" }, { percent: 25, level: "low" }]);
     // Found by its text only: the cover stands in for a matched photo
     expect(results[0]?.photos).toEqual([{

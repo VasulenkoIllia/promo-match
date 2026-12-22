@@ -1,6 +1,6 @@
 // The search form as data: what it sends and what a refusal says. The rules are the old screen's, its words in i18n
 // (search, filters) put together when shown (core/words.ts); the photos come from the kit's field, so their encoding is given by the caller. Pure.
-import { ApiError, type FactFilters, type SearchBody, type SearchFilters, type SearchOptions, type SearchResponse } from "@/core/api";
+import { ApiError, type ExactConditions, type SearchBody, type SearchFilters, type SearchOptions, type SearchResponse } from "@/core/api";
 import { apiFilters, type FilterState, MAX_MIN_STOCK, MAX_RESULTS, parseMinStock } from "@/core/format";
 import { hasNoListFor, type SearchSettings } from "@/core/search-settings";
 import { type ErrorText, errorTextFor, searchErrorText } from "@/core/text";
@@ -15,7 +15,7 @@ const IME_KEY_CODE = 229;
 const BAD_REQUEST = 400;
 
 export const EMPTY_FILTERS: FilterState = {
-  sources: [], supplierCategories: [], sharedCategories: [], minStock: "", offers: [], model: "", facts: {},
+  sources: [], supplierCategories: [], sharedCategories: [], minStock: "", offers: [], model: "",
 };
 
 // A search on screen and what it was made of: its suggestions apply to that form only
@@ -26,9 +26,9 @@ export interface ShownSearch<Photo> {
   query: string;
   photos: readonly Photo[];
   categories: string[];
-  // The fact filters of the search shown
-  facts: FactFilters;
-  // All its filters as they were sent: a grade keeps them
+  // The conditions of its text it was asked to hold; undefined: none
+  exactConditions: ExactConditions | undefined;
+  // Its filters as they were sent: a grade keeps them
   filters: SearchFilters;
 }
 
@@ -46,6 +46,11 @@ export function shownOf<Photo>(state: SearchState<Photo>): ShownSearch<Photo> | 
   return state.kind === "idle" ? null : state.previous;
 }
 
+// The photos or the text changed since the search shown: what it says of its query is no longer about the form
+export function isStaleSearch<Photo>(shown: ShownSearch<Photo>, query: string, photos: readonly Photo[]): boolean {
+  return shown.query !== query.trim() || shown.photos !== photos;
+}
+
 // What the results area shows. A search is busy from the press on, its photos still being prepared too, while the state
 // turns pending only once it is sent: from the press, a first search shows the loading rather than the hint or an old
 // failure, and the results shown say on their status line that a new search runs (feedback 2026-12-02, item 7).
@@ -61,6 +66,8 @@ export interface SearchForm<Photo> {
   query: string;
   photos: readonly Photo[];
   filters: FilterState;
+  // The conditions of the text to hold (exact-conditions.ts); undefined: none
+  exactConditions?: ExactConditions;
   // The settings changed on the search screen only (core/useSearchSettings.ts, overrides)
   overrides: Partial<SearchSettings>;
 }
@@ -129,6 +136,7 @@ export async function searchBody<Photo>(
     model: form.filters.model,
     ...(Object.keys(form.overrides).length ? { settings: form.overrides } : {}),
     filters: apiFilters(form.filters, minStock),
+    ...(form.exactConditions ? { exactConditions: form.exactConditions } : {}),
     limit: MAX_RESULTS,
   };
 }

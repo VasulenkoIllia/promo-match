@@ -79,21 +79,14 @@ export function optionsOfKinds(options: SearchOptions, kinds: readonly SourceKin
   };
 }
 
-// An empty list is refused by the API (400): a filter not wanted is left out
-export interface FactFilters {
-  volumeMl?: { min?: number; max?: number };
-  materials?: string[];
-  // Sides in centimetres, longest first
-  sizeCm?: { min?: number[]; max?: number[] };
-}
-
 // A prefix of a supplier's English category path: ["BAGS & BACKPACKS"] or ["BAGS & BACKPACKS", "backpacks"]
 export interface CategoryFilter {
   source: string;
   path: string[];
 }
 
-export interface SearchFilters extends FactFilters {
+// An empty list is refused by the API (400): a filter not wanted is left out
+export interface SearchFilters {
   // Left out: the suppliers'
   scope?: SourceScope;
   sources?: string[];
@@ -113,8 +106,13 @@ export interface SearchBody {
   // The settings a user changed for this search (search-settings.ts); left out, the server's defaults hold
   settings?: Partial<SearchSettings>;
   filters: SearchFilters;
+  // «Лише точні збіги»: left out, no condition of the text is held
+  exactConditions?: ExactConditions;
   limit: number;
 }
+
+// What the results are held to (src/search/exact.ts): every condition the text names, or those listed
+export type ExactConditions = "all" | ConditionKey[];
 
 export interface PriceRange {
   min: number | null;
@@ -133,7 +131,12 @@ interface SuggestedFilters {
 export interface Conditions {
   volumeMl: { min: number | null; max: number | null } | null;
   materials: string[];
+  // Sides in centimetres, longest first
   sizeCm: { min: number[]; max: number[] } | null;
+  // Absent from a server of before them
+  printTechniques?: string[];
+  sheets?: { min: number | null; max: number | null } | null;
+  gsm?: { min: number | null; max: number | null } | null;
 }
 
 type ParseFailure = "not-configured" | "budget-spent" | "timed-out" | "rejected" | "provider-failed" | "refused"
@@ -206,6 +209,8 @@ export interface ConditionMatch {
   gsm: Match | null;
 }
 
+export type ConditionKey = keyof ConditionMatch;
+
 export type ConfidenceLevel = "high" | "medium" | "low";
 
 // The language of a model's texts (src/catalog/shown-texts.ts)
@@ -220,6 +225,8 @@ export interface SearchResult {
   // What the catalogue says of the conditions of the query's product that found it; null: that product has none, or
   // only a code found the model
   conditionMatch: ConditionMatch | null;
+  // Of those that fit, the ones only near the number asked: 480 ml for "500 ml". Absent from a server of before it
+  nearConditions?: ConditionKey[];
   // null: nothing was measured for such a search, as for a model other than the default
   confidence: { percent: number; level: ConfidenceLevel } | null;
   modelId: number;
@@ -260,6 +267,10 @@ export interface SearchResponse {
   hasCloseMatch: boolean | null;
   // null: no list used the text
   queryParse: QueryParse | null;
+  // The conditions of a text about one product, how many models confirm each and whether the results are held to it;
+  // null: the text was not read or asks for several products. Numbers: null when the server could not count them in time.
+  // Absent from a server of before it.
+  exact?: ExactAnswer | null;
   tookMs: number;
   results: SearchResult[];
   // The settings it ran with, and those that differed from the defaults; absent from a server of before the settings,
@@ -269,6 +280,14 @@ export interface SearchResponse {
   // One per product of the query that was checked; empty with the setting off or nothing to check. Absent from a server
   // of before the check, as settings
   featureChecks?: FeatureCheck[];
+}
+
+export interface ExactAnswer {
+  conditions: { key: ConditionKey; models: number | null; isHeld: boolean }[];
+  // Of those held, or of all named while none is
+  together: number | null;
+  // In the categories of the results, the models left out only because the catalogue does not say
+  hidden: number | null;
 }
 
 export type Grade = "exact" | "suitable" | "wrong";

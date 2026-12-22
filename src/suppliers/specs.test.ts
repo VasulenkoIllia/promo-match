@@ -160,6 +160,13 @@ describe("readGsm", () => {
     expect(readGsm(["made of 320 g/sqm polyester"])).toBe(320);
   });
 
+  it("takes no breathability of a jacket for it", () => {
+    expect(readGsm(["Waterproof rating: 5000 mm, Breathability rating: 500 g/m²/24 h Softshell"])).toBeNull();
+    expect(readGsm(["Breathability 500 g/m²/24 h, softshell 270 g/m²"])).toBe(270);
+    // A pair of weights gives none, whatever the second one starts with
+    expect(readGsm(["180 g/m2 / 240 g/m2"])).toBeNull();
+  });
+
   it("takes no weight of the product for it", () => {
     expect(readGsm(["6 panel 190gr recycled cotton cap", "weight 145g"])).toBeNull();
   });

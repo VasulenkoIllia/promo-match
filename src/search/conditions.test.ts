@@ -149,12 +149,16 @@ describe("conditionMatch", () => {
   });
 
   it("does not deny a size when the sides differ in number and another side could be the one meant", () => {
-    // Asked 8 cm across, a mug 12 high and 8 across
-    expect(conditionMatch(sized([8], [8]), facts({ sizesCm: [12, 8] })).sizeCm).toBe("unknown");
     expect(conditionMatch(sized([], [15]), facts({ sizesCm: [20, 10] })).sizeCm).toBe("unknown");
     // A4 asked, one side known
     expect(conditionMatch(sized([29.7, 21], [29.7, 21]), facts({ sizesCm: [21] })).sizeCm).toBe("unknown");
-    expect(conditionMatch(sized([40, 30], [40, 30]), facts({ sizesCm: [42, 38, 30] })).sizeCm).toBe("unknown");
+  });
+
+  it("confirms a size by any side of the product that is the one asked: a mug 12 high and 8 across is 8 cm across", () => {
+    expect(conditionMatch(sized([8], [8]), facts({ sizesCm: [12, 8] })).sizeCm).toBe("fits");
+    expect(conditionMatch(sized([8], [8.5]), facts({ sizesCm: [12, 10.5, 8.2] })).sizeCm).toBe("fits");
+    expect(conditionMatch(sized([40, 35], [40, 35]), facts({ sizesCm: [42, 38, 30] })).sizeCm).toBe("fits");
+    expect(conditionMatch(sized([40, 30], [40, 30]), facts({ sizesCm: [42, 38, 30] })).sizeCm).toBe("fits");
   });
 
   it("denies such a size when no side could be the one meant", () => {
@@ -185,8 +189,15 @@ describe("conditionMatches", () => {
   it("holds each model to the product that gave it its place", () => {
     const known = new Map([[1, facts({ materials: ["glass"], volumeMl: 300 })], [2, facts({ materials: ["glass"], volumeMl: 300 })]]);
     const matches = conditionMatches([of(1, 0), of(2, 1)], [glass, over800], known);
-    expect(matches.get(1)).toEqual({ ...noneAsked, materials: "fits" });
-    expect(matches.get(2)).toEqual({ ...noneAsked, volumeMl: "against" });
+    expect(matches.get(1)).toEqual({ match: { ...noneAsked, materials: "fits" }, near: [] });
+    expect(matches.get(2)).toEqual({ match: { ...noneAsked, volumeMl: "against" }, near: [] });
+  });
+
+  it("says which of the conditions that fit only come near the number asked", () => {
+    const about500 = { ...NO_CONDITIONS, volumeMl: { min: 500, max: 500 } };
+    const matches = conditionMatches([of(1, 0), of(2, 0)], [about500], new Map([[1, facts({ volumeMl: 480 })], [2, facts({ volumeMl: 500 })]]));
+    expect(matches.get(1)).toEqual({ match: { ...noneAsked, volumeMl: "fits" }, near: ["volumeMl"] });
+    expect(matches.get(2)?.near).toEqual([]);
   });
 
   it("has nothing for a product with no conditions, nor for a model only a code found", () => {
@@ -195,7 +206,7 @@ describe("conditionMatches", () => {
   });
 
   it("reads a model with no facts read as unknown", () => {
-    expect(conditionMatches([of(1, 0)], [glass], new Map()).get(1)?.materials).toBe("unknown");
+    expect(conditionMatches([of(1, 0)], [glass], new Map()).get(1)?.match.materials).toBe("unknown");
   });
 });
 

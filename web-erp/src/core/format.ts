@@ -1,6 +1,6 @@
 // What a result card and the filters compute from the API's data, apart from the words they show (text.ts)
 import {
-  type CategoryFilter, type CategoryName, type ConditionMatch, type Conditions, type FactFilters, type Grade, type GradeBody, type Match,
+  type CategoryFilter, type CategoryName, type ConditionKey, type ConditionMatch, type Grade, type GradeBody, type Match,
   type ModelLink, OFFER_KINDS, type OfferKind, type ResultVariant, type SearchFilters, type SearchResult,
   type SharedGroupOption, type SourceScope,
 } from "./api";
@@ -119,7 +119,6 @@ export interface FilterState {
   // The supplier's marks: a model with a variant of one of them (the catalogue keeps its own beside its form)
   offers: OfferKind[];
   model: string;
-  facts: FactFilters;
 }
 
 // A field of pieces: empty is none; anything but a whole number from 1 to max is invalid
@@ -147,78 +146,29 @@ export function apiFilters(form: FilterState, minStock: number | undefined): Sea
     ...(form.sharedCategories.length ? { sharedCategories: form.sharedCategories } : {}),
     ...(minStock === undefined ? {} : { minStock }),
     ...(form.offers.length ? { offers: form.offers } : {}),
-    ...form.facts,
   };
 }
 
-// A number said exactly is a size a catalogue rounds: the filter takes it with the room the search gives it
-// (src/search/conditions.ts, NEAR_SHARE)
-const VOLUME_ROOM = 0.1;
-const SIZE_ROOM = 0.2;
+// Every condition of a query, in the order the cards show them: one added to ConditionMatch and not here fails to compile
+const EACH_CONDITION: Record<ConditionKey, true> = {
+  volumeMl: true, materials: true, sizeCm: true, printTechniques: true, sheets: true, gsm: true,
+};
+export const CONDITION_KEYS = Object.keys(EACH_CONDITION) as readonly ConditionKey[];
 
-function roomAround(value: number, room: number): { min: number; max: number } {
-  return { min: Math.round(value * (1 - room) * 10) / 10, max: Math.round(value * (1 + room) * 10) / 10 };
-}
-
-function volumeFilter({ min, max }: NonNullable<Conditions["volumeMl"]>): NonNullable<FactFilters["volumeMl"]> {
-  if (min !== null && min === max) return roomAround(min, VOLUME_ROOM);
-  return { ...(min === null ? {} : { min }), ...(max === null ? {} : { max }) };
-}
-
-function sizeFilter({ min, max }: NonNullable<Conditions["sizeCm"]>): NonNullable<FactFilters["sizeCm"]> {
-  const isExact = min.length > 0 && min.join() === max.join();
-  const lower = isExact ? min.map((side) => roomAround(side, SIZE_ROOM).min) : min;
-  const upper = isExact ? max.map((side) => roomAround(side, SIZE_ROOM).max) : max;
-  return { ...(lower.length ? { min: lower } : {}), ...(upper.length ? { max: upper } : {}) };
-}
-
-export type FactKey = keyof FactFilters;
-
-// Every key of FactFilters, in the order the filters show them: a key added there and not here fails to compile, so
-// a fact the filters hold always shows as a chip
-const FACT_KEYS: Record<FactKey, true> = { volumeMl: true, materials: true, sizeCm: true };
-
-export function isFactKey(key: string): key is FactKey {
-  return Object.hasOwn(FACT_KEYS, key);
-}
-
-// The facts the filters hold
-export function factKeysOf(facts: FactFilters): FactKey[] {
-  return Object.keys(FACT_KEYS).filter(isFactKey).filter((key) => facts[key] !== undefined);
-}
-
-// One filter per condition of the query, to apply on their own
-export function factChoices({ volumeMl, materials, sizeCm }: Conditions): FactFilters[] {
-  return [
-    ...(volumeMl ? [{ volumeMl: volumeFilter(volumeMl) }] : []),
-    ...(materials.length ? [{ materials }] : []),
-    ...(sizeCm ? [{ sizeCm: sizeFilter(sizeCm) }] : []),
-  ];
-}
-
-export type MatchKey = keyof ConditionMatch;
-
-const MATCH_KEYS: MatchKey[] = ["volumeMl", "materials", "sizeCm", "printTechniques", "sheets", "gsm"];
+// near: it fits, but only comes near the number asked (owner's decision 2026-12-22)
+export type CardMatch = Match | "near";
 
 // What a card says, in one order on every card: only the conditions the query asks
-export function askedMatches(match: ConditionMatch): { key: MatchKey; value: Match }[] {
-  return MATCH_KEYS.flatMap((key) => {
+export function askedMatches(match: ConditionMatch, near: readonly ConditionKey[] = []): { key: ConditionKey; value: CardMatch }[] {
+  return CONDITION_KEYS.flatMap((key) => {
     const value = match[key];
-    return value ? [{ key, value }] : [];
+    return value ? [{ key, value: value === "fits" && near.includes(key) ? "near" as const : value }] : [];
   });
 }
 
 // How many results a manager may keep on screen, up to what the search found
 export function countChoices(found: number): number[] {
   return [...RESULT_COUNTS.filter((count) => count < found), found];
-}
-
-export function isFactApplied(applied: FactFilters, choice: FactFilters): boolean {
-  return factKeysOf(choice).every((key) => JSON.stringify(applied[key]) === JSON.stringify(choice[key]));
-}
-
-export function withoutFact(facts: FactFilters, key: FactKey): FactFilters {
-  return Object.fromEntries(Object.entries(facts).filter(([each]) => each !== key));
 }
 
 // The search a grade belongs to, as it was made

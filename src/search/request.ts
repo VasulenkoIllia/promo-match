@@ -6,8 +6,9 @@ import { type ImageInfo, inspectImage } from "../embeddings/image.js";
 import { MATERIAL_CODES } from "../suppliers/materials.js";
 import type { OfferKind } from "../suppliers/types.js";
 import type { ConditionPass } from "./condition-pass.js";
-import type { Demotion } from "./conditions.js";
+import { CONDITION_KEYS, type Demotion } from "./conditions.js";
 import { SearchInputError } from "./errors.js";
+import type { ExactConditions } from "./exact.js";
 import { DEFAULT_SEARCH_MODEL, SEARCH_MODEL_NAMES, type SearchModelName } from "./models.js";
 import { LIST_NAMES, type ListName } from "./rank.js";
 import { SOURCE_SCOPES } from "./scope.js";
@@ -105,6 +106,9 @@ export interface SearchInput {
   // The models the text names by their name go first, after those of a code (the setting isNameMatch,
   // src/search/name-match.ts)
   isNameMatch?: boolean;
+  // Only the models whose catalogue confirms the conditions the text names, all or those listed (src/search/exact.ts);
+  // left out: none is held
+  exactConditions?: ExactConditions;
 }
 
 // The filters of a search, the catalogue's too (src/catalog/request.ts)
@@ -177,6 +181,13 @@ export const searchBodySchema = {
     // Some of the search settings for this search alone (src/search/settings.ts); the rest are the defaults
     settings: settingsSchema,
     filters: searchFiltersSchema,
+    // «Лише точні збіги»: "all" the conditions the text names, known only once it is read, or those still ticked
+    exactConditions: {
+      anyOf: [
+        { type: "string", const: "all" },
+        { type: "array", minItems: 1, maxItems: CONDITION_KEYS.length, uniqueItems: true, items: { type: "string", enum: CONDITION_KEYS } },
+      ],
+    },
   },
 } as const;
 
@@ -190,6 +201,7 @@ export interface SearchBody {
   conditionPass?: boolean;
   settings?: Partial<SearchSettings>;
   filters?: SearchFilters;
+  exactConditions?: ExactConditions;
 }
 
 // The photos of a body: image, or images, never both; together within MAX_QUERY_IMAGES_BYTES
@@ -286,5 +298,6 @@ export function parseSearchBody(body: SearchBody, settings = searchSettingsOf(bo
     limit: body.limit,
     ...settingsInput(settings, hasQueryText(body.text)),
     filters: body.filters ?? {},
+    ...(body.exactConditions ? { exactConditions: body.exactConditions } : {}),
   });
 }

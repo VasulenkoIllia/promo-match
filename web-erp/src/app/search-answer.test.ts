@@ -39,6 +39,13 @@ describe("isSearchResponse", () => {
       .toBe(true);
   });
 
+  it("takes the exact conditions with their counts, with a count not made in time, and an answer without any", () => {
+    const exact = { conditions: [{ key: "volumeMl", models: 12, isHeld: true }, { key: "gsm", models: null, isHeld: false }], together: null, hidden: null };
+    expect(isSearchResponse({ ...response(), exact })).toBe(true);
+    expect(isSearchResponse({ ...response(), exact: null })).toBe(true);
+    expect(isSearchResponse({ ...response(), results: [{ ...result(), nearConditions: ["volumeMl"] }] })).toBe(true);
+  });
+
   it("takes an answer without the settings, as a search of before them", () => {
     const older: Partial<ReturnType<typeof response>> = response();
     delete older.settings;
@@ -59,6 +66,8 @@ describe("isSearchResponse", () => {
     ["a size of another shape", {
       ...response(), queryParse: { ...response().queryParse, conditions: [{ volumeMl: null, materials: [], sizeCm: {} }] },
     }],
+    ["an exact condition without its key", { ...response(), exact: { conditions: [{ models: 1, isHeld: true }], together: 1, hidden: 0 } }],
+    ["an exact condition without its count", { ...response(), exact: { conditions: [{ key: "gsm", isHeld: true }], together: 1, hidden: 0 } }],
     ["a feature check without its counts", { ...response(), featureChecks: [{ status: "ok", model: "m" }] }],
   ])("refuses %s", (_name, value) => {
     expect(isSearchResponse(value)).toBe(false);

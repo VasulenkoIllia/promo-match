@@ -5,12 +5,13 @@ import { useFocusHeadingOnNavigation } from "@/hooks/use-focus-heading";
 import { usePhotoChoice } from "@/hooks/use-photo-choice";
 import { announce } from "@/lib/announce";
 import { useLanguage } from "@/lib/i18n";
-import type { FactFilters } from "@/core/api";
+import type { ConditionKey } from "@/core/api";
 import { type FilterState, sharedCategoryIndex } from "@/core/format";
 import { useSearchSettings } from "@/core/useSearchSettings";
 import { useWords } from "@/core/words";
 import { fetchSearchOptions, fetchSearchSettings } from "@/app/api";
-import { EMPTY_FILTERS, initialModel, isPageSearchKey, MAX_PHOTOS } from "@/app/search-form";
+import { EXACT_OFF, type ExactChoice, exactConditionsOf, isSwitchFelt, withTick } from "@/app/exact-conditions";
+import { EMPTY_FILTERS, initialModel, isPageSearchKey, isStaleSearch, MAX_PHOTOS, shownOf } from "@/app/search-form";
 import { useLoad } from "@/app/use-load";
 import { QueryPanel } from "@/search/QueryPanel";
 import { SearchResults } from "@/search/SearchResults";
@@ -112,6 +113,7 @@ export function SearchPage({ isActive }: { isActive: boolean }) {
   useFocusAfterPhoto(photos.value.photos.length, photoFieldRef, heading);
   const [query, setQuery] = useState("");
   const [form, setForm] = useState<FilterState>(EMPTY_FILTERS);
+  const [exact, setExact] = useState(EXACT_OFF);
   const search = useSearchRun({ query, photos, settings, onSettingsStale: () => void settingsLoad.refresh() });
   useAnnounceHidden(search.state, isActive);
 
@@ -123,8 +125,26 @@ export function SearchPage({ isActive }: { isActive: boolean }) {
 
   const searchWith = (next: FilterState) => {
     setForm(next);
-    void search.run(next);
+    void search.run(next, exactConditionsOf(exact, query));
   };
+  // The results on screen are of another query than the form: a photo still being read makes it another one too
+  const shown = shownOf(search.state);
+  const isStale = shown !== null && (photos.loading > 0 || isStaleSearch(shown, query, photos.value.photos));
+  // The choice goes back when its search shows no results: those on screen are still held as before. Unless «Очистити»
+  // changed it meanwhile.
+  const searchExact = async (next: ExactChoice) => {
+    setExact(next);
+    if (!await search.run(filters, exactConditionsOf(next, query))) setExact((current) => (current === next ? exact : current));
+  };
+  // The switch changes at once the results of the query on screen, as a tick does; with none, or with the query changed
+  // since, it waits for «Шукати». The ticks go back to what it says.
+  const switchExact = (isOn: boolean) => {
+    const next = { isOn, picked: null };
+    if (shown && !isStale && isSwitchFelt(shown.response, isOn)) void searchExact(next);
+    else setExact(next);
+  };
+  const tick = (key: ConditionKey, isTicked: boolean, held: ConditionKey[]) =>
+    void searchExact(withTick(exact, query, held, key, isTicked));
   // «Очистити» (feedback 2026-12-02, item 5; over the photo field, QueryPanel.tsx): photos, text, filters, «Додатково»
   // and the results; the run size, the order and the count of the cards stay, as from one search to the next. The form
   // mounts anew, so the photo field's own notes and an unadded category pick go too, and the button with them: the focus
@@ -134,6 +154,7 @@ export function SearchPage({ isActive }: { isActive: boolean }) {
     photos.clear();
     setQuery("");
     setForm(EMPTY_FILTERS);
+    setExact(EXACT_OFF);
     settings.reset();
     search.clear();
     setFormKey((current) => current + 1);
@@ -175,10 +196,12 @@ export function SearchPage({ isActive }: { isActive: boolean }) {
           categories={categories}
           settings={settings}
           isPending={search.isBusy}
+          isExactOnly={exact.isOn}
+          onExactOnly={switchExact}
           formError={search.formError}
           onSearch={() => {
             // Enter submits the form before the options come: as the button, it sends nothing then
-            if (loaded) void search.run(filters);
+            if (loaded) void search.run(filters, exactConditionsOf(exact, query));
           }}
           onClear={clear}
         />
@@ -187,11 +210,12 @@ export function SearchPage({ isActive }: { isActive: boolean }) {
           <SearchResults
             state={search.state}
             categories={categories}
-            query={query}
-            photos={photos.value.photos}
+            isStale={isStale}
             isBusy={search.isBusy}
             onApplyCategory={applyCategory}
-            onApplyFact={(facts: FactFilters) => searchWith({ ...filters, facts: { ...filters.facts, ...facts } })}
+            isExactAsked={exactConditionsOf(exact, query) !== undefined}
+            running={search.running}
+            onTick={tick}
           />
         </section>
       </div>

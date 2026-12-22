@@ -29,6 +29,12 @@ describe("parseSearchBody", () => {
     expect(parseSearchBody({ text: "mug", conditionPass: true }).conditionPass).toEqual(CONDITION_PASS);
   });
 
+  it("holds the search to the conditions of the text only when the body asks for it", () => {
+    expect(parseSearchBody({ text: "mug" })).not.toHaveProperty("exactConditions");
+    expect(parseSearchBody({ text: "mug", exactConditions: "all" }).exactConditions).toBe("all");
+    expect(parseSearchBody({ text: "mug", exactConditions: ["gsm", "sheets"] }).exactConditions).toEqual(["gsm", "sheets"]);
+  });
+
   it("lets «Авто» weigh the photo by whether the query has a text: blanks are none, a code alone is one", () => {
     const image = png(640, 480).toString("base64");
     const auto = { ...CODE_DEFAULT_SETTINGS, photoOrder: "auto" } as const;

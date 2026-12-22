@@ -10,6 +10,7 @@ import {
 import type {
   ArrivalInput, ModelInput, NormalizedCatalog, PhotoInput, PriceInput, PrintTechniqueInput, StockInput, VariantInput,
 } from "../types.js";
+import { midoceanFabricWeight } from "./fabric-weight.js";
 import { midoceanPrintTechniques } from "./print-names.js";
 
 // The catalogue in English for the search and the category mapping, its German file beside it for the screen
@@ -226,6 +227,7 @@ function modelOf(row: Record<string, unknown>, code: string, joined: Joined, che
     specFields: {
       volume: [cleanText(row.liquid_volume), cleanText(row.liquid_volume_unit)].join(" ").trim() || null,
       texts: [cleanText(row.short_description)].filter((text) => text !== null),
+      gsm: midoceanFabricWeight([cleanText(description), cleanText(row.short_description)]),
     },
     weightGrams: weightGrams(row, code, checks), countryOfOrigin: cleanText(row.country_of_origin),
     printing, printTechniques: midoceanPrintTechniques(printing, joined.techniques),

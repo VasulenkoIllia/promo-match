@@ -6,13 +6,14 @@
 //     [--source axpol|midocean|competitor-a]...
 //     [--category "<source>:<level 1>[ > <level 2>...]"]... [--shared-category <code>]... [--min-stock <n>]
 //     [--limit <n>] [--lists image-photo,image-text,text-photo,text-text] [--no-parse-query] [--parse-model <name>]
-//     [--condition-pass] [--settings '<json>'] [--json]
+//     [--condition-pass] [--exact] [--settings '<json>'] [--json]
 // --scope: whose models, the suppliers' by default (src/search/scope.ts). --image up to 4 times: photos of one product, each with lists of its own (src/search/rank.ts, combineLists).
 // --shared-category takes a code of the shared list (pnpm run categories:sync, src/categories/taxonomy.json): a group
 // ("drinkware") or a category ("drinkware.mugs"). --model all runs the query through every model, one after the
 // other, with the text read once. --no-parse-query embeds the text as it is; --parse-model reads it with another
 // Claude model than QUERY_PARSE_MODEL. --condition-pass lifts the models whose catalogue confirms what the query asks, as
-// the screen's switch does (src/search/condition-pass.ts); off by default, as there. --settings takes search settings
+// the screen's switch does (src/search/condition-pass.ts); off by default, as there. --exact is the screen's «Лише точні
+// збіги»: only the models that confirm every condition the text names (src/search/exact.ts). --settings takes search settings
 // as JSON (src/search/settings.ts), some or all, over the code's defaults: the journal's column settings repeats a search
 // as it ran; --no-parse-query and --condition-pass go over it. Prices are printed: keep the output out of git.
 import { readFile } from "node:fs/promises";
@@ -106,6 +107,7 @@ async function parseOptions(argv: string[]): Promise<Options> {
       "parse-query": { type: "boolean" },
       "parse-model": { type: "string" },
       "condition-pass": { type: "boolean" },
+      exact: { type: "boolean", default: false },
       settings: { type: "string" },
       json: { type: "boolean", default: false },
     },
@@ -141,6 +143,7 @@ async function parseOptions(argv: string[]): Promise<Options> {
   const inputs = models.map((model) => searchInput({
     text: values.text, image, ...(moreImages.length ? { moreImages } : {}), model, filters, limit: positiveInteger("limit", values.limit),
     lists: lists as ListName[] | undefined, ...settingsInput(settings, hasQueryText(values.text)),
+    ...(values.exact ? { exactConditions: "all" as const } : {}),
   }));
   return { inputs, parseModel, isJson: values.json };
 }
@@ -179,9 +182,20 @@ function parseLine(parse: QueryParse): string {
   return `${parse.model}: ${english} | suggested: ${suggested.join("; ") || "none"}${dropped} | ${usage}`;
 }
 
+// null: the count ran past its timeout, or there was nothing to count
+function countText(count: number | null): string {
+  return count === null ? "?" : String(count);
+}
+
+function exactLine({ conditions, together, hidden }: NonNullable<SearchResponse["exact"]>): string {
+  const named = conditions.map(({ key, models, isHeld }) => `${isHeld ? "[x]" : "[ ]"} ${key} ${countText(models)}`);
+  return `${named.join(", ")}; together ${countText(together)}, hidden without data ${countText(hidden)}`;
+}
+
 function print(response: SearchResponse): void {
   console.log(`\n${response.model}: ${response.results.length} models, lists ${response.lists.join(", ")}, ${response.tookMs} ms`);
   if (response.queryParse) console.log(`  query: ${parseLine(response.queryParse)}`);
+  if (response.exact?.conditions.length) console.log(`  exact: ${exactLine(response.exact)}`);
   for (const check of response.featureChecks) {
     console.log(check.status === "ok"
       ? `  features: ${check.model} checked ${check.checked}, ${check.fits} fit, ${check.against} against`

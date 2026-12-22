@@ -46,8 +46,9 @@ const SHEETS = new RegExp(String.raw`(?<![\w.,])(\d{2,3})\s*${SHEET_WORDS}(?:she
 const PAGES = new RegExp(String.raw`(?<![\w.,])(\d{2,3})\s*${SHEET_WORDS}(?:pages?|pg)\b(?!\s+markers?)`, "i");
 const PAGES_PER_SHEET = 2;
 // "160 gr/m²", "80g/m2", "58 gm/m2", "70gsm"; a bare "190gr" may as well be the weight of the product. A range or a pair
-// ("140-150 g/m2", "110/350 g/m²") names no one value, so it gives none rather than its last number
-const GSM = /(?<![\w.,]|\d{2,3}\s*[-–/~]\s*)(\d{2,3})\s*(?:(?:g|gr|gm|gram|grams)\s*\/\s*(?:m2|m²|sqm)|gsm)(?!\w)/gi;
+// ("140-150 g/m2", "110/350 g/m²") names no one value, so it gives none rather than its last number. "500 g/m²/24 h" is how
+// a jacket breathes, no weight.
+const GSM = /(?<![\w.,]|\d{2,3}\s*[-–/~]\s*)(\d{2,3})\s*(?:(?:g|gr|gm|gram|grams)\s*\/\s*(?:m2|m²|sqm)|gsm)(?!\w|\s*\/\s*24(?!\d))/gi;
 
 function millilitres(amount: string, unit: string): number | null {
   const volume = Math.round(Number(parseDecimal(amount)) * (MILLILITRES_PER[unit.charAt(0).toLowerCase()] ?? 0));

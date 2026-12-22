@@ -10,7 +10,7 @@ import { Select, SelectContent, SelectGroup, SelectItem, SelectLabel, SelectTrig
 import { Spinner } from "@/components/ui/spinner";
 import { STATUS_ICONS } from "@/lib/icons";
 import type { ChosenPhoto } from "@/lib/photo-choice";
-import type { FactFilters, Grade, ModelLink, SearchResult } from "@/core/api";
+import type { ConditionKey, Grade, ModelLink, SearchResult } from "@/core/api";
 import { countChoices, DEFAULT_RESULT_COUNT, gradeBody, type SharedCategoryEntry, withGrade } from "@/core/format";
 import { MAX_QUANTITY, parseQuantity, withQuantityPrices } from "@/core/quantity-price";
 import { colorOrder, DEFAULT_ORDER, isResultOrder, PLAIN_ORDERS, type ResultOrder, sortResults, withOrderPhoto } from "@/core/sort";
@@ -20,7 +20,9 @@ import { useWords, type Words } from "@/core/words";
 import { removeGrade, setGrade } from "@/app/api";
 import { ErrorNote } from "@/app/ErrorNote";
 import { useOwnProducts } from "@/app/own-products";
+import type { AskedSearch } from "@/app/exact-conditions";
 import { resultsViewOf, type ShownSearch, shownOf } from "@/app/search-form";
+import { ExactConditions } from "./ExactConditions";
 import { FeatureCheckNote, QueryParseNote } from "./QueryParseNote";
 import { type CardItem, ResultCard } from "./ResultCard";
 import type { PhotoSearchState } from "./use-search";
@@ -152,7 +154,9 @@ const ResultCards = memo(function ResultCards({ results, search, quantity }: Res
   })), [results, grades, linksOfModels, quantity]);
   const renderItem = useCallback((item: CardItem) => <ResultCard {...item} onGrade={changeGrade} />, [changeGrade]);
 
-  if (!results.length) return <p className="text-sm text-muted-foreground">{t("results.empty")}</p>;
+  if (!results.length) {
+    return <p className="text-sm text-muted-foreground">{t(search.response.exact?.together === 0 ? "exact.empty" : "results.empty")}</p>;
+  }
   return (
     <ProductGrid items={items} getKey={keyOf} renderItem={renderItem} label={t("results.heading")} />
   );
@@ -161,16 +165,18 @@ const ResultCards = memo(function ResultCards({ results, search, quantity }: Res
 interface SearchResultsProps {
   state: PhotoSearchState;
   categories: Map<string, SharedCategoryEntry>;
-  // The form as it is now, to tell whether the search shown still matches it
-  query: string;
-  photos: readonly ChosenPhoto[];
+  // The photos or the text of the form changed since the search shown
+  isStale: boolean;
   // A search is on its way, its photos still encoded too: the status line says so and the suggestions wait for it
   isBusy: boolean;
   onApplyCategory: (code: string) => void;
-  onApplyFact: (facts: FactFilters) => void;
+  // The form asks for exact matches now; the search on its way; a tick of a condition pressed (app/exact-conditions.ts)
+  isExactAsked: boolean;
+  running: AskedSearch | null;
+  onTick: (key: ConditionKey, isTicked: boolean, held: ConditionKey[]) => void;
 }
 
-export function SearchResults({ state, categories, query, photos, isBusy, onApplyCategory, onApplyFact }: SearchResultsProps) {
+export function SearchResults({ state, categories, isStale, isBusy, onApplyCategory, isExactAsked, running, onTick }: SearchResultsProps) {
   const words = useWords();
   const { t } = words;
   const { hasMarksFailed } = useOwnProducts();
@@ -220,18 +226,20 @@ export function SearchResults({ state, categories, query, photos, isBusy, onAppl
         // Busy while the next search runs, apart from the status line above: a busy parent may keep it from being said.
         // A note or a card that fails to draw takes the results with it, not the form, which keeps the query and photos.
         <div className="space-y-4" aria-busy={isBusy}>
-          <ErrorBoundary key={shown.id} headingLevel={3}>
+          {/* Kept from one search of a text to the next, unlike the cards: the focus stays on the tick pressed */}
+          <ErrorBoundary key={`conditions:${shown.query}`} headingLevel={3}>
+            <ExactConditions shown={shown} isAsked={isExactAsked} running={running} isPending={isBusy} isStale={isStale} onTick={onTick} />
+          </ErrorBoundary>
+          <ErrorBoundary key={`results:${shown.id}`} headingLevel={3}>
             {shown.response.queryParse ? (
               <QueryParseNote
                 parse={shown.response.queryParse}
                 categories={categories}
                 appliedCategories={shown.categories}
-                appliedFacts={shown.facts}
                 hasCodeHit={shown.response.results.some((result) => result.matchedCode !== null)}
                 isPending={isBusy}
-                isStale={shown.query !== query.trim() || shown.photos !== photos}
+                isStale={isStale}
                 onApplyCategory={onApplyCategory}
-                onApplyFact={onApplyFact}
               />
             ) : null}
             {shown.response.featureChecks ? <FeatureCheckNote checks={shown.response.featureChecks} /> : null}
