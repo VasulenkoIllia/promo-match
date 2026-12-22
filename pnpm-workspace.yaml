@@ -21,4 +21,4 @@ overrides:
   # GHSA-7589-6fvf-x4pw (ReDoS, fixed in 3.22.1): @prisma/config pins 3.20.0 in 7.10.0 and 7.10.1 alike; drop it once
   # @prisma/config brings effect 3.22.1 or later itself
   effect: 3.22.4
-  mysql2: 3.24.4
+  mysql2: 3.26.1
