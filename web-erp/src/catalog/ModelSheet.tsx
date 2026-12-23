@@ -17,6 +17,7 @@ import { useLoad } from "@/app/use-load";
 import { variantColumns } from "@/search/variant-columns";
 import { CatalogModelLinks } from "./CatalogModelLinks";
 import { CompetitorBadge, galleryPhoto } from "./CatalogItemCard";
+import { CollectedPrices } from "./CollectedPrices";
 import { ModelMatches } from "./ModelMatches";
 
 // The panel's own scroll: a focusable region, so the keys scroll a long card too
@@ -94,6 +95,7 @@ function ModelCard({ model, hrefOf }: { model: CatalogModel; hrefOf?: (modelId: 
           ) : null}
         </div>
         <CatalogModelLinks modelId={model.modelId} modelName={name} />
+        {isCompetitor ? <CollectedPrices modelId={model.modelId} name={name} /> : null}
         <ModelMatches modelId={model.modelId} hrefOf={hrefOf} />
         <section className="space-y-2">
           <h3 className="font-medium">{t("catalog.model.facts")}</h3>

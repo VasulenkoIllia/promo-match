@@ -101,6 +101,96 @@
       "page": "Product page",
       "pageOf": "Open {{name}} on the {{source}} site"
     },
+    "prices": {
+      "title": "Prices with printing",
+      "hint": "Prices of the calculator on the competitor's site, collected on request. They have their own terms, so compare with that in mind.",
+      "loading": "Reading the collected prices...",
+      "failed": "I could not read the collected prices.",
+      "none": "The prices of this product have not been collected yet.",
+      "unavailable": "Prices cannot be collected right now.",
+      "collect": "Collect prices",
+      "renew": "Collect again",
+      "form": {
+        "quantities": "Quantities",
+        "allQuantities": "All quantities of the site",
+        "pieces": "{{formatted}} pcs",
+        "own": "Your own quantity",
+        "ownHint": "One or more numbers separated by commas, for example 300, 1500. No commas or spaces inside a number.",
+        "ownHintMin": "One or more numbers separated by commas, for example 300, 1500. The smallest quantity of the site is {{min}}. No commas or spaces inside a number.",
+        "prints": "Kinds of printing",
+        "time": "One quantity takes up to 2 minutes, all quantities about 9 minutes. A collection cannot be cancelled. You can close the page, the prices will be saved.",
+        "start": "Start collecting",
+        "cancel": "Close",
+        "issues": {
+          "none": "Pick at least one quantity.",
+          "notNumbers": "A quantity is a whole number from 1 to 1,000,000. Separate several numbers with commas, with no spaces inside a number.",
+          "belowMin": "The site sells from {{min}}.",
+          "tooMany": "No more than {{max}} quantities in one collection. Or pick all quantities of the site.",
+          "noPrints": "Pick at least one kind of printing."
+        }
+      },
+      "progress": {
+        "label": "Collecting prices",
+        "asked": "Collecting: {{scope}}.",
+        "sending": "Sending the order.",
+        "silent": "How the collection goes cannot be learnt right now. I keep asking, the prices will be saved once it is over.",
+        "queued": "The collection is queued.",
+        "queue": "Queued, other products go first.",
+        "worker": "Waiting for a free collector.",
+        "cooldown": "The site asks for a pause.",
+        "cooldownUntil": "The site asks for a pause, the collection goes on after {{time}}.",
+        "starting": "Reading the product page.",
+        "about_one": "{{done}} of about {{expected}} price collected.",
+        "about_other": "{{done}} of about {{expected}} prices collected.",
+        "exact_one": "{{done}} of {{expected}} price collected.",
+        "exact_other": "{{done}} of {{expected}} prices collected.",
+        "until": "Until about {{time}}.",
+        "offline": "I could not read the progress, trying again. The collection itself goes on.",
+        "done": "The prices are collected.",
+        "ended": "The collection ended without prices."
+      },
+      "scope": {
+        "allQuantities": "all quantities of the site",
+        "allQuantitiesAnd": "all quantities of the site and {{quantities}} pcs",
+        "quantities": "quantities {{quantities}} pcs",
+        "allPrints": "all kinds of printing",
+        "prints": "printing {{prints}}"
+      },
+      "collectedAt": "Collected {{date}}: {{scope}}.",
+      "reused": "The last order took prices collected before it, as they were less than 6 hours old. Need newer ones: \"Collect again\".",
+      "incomplete": "Some prices could not be read, those cells are marked.",
+      "tableLabel": "Prices of {{name}} by printing and quantity",
+      "legendNet": "Price per piece with printing, below it for the whole quantity. Without VAT.",
+      "legendGross": "Price per piece with printing, below it for the whole quantity. With VAT.",
+      "print": "Printing",
+      "repeat": "option {{number}}",
+      "reasons": {
+        "not_at_quantity": "not at this quantity",
+        "not_offered": "no longer offered",
+        "below_minimum": "below the site's minimum",
+        "above_maximum": "above the site's maximum",
+        "on_request": "price on request",
+        "ambiguous": "the site's answer contradicts itself",
+        "failed": "could not be read"
+      },
+      "noPrice": "no price",
+      "failedAt": "The last collection ({{date}}) ended without prices. {{reason}}",
+      "failures": {
+        "product_gone": "This product is no longer on the competitor's site.",
+        "product_unreadable": "The product page on the competitor's site could not be read.",
+        "site_refused": "The competitor's site refused to answer. Try again later.",
+        "run_failed": "The collection was cut off. Try again.",
+        "source_disabled": "Collecting this competitor's prices is turned off.",
+        "item_not_found": "The collection service does not know this product yet.",
+        "too_many_active_targets": "Too many products are queued. Try again later.",
+        "timed_out": "The collection service did not answer in time. Try again.",
+        "unauthorized": "The collection service did not accept the key. Tell the administrator.",
+        "other": "The prices could not be collected."
+      },
+      "errors": {
+        "400": "The server did not accept the order. Check the quantities and try again."
+      }
+    },
     "prints": {
       "laser": "laser engraving",
       "embroidery": "embroidery",

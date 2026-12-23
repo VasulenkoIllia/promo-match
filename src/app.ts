@@ -8,6 +8,8 @@ import {
   type AuthOptions, refuseCrossSite, registerSessionRoutes, registerSignInRoute, requireAdmin, requireUser,
 } from "./auth/routes.js";
 import { registerCatalogRoutes } from "./catalog/routes.js";
+import type { PriceOrdersService } from "./competitors/price-orders.js";
+import { registerPriceRoutes } from "./competitors/price-routes.js";
 import type { CostLedger } from "./costs/ledger.js";
 import { registerCostRoutes } from "./costs/routes.js";
 import type { CostsService } from "./costs/store.js";
@@ -63,6 +65,8 @@ export interface AppOptions {
   supplierSettings?: SupplierSettingsService;
   // The suppliers' catalogue (/api/catalog), for every signed-in role; unset, the app has none
   catalog?: CatalogService;
+  // A competitor's prices collected on request (/api/catalog/models/:modelId/prices); unset, the app has none
+  competitorPrices?: PriceOrdersService;
   // Makito photos through the server (/api/photos/makito), which adds the token; unset, the app has none
   supplierPhotos?: SupplierPhotos;
   // Macma and Easy Gifts photos out of their ZIP archives (/api/photos/promotray); unset, the app has none
@@ -169,7 +173,7 @@ export function buildApp(options: AppOptions = {}): FastifyInstance {
 
   const {
     auth, users, search, searchSettings, ownProducts, grades, suppliers, supplierSettings, catalog, supplierPhotos,
-    archivePhotos, imageServerPhotos, photoStoreDir, costs,
+    archivePhotos, imageServerPhotos, photoStoreDir, costs, competitorPrices,
   } = options;
   if (auth) {
     app.decorateRequest("user", null);
@@ -193,6 +197,7 @@ export function buildApp(options: AppOptions = {}): FastifyInstance {
       if (grades) registerGradeRoutes(signedIn, grades);
       if (suppliers) registerSupplierRoutes(signedIn, suppliers);
       if (catalog) registerCatalogRoutes(signedIn, catalog);
+      if (competitorPrices) registerPriceRoutes(signedIn, competitorPrices);
       if (supplierPhotos) registerPhotoRoutes(signedIn, supplierPhotos);
       if (archivePhotos) registerPhotoRoutes(signedIn, archivePhotos, ARCHIVE_PHOTO_PATH, "macma");
       if (imageServerPhotos) registerPhotoRoutes(signedIn, imageServerPhotos, IMAGE_SERVER_PHOTO_PATH, "easygifts");

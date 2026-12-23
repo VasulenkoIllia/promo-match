@@ -217,6 +217,9 @@ model ProductModel {
   supplierMatches   CompetitorMatch[] @relation("competitor_match_competitor")
   competitorMatches CompetitorMatch[] @relation("competitor_match_model")
   sharedCategory    ModelCategory?
+  // As a competitor's product: the prices collected on request
+  priceOrders       CompetitorPriceOrder[]
+  priceSnapshots    CompetitorPriceSnapshot[]
 
   // The search's index of active models by source and English path (migration search_index_product_model_category)
   // and the code search's lower(code) (migration code_index_model) are on expressions, which Prisma does not model
@@ -461,6 +464,63 @@ model CompetitorMatch {
   @@id([competitorModelId, modelId])
   @@index([modelId])
   @@map("competitor_match")
+}
+
+// A collection of a competitor's product prices a user asked for (owner's decision 2026-12-23, docs/integrations.md,
+// «Збір цін на запит»): kept before the collection service is asked, so a cut connection is retried with the same key
+// and body. Who asked is not kept: a login here would be a new kind of personal data.
+model CompetitorPriceOrder {
+  id               Int       @id @default(autoincrement())
+  // The competitor's product
+  modelId          Int       @map("model_id")
+  // The Idempotency-Key of the request to the service
+  idempotencyKey   String    @unique @map("idempotency_key") @db.Uuid
+  // What was asked: the user's own quantities, the site's whole scale beside them, the kinds of printing by the site's
+  // names (empty: every one), and how old a snapshot the service may answer with (0: a new collection always)
+  quantities       Int[]     @default([])
+  isSiteQuantities Boolean   @map("is_site_quantities")
+  printOptions     String[]  @default([]) @map("print_options")
+  maxAgeSeconds    Int       @map("max_age_seconds")
+  // The order's number in the service; null: it has not answered yet
+  serviceOrderId   Int?      @map("service_order_id")
+  snapshotId       Int?      @map("snapshot_id")
+  // Why it ended without prices (src/competitors/price-orders.ts); null: it has prices, or is not over
+  errorCode        String?   @map("error_code")
+  createdAt        DateTime  @default(now()) @map("created_at") @db.Timestamptz
+  // null: still going. One such order a product: a partial unique index of migration competitor_price_orders, which
+  // Prisma does not model
+  finishedAt       DateTime? @map("finished_at") @db.Timestamptz
+
+  model    ProductModel             @relation(fields: [modelId], references: [id])
+  snapshot CompetitorPriceSnapshot? @relation(fields: [snapshotId], references: [id], onDelete: Restrict)
+
+  @@index([modelId, createdAt])
+  @@index([snapshotId])
+  @@map("competitor_price_order")
+}
+
+// The prices of a competitor's product as of one moment: every kind of printing by every quantity, the service's
+// snapshot copied here (owner's decision 2026-12-23). The card shows the newest; the earlier ones stay. Apart from the
+// price table, which the import owns.
+model CompetitorPriceSnapshot {
+  id                Int      @id @default(autoincrement())
+  modelId           Int      @map("model_id")
+  // Its number in the service, to trace it there
+  serviceSnapshotId Int      @map("service_snapshot_id")
+  collectedAt       DateTime @map("collected_at") @db.Timestamptz
+  // false: a part of the site's answers could not be read
+  isComplete        Boolean  @map("is_complete")
+  // The service's price_grid as it came, checked by src/competitors/price-grid.ts before it is kept: the quantities, the
+  // axes and the cells, prices as decimal text
+  grid              Json
+  createdAt         DateTime @default(now()) @map("created_at") @db.Timestamptz
+
+  model  ProductModel           @relation(fields: [modelId], references: [id])
+  orders CompetitorPriceOrder[]
+
+  // One row a collection, however many orders it answers; the card's newest too
+  @@unique([modelId, collectedAt])
+  @@map("competitor_price_snapshot")
 }
 
 enum CategoryMethod {

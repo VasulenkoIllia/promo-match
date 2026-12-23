@@ -19,7 +19,8 @@
     "ui/switch",
     "erp/photo-input",
     "erp/photo-gallery",
-    "erp/product-grid"
+    "erp/product-grid",
+    "ui/progress"
   ],
   "files": {
     "docs/erp-ui/CATALOG.md": "a6ade51ba37cf40c6191ab9a33da496bdc9e6aef94a648072bf43210634eec2f",
@@ -67,6 +68,7 @@
     "src/components/ui/input-group.tsx": "c54dac4449e6d44b979e5ac00a4fb3dfb4b15b0a62618266dde71e64eb7bd492",
     "src/components/ui/input.tsx": "022fac57b77ef71d6e9e7245be914734acf91338444866f0b3e721b854cc8683",
     "src/components/ui/label.tsx": "06c9bbe76a9cb6cdb410d81340ca013dbe1e876053159f839482966d4aaafbe1",
+    "src/components/ui/progress.tsx": "197ea03cfa057bbb13e0617401fd56bdb0ac58fd9c424b3072b049f3dd9d5bda",
     "src/components/ui/select.tsx": "a77b1d8ff8faf26b1eae714135554fa99381848a792c4b7cce149a055ecb666f",
     "src/components/ui/separator.tsx": "c44ab69d73bb4a869c840bb9b7e18c88dfad2b2a89e35dcb1571f9dc359a5e05",
     "src/components/ui/sheet.tsx": "e27a7fdcd72c5c712817b3c1bfeb36040c4f29e1e83836f4ef00316f71a4d5f6",
@@ -184,5 +186,5 @@
     "docs/erp-ui/CLAUDE.project.md": "7ab33e1593cf5380d3d823d28027796328681a9583e465e407ec753b7a5a0bfc"
   },
   "orphans": {},
-  "checksum": "74aa7f120f0334e0ab0389d284fab1874aeca57dca9a09800be3d34870892ee7"
+  "checksum": "5a78b3eeb44186679f74ce85b9a1a2adbe6fbb1bbf43a021c9d982003ef09246"
 }

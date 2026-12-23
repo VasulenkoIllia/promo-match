@@ -70,7 +70,7 @@ export function scraperUrl(base: URL, path: string, query: Record<string, string
   return url;
 }
 
-const isText = (value: unknown): value is string => typeof value === "string";
+export const isText = (value: unknown): value is string => typeof value === "string";
 const isTextOrNull = (value: unknown): value is string | null => value === null || isText(value);
 
 // The service's UTC time as ISO, so the screen never meets a date it cannot read; null for anything else

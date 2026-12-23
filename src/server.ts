@@ -7,6 +7,11 @@ import { createAuthService } from "./auth/store.js";
 import { config, ConfigError } from "./config.js";
 import { createPrisma } from "./db.js";
 import { createCatalogService } from "./catalog/store.js";
+import { scraperAccess } from "./competitors/adapter.js";
+import { CollectionsClient } from "./competitors/collections-api.js";
+import { type PriceLog, PriceOrders, PRICES_ON_REQUEST } from "./competitors/price-orders.js";
+import { startPriceTimer } from "./competitors/price-timer.js";
+import { ScraperError } from "./competitors/scraper-api.js";
 import { createCostLedger } from "./costs/ledger.js";
 import { aiCostMarkup } from "./costs/markup.js";
 import { createCostsService } from "./costs/store.js";
@@ -56,6 +61,18 @@ function imageServerPhotos(): { photos: SupplierPhotos } | { offReason: string; 
   }
 }
 
+// The competitor's prices on request; without the collection service's address, key or source, or with a broken address, the
+// card shows the prices collected before and offers no new collection
+function collectionsClient(signal: AbortSignal): { client: CollectionsClient } | { offReason: string } {
+  try {
+    const { baseUrl, apiKey, serviceSource } = scraperAccess(PRICES_ON_REQUEST);
+    return { client: new CollectionsClient(baseUrl, apiKey, serviceSource, signal) };
+  } catch (error) {
+    if (error instanceof ConfigError || error instanceof ScraperError) return { offReason: error.message };
+    throw error;
+  }
+}
+
 // Production serves the built screen (dist/web-erp); in development its Vite serves it and proxies the API here
 function builtScreen(): string | undefined {
   const root = join(import.meta.dirname, "web-erp");
@@ -80,6 +97,14 @@ export async function startServer(): Promise<void> {
   const imageServer = imageServerPhotos();
   const searchJournal = createSearchJournal(journalWriter(prisma));
   const supplierSettings = createSupplierSettingsService(prisma);
+  const closing = new AbortController();
+  const collections = collectionsClient(closing.signal);
+  const priceLog: PriceLog = {
+    info: (fields, message) => app.log.info(fields, message),
+    warn: (fields, message) => app.log.warn(fields, message),
+    error: (fields, message) => app.log.error(fields, message),
+  };
+  const competitorPrices = new PriceOrders(prisma, "client" in collections ? collections.client : undefined, priceLog);
   // Read once: a broken AI_COST_MARKUP stops the start, before any search is paid for
   const markup = aiCostMarkup();
   const app = buildApp({
@@ -99,6 +124,7 @@ export async function startServer(): Promise<void> {
     suppliers: createSuppliersService(prisma, supplierSettings),
     supplierSettings,
     catalog: createCatalogService(prisma),
+    competitorPrices,
     supplierPhotos,
     archivePhotos: createArchivePhotos(new ArchiveReader()),
     ...("photos" in imageServer ? { imageServerPhotos: imageServer.photos } : {}),
@@ -113,10 +139,19 @@ export async function startServer(): Promise<void> {
   if (!parser.isConfigured) {
     app.log.warn("query parse off: ANTHROPIC_API_KEY is not set, the search embeds a text not read before as it is");
   }
+  if ("offReason" in collections) app.log.warn(`competitor prices on request off: ${collections.offReason}`);
+  const priceTimer = startPriceTimer(competitorPrices, priceLog);
+  // Before the requests under way are waited for: a call to a collection service that hangs would outlast the shutdown.
+  // The order goes on there, and the next start reads it
+  app.addHook("preClose", () => {
+    closing.abort();
+    return Promise.resolve();
+  });
   const journalPrune = scheduleJournalPrune((signal) => pruneSearchJournal(prisma, new Date(), signal), app.log);
-  // The journal's writes started by the last answers, and a pruning under way, finish before the database closes
+  // The journal's writes started by the last answers, a pruning and a step of the price orders under way finish before
+  // the database closes
   app.addHook("onClose", async () => {
-    await Promise.all([journalPrune.stop(), searchJournal.settle()]);
+    await Promise.all([journalPrune.stop(), priceTimer.stop(), searchJournal.settle()]);
     await prisma.$disconnect();
   });
 

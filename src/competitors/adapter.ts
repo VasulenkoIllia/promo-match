@@ -74,8 +74,9 @@ interface ScraperAccess {
   serviceSource: string;
 }
 
-// Read when the competitor's run starts, so a key missing stops that competitor and not the night's suppliers
-function scraperAccess(code: CompetitorCode): ScraperAccess {
+// Read when the competitor's run starts, so a key missing stops that competitor and not the night's suppliers; the app
+// reads it for the prices on request (src/server.ts)
+export function scraperAccess(code: CompetitorCode): ScraperAccess {
   const baseUrl = process.env.SCRAPER_API_URL;
   const { serviceSource } = competitorEnv(code);
   if (!baseUrl) throw new ConfigError("SCRAPER_API_URL is not set (see .env.example)");

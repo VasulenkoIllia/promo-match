@@ -22,6 +22,9 @@ import {
 } from "@/core/suppliers-api";
 import { fetchAiCosts as fetchAiCostsCall } from "@/core/costs-api";
 import {
+  fetchProductPrices as fetchProductPricesCall, orderPrices as orderPricesCall, type PriceRequest,
+} from "@/core/prices-api";
+import {
   changeOwnProduct as changeOwnProductCall, fetchOwnProductCard as fetchOwnProductCardCall,
   fetchOwnProductsPage as fetchOwnProductsPageCall, type OwnProductChange, type OwnProductsQuery,
 } from "@/core/assortment-api";
@@ -159,6 +162,10 @@ export const fetchCatalogModel = (modelId: number, signal: AbortSignal) =>
   guarded(() => fetchCatalogModelCall(modelId, signal));
 export const fetchModelMatches = (modelId: number, signal: AbortSignal) =>
   guarded(() => fetchModelMatchesCall(modelId, signal));
+export const fetchProductPrices = (modelId: number, signal: AbortSignal) =>
+  guarded(() => fetchProductPricesCall(modelId, signal));
+// Each new collection visits the competitor's site: the screen sends it once and never retries it
+export const orderPrices = (modelId: number, request: PriceRequest) => guarded(() => orderPricesCall(modelId, request));
 export const fetchSearchSettings = (signal: AbortSignal) => guarded(() => fetchSearchSettingsCall(signal));
 export const saveSearchSettings = (settings: SearchSettings) => guarded(() => saveSearchSettingsCall(settings));
 export const fetchOwnProducts = (signal: AbortSignal) => guarded(() => fetchOwnProductsCall(signal));
