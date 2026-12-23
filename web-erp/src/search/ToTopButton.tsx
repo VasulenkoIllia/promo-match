@@ -22,16 +22,16 @@ export function ToTopButton({ onTop }: { onTop: () => void }) {
   // Kept while it has the focus: scrolled to the top by keys, the focus would be lost with it
   const [isFocused, setIsFocused] = useState(false);
   if (!isPast && !isFocused) return null;
-  // 4 px from the edge: on a wide screen it covers a card's margin and at most 3 px of what is in it; any closer, its
-  // touch area of 44 px scrolls the page sideways. On a phone 44 px itself, above the bottom menu. The arrow is a
-  // character of the kit's font: the kit's icons have none that points up.
+  // 61 px on every screen, 70% over the kit's 36 px (client's request 2026-12-23), above the bottom menu on a phone; 4 px
+  // from the edge, to cover less of the cards. The arrow is a character of the kit's font: the kit's icons have none that
+  // points up.
   return (
     <Button
       type="button"
       variant="secondary"
       size="icon"
       data-print="hide"
-      className="sticky bottom-[calc(var(--bottom-nav-height)+--spacing(4))] z-10 -mr-3 ml-auto flex rounded-full border-border text-lg shadow-md max-md:size-11 md:-mr-5"
+      className="sticky bottom-[calc(var(--bottom-nav-height)+--spacing(4))] z-10 -mr-3 ml-auto flex size-15.25 rounded-full border-border text-3xl shadow-md md:-mr-5"
       aria-label={t("results.toTop")}
       title={t("results.toTop")}
       onFocus={() => setIsFocused(true)}
