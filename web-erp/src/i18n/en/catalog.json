@@ -152,13 +152,15 @@
       "scope": {
         "allQuantities": "all quantities of the site",
         "allQuantitiesAnd": "all quantities of the site and {{quantities}} pcs",
-        "quantities": "quantities {{quantities}} pcs",
+        "quantities_one": "quantity {{quantities}} pcs",
+        "quantities_other": "quantities {{quantities}} pcs",
         "allPrints": "all kinds of printing",
         "prints": "printing {{prints}}"
       },
       "collectedAt": "Collected {{date}}: {{scope}}.",
       "reused": "The last order took prices collected before it, as they were less than 6 hours old. Need newer ones: \"Collect again\".",
       "incomplete": "Some prices could not be read, those cells are marked.",
+      "unconfirmed": "The final check of the collection failed. Compare the prices with the site before you rely on them.",
       "tableLabel": "Prices of {{name}} by printing and quantity",
       "legendNet": "Price per piece with printing, below it for the whole quantity. Without VAT.",
       "legendGross": "Price per piece with printing, below it for the whole quantity. With VAT.",

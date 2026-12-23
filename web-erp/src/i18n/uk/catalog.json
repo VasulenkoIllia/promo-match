@@ -158,13 +158,17 @@
       "scope": {
         "allQuantities": "усі тиражі сайту",
         "allQuantitiesAnd": "усі тиражі сайту і {{quantities}} шт",
-        "quantities": "тиражі {{quantities}} шт",
+        "quantities_one": "тираж {{quantities}} шт",
+        "quantities_few": "тиражі {{quantities}} шт",
+        "quantities_many": "тиражі {{quantities}} шт",
+        "quantities_other": "тиражі {{quantities}} шт",
         "allPrints": "усі види друку",
         "prints": "друк {{prints}}"
       },
       "collectedAt": "Зібрано {{date}}: {{scope}}.",
       "reused": "Для останнього замовлення взято вже зібрані ціни, бо їм було менше 6 годин. Потрібні новіші: «Зібрати знову».",
       "incomplete": "Частину цін прочитати не вдалося, такі клітинки позначено.",
+      "unconfirmed": "Кінцева перевірка збору не пройшла. Перш ніж спиратися на ціни, звірте їх із сайтом.",
       "tableLabel": "Ціни {{name}} за видом друку й тиражем",
       "legendNet": "Ціна за штуку з друком, під нею за весь тираж. Без ПДВ.",
       "legendGross": "Ціна за штуку з друком, під нею за весь тираж. З ПДВ.",

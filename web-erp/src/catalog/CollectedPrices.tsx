@@ -3,7 +3,9 @@ import { Button } from "@/components/ui/button";
 import { Progress } from "@/components/ui/progress";
 import { announce } from "@/lib/announce";
 import type { CollectedPrices as Prices, PriceOrder, PriceRequest } from "@/core/prices-api";
-import { askedText, collectedText, failureText, pricesErrorText, progressPercent, progressText } from "@/core/prices-text";
+import {
+  askedText, collectedText, failureText, incompleteText, pricesErrorText, progressPercent, progressText,
+} from "@/core/prices-text";
 import { errorTextFor } from "@/core/text";
 import { useWords } from "@/core/words";
 import { ErrorNote } from "@/app/ErrorNote";
@@ -45,11 +47,12 @@ function OrderProgress({ order, isPollFailing }: { order: PriceOrder; isPollFail
 function PricesShown({ prices, name }: { prices: Prices; name: string }) {
   const words = useWords();
   const { t } = words;
+  const incomplete = incompleteText(words, prices);
   return (
     <div className="space-y-2 text-sm">
       <p>{collectedText(words, prices)}</p>
       {prices.isReused ? <p className="text-muted-foreground">{t("catalog.prices.reused")}</p> : null}
-      {prices.isComplete ? null : <p>{t("catalog.prices.incomplete")}</p>}
+      {incomplete ? <p>{incomplete}</p> : null}
       <p className="text-muted-foreground">{t(prices.isVatIncluded ? "catalog.prices.legendGross" : "catalog.prices.legendNet")}</p>
       <PriceGridTable prices={prices} name={name} />
     </div>

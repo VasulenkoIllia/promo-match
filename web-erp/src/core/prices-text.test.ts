@@ -1,6 +1,8 @@
 import { beforeAll, describe, expect, it } from "vitest";
 import type { CollectedPrices, PriceOrder } from "./prices-api";
-import { askedText, collectedText, failureText, priceFailureText, progressPercent, progressText, reasonText, siteAmountText } from "./prices-text";
+import {
+  askedText, collectedText, failureText, incompleteText, priceFailureText, progressPercent, progressText, reasonText, siteAmountText,
+} from "./prices-text";
 import type { Words } from "./words";
 import { wordsIn } from "./words-fixture";
 
@@ -54,6 +56,10 @@ describe("the scope", () => {
     expect(askedText(uk, { quantities: [300], isSiteQuantities: true, printOptions: [] })).toBe("усі тиражі сайту і 300 шт; усі види друку");
   });
 
+  it("names one quantity as one", () => {
+    expect(askedText(uk, { quantities: [66], isSiteQuantities: false, printOptions: ["2 Farben"] })).toBe("тираж 66 шт; друк 2 Farben");
+  });
+
   it("dates the prices by what the snapshot holds, not by what was asked", () => {
     const prices = {
       collectedAt: "2026-12-23T12:05:00Z", scope: { quantities: [], isSiteQuantities: true, variants: [] },
@@ -67,6 +73,16 @@ describe("the words of a price", () => {
     expect(plain(siteAmountText(uk, "2.40", "EUR"))).toBe("2,40 EUR");
     expect(plain(siteAmountText(uk, "0.1234", "EUR"))).toBe("0,1234 EUR");
     expect(plain(siteAmountText(uk, "12345678901234567.89", "EUR"))).toBe("12 345 678 901 234 567,89 EUR");
+  });
+
+  it("says cells are marked only when some are", () => {
+    const table = (...cells: CollectedPrices["table"]["rows"][number]["cells"]) => ({ quantities: [66], rows: [{ labels: ["2 Farben"], repeat: 1, cells }] });
+    const price = { unitPrice: "5.74", total: "378.84" };
+    expect(incompleteText(uk, { isComplete: true, table: table(price) })).toBeNull();
+    expect(incompleteText(uk, { isComplete: false, table: table(price, { reason: "failed" }) })).toMatch(/клітинки позначено/);
+    for (const cells of [[price], [price, null, { reason: "not_at_quantity" }]]) {
+      expect(incompleteText(uk, { isComplete: false, table: table(...cells) })).toMatch(/Кінцева перевірка збору не пройшла/);
+    }
   });
 
   it("has general words for a reason or a failure it does not know", () => {

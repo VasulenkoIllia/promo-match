@@ -16,6 +16,8 @@ const FAILURES = [
   "product_gone", "product_unreadable", "site_refused", "run_failed", "source_disabled", "item_not_found",
   "too_many_active_targets", "timed_out", "unauthorized",
 ] as const;
+// The reason of a cell the service could not read
+const UNREAD = "failed" satisfies (typeof REASONS)[number];
 // Until the collection says it is over
 const LAST_PERCENT = 99;
 const BAD_REQUEST = 400;
@@ -51,7 +53,7 @@ export function siteAmountText({ format }: Words, amount: string, currency: stri
 
 function scopeText({ t, format }: Words, { quantities, isSiteQuantities }: AskedScope, prints: string[]): string {
   const listed = quantities.map((each) => format.number(each)).join(", ");
-  const quantityPart = !isSiteQuantities ? t("catalog.prices.scope.quantities", { quantities: listed })
+  const quantityPart = !isSiteQuantities ? t("catalog.prices.scope.quantities", { count: quantities.length, quantities: listed })
     : listed ? t("catalog.prices.scope.allQuantitiesAnd", { quantities: listed }) : t("catalog.prices.scope.allQuantities");
   return [
     quantityPart, prints.length ? t("catalog.prices.scope.prints", { prints: prints.join(", ") }) : t("catalog.prices.scope.allPrints"),
@@ -63,6 +65,14 @@ export const askedText = (words: Words, asked: AskedScope): string => scopeText(
 export function collectedText(words: Words, { collectedAt, scope }: CollectedPrices): string {
   const text = scopeText(words, { ...scope, printOptions: scope.variants }, scope.variants);
   return words.t("catalog.prices.collectedAt", { date: words.format.date(collectedAt, "dateTime"), scope: text });
+}
+
+// null: a complete collection. One can be incomplete with no cell failed: the service prices the page once more at the
+// end, and that may be no cell of the table (site trial 2026-12-23, an order of the user's own quantity)
+export function incompleteText({ t }: Words, { isComplete, table }: Pick<CollectedPrices, "isComplete" | "table">): string | null {
+  if (isComplete) return null;
+  const hasUnread = table.rows.some(({ cells }) => cells.some((cell) => cell !== null && "reason" in cell && cell.reason === UNREAD));
+  return t(hasUnread ? "catalog.prices.incomplete" : "catalog.prices.unconfirmed");
 }
 
 // null: nothing to measure by yet
