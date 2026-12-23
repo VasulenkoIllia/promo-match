@@ -25,6 +25,7 @@ import { CatalogFilters } from "@/catalog/CatalogFilters";
 import { CatalogResults } from "@/catalog/CatalogResults";
 import { isFromList } from "@/catalog/model-link";
 import { ModelSheet } from "@/catalog/ModelSheet";
+import { ToTopButton } from "@/search/ToTopButton";
 
 const VIEWS: { view: CatalogView; icon: (typeof LAYOUT_ICONS)[keyof typeof LAYOUT_ICONS] }[] = [
   { view: "grid", icon: LAYOUT_ICONS.cards },
@@ -222,6 +223,7 @@ export function CatalogPage() {
           />
         </section>
       </div>
+      <ToTopButton heading={heading} />
       <ModelSheet modelId={state.modelId} onClose={closeModel} hrefOf={hrefOf} />
     </div>
   );

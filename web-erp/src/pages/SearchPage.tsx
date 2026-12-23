@@ -161,12 +161,6 @@ export function SearchPage({ isActive }: { isActive: boolean }) {
     heading.current?.focus({ preventScroll: true });
     announce(t("search.cleared"));
   };
-  // «Нагору» (managers' feedback 2026-12-14, ToTopButton.tsx): the page from its top at once, as Home does, and the focus
-  // on its heading, so the keyboard goes on from the form rather than from the end of the cards
-  const toTop = () => {
-    window.scrollTo(0, 0);
-    heading.current?.focus({ preventScroll: true });
-  };
   // The manager may have added the suggested one by hand meanwhile
   const applyCategory = (code: string) => searchWith({
     ...filters, sharedCategories: filters.sharedCategories.includes(code) ? filters.sharedCategories : [...filters.sharedCategories, code],
@@ -219,7 +213,7 @@ export function SearchPage({ isActive }: { isActive: boolean }) {
           />
         </section>
       </div>
-      <ToTopButton onTop={toTop} />
+      <ToTopButton heading={heading} />
     </div>
   );
 }

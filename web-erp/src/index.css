@@ -17,3 +17,10 @@
 .base-ui-disable-scrollbar::-webkit-scrollbar {
   display: none;
 }
+
+/* While «Нагору» floats (src/search/ToTopButton.tsx), what the keyboard brings into view stops above it (WCAG 2.4.11), as
+ * the kit does for its save bar: the catalogue's «Наступна сторінка» stood wholly under it. Not for the button of the
+ * search page kept hidden under another one (src/app/Shell.tsx) */
+html:has([data-slot="to-top"]:not([hidden] *)) {
+  scroll-padding-bottom: calc(var(--bottom-nav-height, 0px) + 5.5rem);
+}
