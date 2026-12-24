@@ -42,7 +42,7 @@ const HIGH_FROM_PERCENT = 75;
 const MEDIUM_FROM_PERCENT = 45;
 const FEWEST_PERCENT = 5;
 const MOST_PERCENT = 95;
-// Named by its code: that it is this model is a fact, not an estimate. A code N suppliers share names each of their
+// Named by its code: that it is this model is a fact, not an estimate. A code N products share names each of the
 // models alike and the text says no more of which one was meant: one in N, by the same steps (2 is 50%, 3 is 35%).
 const CODE_PERCENT = 100;
 // No text near the query: not one of 260 graded pairs of 9 queries was what was asked

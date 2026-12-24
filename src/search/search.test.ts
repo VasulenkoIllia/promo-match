@@ -13,6 +13,7 @@ import { searchInput, type SearchInput } from "./request.js";
 import {
   canTellCloseness, createSearchService, DailyBudget, exactMaxRows, type ListTimeout, QueryEmbedder, type SearchResponse,
 } from "./search.js";
+import type { SourceScope } from "./scope.js";
 import type { VectorSpend } from "./spends.js";
 import { EXACT_MAX_ROWS } from "./store.js";
 
@@ -462,6 +463,29 @@ describe("QueryEmbedder", () => {
       expect((await response).lists).toEqual([]);
       expect(texts).toEqual(["Artikelnummer:"]);
       expect(provider.calls).toEqual([]);
+    });
+
+    it("looks a competitor's number up in the scopes that show it, and leaves it in the text among the suppliers", async () => {
+      const own = { key: "1144817", modelId: 7, label: "competitor-a 1144817", isModelCode: true, isCompetitorCode: true, pairedModelId: null };
+      const db = {
+        ...codeDb,
+        $queryRaw: (query: readonly string[] | Prisma.Sql, ...values: unknown[]) => {
+          const { sql } = query instanceof Prisma.Sql ? query : new Prisma.Sql(query, values);
+          if (sql.includes("lower(m.code)")) return Promise.resolve(sql.includes("s.kind = 'supplier'") ? [] : [own]);
+          if (sql.includes("SELECT m.id FROM product_model")) return Promise.resolve([{ id: 7 }]);
+          return Promise.resolve(sql.includes("AS candidates") ? [{ candidates: 0 }] : []);
+        },
+      } as unknown as PrismaClient;
+      const read = async (scope?: SourceScope) => {
+        const texts: string[] = [];
+        const service = createSearchService(db, new QueryEmbedder(new DailyBudget(1), () => fakeProvider("gemini-embedding-2/1536")),
+          parser(texts, "blue pen"));
+        await service.search(searchInput({ text: "Kugelschreiber 1144817 blau", filters: scope ? { scope } : {} }), AbortSignal.timeout(1000));
+        return texts;
+      };
+      expect(await read()).toEqual(["Kugelschreiber 1144817 blau"]);
+      expect(await read("competitors")).toEqual(["Kugelschreiber blau"]);
+      expect(await read("all")).toEqual(["Kugelschreiber blau"]);
     });
 
     it("pays for nothing when the text is codes alone", async () => {

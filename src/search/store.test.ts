@@ -4,7 +4,7 @@ import { Prisma, type PrismaClient } from "../generated/prisma/client.js";
 import { SearchTimedOut } from "./errors.js";
 import {
   countCandidates, countCandidatesSql, filterOptions, type NearestQuery, nearestPhotosSql, nearestTextsSql,
-  readNearestPhotos, readNearestTexts, sharedCategoryTree,
+  readCodeMatches, readNearestPhotos, readNearestTexts, sharedCategoryTree,
 } from "./store.js";
 
 describe("nearest queries", () => {
@@ -118,6 +118,42 @@ describe("nearest queries", () => {
     expect(nearestTextsSql(query).text).toContain("s.kind = 'supplier'");
     expect(nearestTextsSql({ ...query, filters: { scope: "competitors" } }).text).toContain("s.kind = 'competitor'");
     expect(nearestPhotosSql({ ...query, filters: { scope: "all" } }).text).not.toContain("s.kind");
+  });
+});
+
+describe("readCodeMatches", () => {
+  const row = { key: "1144817", modelId: 7, label: "competitor-a 1144817", isModelCode: true, isCompetitorCode: true, pairedModelId: null };
+  const recordingDb = () => {
+    const reads: string[] = [];
+    const db = {
+      $queryRaw: (strings: readonly string[], ...values: unknown[]) => {
+        reads.push(new Prisma.Sql(strings, values).sql);
+        return Promise.resolve([row, { ...row, modelId: 30, label: "competitor-a 5", isCompetitorCode: false, pairedModelId: 9 }]);
+      },
+    } as unknown as PrismaClient;
+    return { db, reads };
+  };
+
+  it("reads the suppliers' codes alone in their scope, and when no scope is given", async () => {
+    const { db, reads } = recordingDb();
+    await readCodeMatches(db, ["1144817"]);
+    await readCodeMatches(db, ["1144817"], "suppliers");
+    expect(reads.map((sql) => sql.match(/AND s\.kind = 'supplier'/g)?.length)).toEqual([2, 2]);
+  });
+
+  it("reads the competitors' numbers and articles too in a scope that shows them", async () => {
+    const { db, reads } = recordingDb();
+    await readCodeMatches(db, ["1144817"], "competitors");
+    await readCodeMatches(db, ["1144817"], "all");
+    expect(reads.map((sql) => sql.includes("s.kind = 'supplier'"))).toEqual([false, false]);
+  });
+
+  it("tells a competitor's own number from a supplier's code its page gives", async () => {
+    const matches = await readCodeMatches(recordingDb().db, ["1144817"], "all");
+    expect(matches.get("1144817")).toEqual([
+      { key: "1144817", modelId: 7, label: "competitor-a 1144817", isModelCode: true, isCompetitorCode: true },
+      { key: "1144817", modelId: 30, label: "competitor-a 5", isModelCode: true, pairedModelId: 9 },
+    ]);
   });
 });
 

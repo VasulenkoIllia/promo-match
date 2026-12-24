@@ -141,7 +141,7 @@ export function matchedCodeText({ t }: Words, code: string, color: string | null
   return joined([
     t("results.matchedCode", { code }),
     color ? t("results.matchedColor", { color }) : null,
-    models !== null && models > 1 ? t("results.matchedSources", { count: models }) : null,
+    models !== null && models > 1 ? t("results.matchedProducts", { count: models }) : null,
   ]);
 }
 

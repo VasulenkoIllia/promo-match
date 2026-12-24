@@ -186,7 +186,7 @@
     "noCloseMatch": "Близького збігу не знайшов. Показую найближче, що є в каталозі.",
     "matchedCode": "Збіг за артикулом {{code}}",
     "matchedColor": "колір {{color}}",
-    "matchedSources": "код є в {{count, number}} постачальників",
+    "matchedProducts": "код є в {{count, number}} товарів",
     "conditions": "Відповідність умовам запиту",
     "condition": "{{name}}: {{value}}",
     "conditionNames": {

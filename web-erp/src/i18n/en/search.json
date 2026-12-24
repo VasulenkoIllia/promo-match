@@ -182,7 +182,7 @@
     "noCloseMatch": "I found no close match. I show the closest the catalogue has.",
     "matchedCode": "Code match {{code}}",
     "matchedColor": "colour {{color}}",
-    "matchedSources": "the code is at {{count, number}} suppliers",
+    "matchedProducts": "the code is at {{count, number}} products",
     "conditions": "Match to the query's conditions",
     "condition": "{{name}}: {{value}}",
     "conditionNames": {

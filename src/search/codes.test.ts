@@ -59,6 +59,29 @@ describe("codeHits", () => {
     expect(products.indexOf(2)).toBeLessThan(hits.findIndex((hit) => hit.modelId === 31));
     expect(hits.find((hit) => hit.modelId === 30)).toEqual({ modelId: 30, code: "X1", pairedModelId: 1 });
   });
+
+  it("names both products when a competitor's own number is a supplier's SKU", () => {
+    const shared = new Map([["6346606", [match(5), { ...match(40, true), isCompetitorCode: true as const }]]]);
+    const hits = codeHits(["6346606"], shared);
+    expect(hits.toSorted((a, b) => a.modelId - b.modelId)).toEqual([{ modelId: 5, code: "6346606" }, { modelId: 40, code: "6346606" }]);
+    expect(withCodeHits([], hits, 24).map((model) => model.matchedCodeModels)).toEqual([2, 2]);
+  });
+
+  it("counts one product when a competitor's own number is the supplier's code its page gives, whatever the ids", () => {
+    for (const [supplier, competitor] of [[1, 2], [2, 1]] as const) {
+      const matches = [
+        match(supplier, true), { ...match(competitor, true), isCompetitorCode: true as const }, { ...match(competitor, true), pairedModelId: supplier },
+      ];
+      const hits = codeHits(["X1"], new Map([["x1", matches]]));
+      expect(hits).toHaveLength(2);
+      expect(withCodeHits([], hits, 24).map((model) => model.matchedCodeModels)).toEqual([1, 1]);
+    }
+  });
+
+  it("takes a competitor's page number before an article equal to it, as a supplier's", () => {
+    const own = (modelId: number, isModelCode: boolean) => ({ ...match(modelId, isModelCode), isCompetitorCode: true as const });
+    expect(codeHits(["1"], new Map([["1", [own(40, false), own(41, true)]]])).map((hit) => hit.modelId)).toEqual([41]);
+  });
 });
 
 describe("textWithoutCodes", () => {

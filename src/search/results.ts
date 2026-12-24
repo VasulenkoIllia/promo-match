@@ -58,7 +58,7 @@ export interface SearchResult {
   lists: Partial<Record<ListName, { rank: number; similarity: number }>>;
   // The code the text named it by, as written; null: found by the lists alone
   matchedCode: string | null;
-  // How many models of the results that code named, this one too: over 1 for a code several suppliers share; null
+  // How many models of the results that code named, this one too: over 1 for a code several products share; null
   // without a code
   matchedCodeModels: number | null;
   // What the catalogue says of each condition of the query's product that found it (src/search/conditions.ts); null:
@@ -252,7 +252,7 @@ export function assembleResults(fused: FusedModel[], models: ModelRow[], variant
       nearConditions: matches.get(model.id)?.near ?? [],
       score: entry.score,
       // Measured on the suppliers' models only (src/search/confidence.ts): a competitor's found by the lists gets none, one
-      // its supplier's code named is as sure as the code
+      // its own number or its supplier's code named is as sure as the code
       confidence: model.sourceKind === "competitor" && found.matchedCode === null ? null : confidenceOf(found, query),
       modelId: model.id,
       source: { code: model.sourceCode, name: model.sourceName, kind: model.sourceKind },

@@ -617,7 +617,7 @@ async function readNamedCodes(db: PrismaClient, { text, matchCodes }: SearchInpu
   freshRuns: FreshRuns): Promise<NamedCodes> {
   const tokens = text !== undefined && matchCodes ? codeTokens(text) : [];
   if (text === undefined || !tokens.length) return { text, hits: [] };
-  const matches = await readCodeMatches(db, [...new Set(tokens.map((token) => token.toLowerCase()))]);
+  const matches = await readCodeMatches(db, [...new Set(tokens.map((token) => token.toLowerCase()))], filters.scope);
   const named = tokens.filter((token) => matches.has(token.toLowerCase()));
   if (!named.length) return { text, hits: [] };
   const hits = codeHits(named, matches);

@@ -220,7 +220,7 @@ export interface SearchResult {
   rank: number;
   // The code the query named this model by, as written; null: found by its look or description
   matchedCode: string | null;
-  // How many results that code named, this one too: over 1 when several suppliers have the code; null without a code
+  // How many results that code named, this one too: over 1 when several products have the code; null without a code
   matchedCodeModels: number | null;
   // What the catalogue says of the conditions of the query's product that found it; null: that product has none, or
   // only a code found the model

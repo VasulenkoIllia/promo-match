@@ -180,9 +180,9 @@ describe("results summary", () => {
   });
 
   it("says a code several suppliers have, and nothing more of a code one has", () => {
-    expect(matchedCodeText(uk, "5246", null, 2)).toBe("Збіг за артикулом 5246, код є в 2 постачальників");
+    expect(matchedCodeText(uk, "5246", null, 2)).toBe("Збіг за артикулом 5246, код є в 2 товарів");
     expect(matchedCodeText(uk, "V2233-03", "black", 1)).toBe("Збіг за артикулом V2233-03, колір black");
-    expect(matchedCodeText(en, "5246", null, 2)).toBe("Code match 5246, the code is at 2 suppliers");
+    expect(matchedCodeText(en, "5246", null, 2)).toBe("Code match 5246, the code is at 2 products");
   });
 });
 

@@ -262,32 +262,40 @@ export function modelFilter(filters: StoreFilters, freshRuns: FreshRuns): Prisma
   return Prisma.join(parts, " AND ");
 }
 
-// Model codes and SKUs of every supplier, whatever the case a person wrote them in: neither has two spellings of one
-// code (2026-10-30). A SKU of an inactive variant still names its model. The reference of REF_CODE_SOURCES counts as a
+// Model codes and SKUs of the sources the scope reads, whatever the case a person wrote them in: neither has two
+// spellings of one code (2026-10-30). A SKU of an inactive variant still names its model. The reference of REF_CODE_SOURCES counts as a
 // model code (2026-11-05). A competitor's model is named by the supplier's code its page gives (competitor_match), so a
-// supplier's code reaches the competitors that sell its model; a competitor's own page number or article names nothing:
-// its digits would meet the suppliers' numeric codes (stage 8b). The scope's filter then keeps the models it reads.
-export async function readCodeMatches(db: PrismaClient, keys: string[]): Promise<Map<string, CodeMatch[]>> {
-  const rows = await db.$queryRaw<(Omit<CodeMatch, "pairedModelId"> & { key: string; pairedModelId: number | null })[]>`
-    WITH supplier AS (
-      SELECT lower(m.code) AS key, m.id AS "modelId", s.code || ' ' || m.code AS label, true AS "isModelCode"
+// supplier's code reaches the competitors that sell its model, and, where the scope reads competitors, by its own page
+// number and its colours' articles (owner's decision 2026-12-24). In the suppliers' scope these name nothing: their digits
+// can meet a supplier's code, and a number found there would leave the text. The scope's filter then keeps the models it
+// reads.
+export async function readCodeMatches(db: PrismaClient, keys: string[], scope: SourceScope = DEFAULT_SCOPE):
+  Promise<Map<string, CodeMatch[]>> {
+  const ofScope = scope === "suppliers" ? Prisma.sql`AND s.kind = 'supplier'` : Prisma.empty;
+  const rows = await db.$queryRaw<(Pick<CodeMatch, "modelId" | "label" | "isModelCode"> & {
+    key: string; pairedModelId: number | null; isCompetitorCode: boolean;
+  })[]>`
+    WITH named AS (
+      SELECT lower(m.code) AS key, m.id AS "modelId", s.code || ' ' || m.code AS label, true AS "isModelCode",
+        s.kind = 'competitor' AS "isCompetitorCode"
       FROM product_model m JOIN source s ON s.id = m.source_id
-      WHERE lower(m.code) = ANY(${keys}::text[]) AND s.kind = 'supplier'
+      WHERE lower(m.code) = ANY(${keys}::text[]) ${ofScope}
       UNION
-      SELECT lower(m.external_id), m.id, s.code || ' ' || m.code, true
+      SELECT lower(m.external_id), m.id, s.code || ' ' || m.code, true, false
       FROM product_model m JOIN source s ON s.id = m.source_id
       WHERE s.code = ANY(${[...REF_CODE_SOURCES]}::text[]) AND lower(m.external_id) = ANY(${keys}::text[])
       UNION
-      SELECT lower(v.sku), m.id, s.code || ' ' || m.code, false
+      SELECT lower(v.sku), m.id, s.code || ' ' || m.code, false, s.kind = 'competitor'
       FROM variant v JOIN product_model m ON m.id = v.model_id JOIN source s ON s.id = m.source_id
-      WHERE lower(v.sku) = ANY(${keys}::text[]) AND s.kind = 'supplier')
-    SELECT key, "modelId", label, "isModelCode", NULL::integer AS "pairedModelId" FROM supplier
+      WHERE lower(v.sku) = ANY(${keys}::text[]) ${ofScope})
+    SELECT key, "modelId", label, "isModelCode", "isCompetitorCode", NULL::integer AS "pairedModelId" FROM named
     UNION ALL
-    SELECT x.key, c.id, cs.code || ' ' || c.code, x."isModelCode", x."modelId"
-    FROM supplier x JOIN competitor_match cm ON cm.model_id = x."modelId"
+    SELECT x.key, c.id, cs.code || ' ' || c.code, x."isModelCode", false, x."modelId"
+    FROM named x JOIN competitor_match cm ON cm.model_id = x."modelId"
       JOIN product_model c ON c.id = cm.competitor_model_id JOIN source cs ON cs.id = c.source_id`;
-  return Map.groupBy(rows.map(({ pairedModelId, ...row }) => (pairedModelId === null ? row : { ...row, pairedModelId })),
-    (row) => row.key);
+  return Map.groupBy(rows.map(({ pairedModelId, isCompetitorCode, ...row }) => ({
+    ...row, ...(pairedModelId === null ? {} : { pairedModelId }), ...(isCompetitorCode ? { isCompetitorCode: true as const } : {}),
+  })), (row) => row.key);
 }
 
 // The models of the list that pass the filters: a code found by name obeys them like a model found by a list
