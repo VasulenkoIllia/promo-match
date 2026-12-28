@@ -1,5 +1,5 @@
 // The embeddings worker's reads and writes. Vectors go in as text ('[0.1,...]') inside one jsonb parameter per batch
-// (jsonb_to_recordset, as the import writes) and are cast to vector in SQL. A photo's vector and its status 'ready'
+// (jsonb_to_recordset, as the import writes) and are cast to halfvec in SQL. A photo's vector and its status 'ready'
 // are one statement, so they never disagree.
 import { Prisma, type PrismaClient } from "../generated/prisma/client.js";
 import { jsonParam } from "../import/write.js";
@@ -158,7 +158,8 @@ export async function refreshSearchRanks(db: PrismaClient, sourceId: number): Pr
     WHERE p.id = r.id AND p.search_rank IS DISTINCT FROM r.search_rank`);
 }
 
-// pgvector keeps 4-byte floats: 9 significant digits are enough to keep each value, at about half the text
+// pgvector reads each number as a 4-byte float and keeps it as a 2-byte one (halfvec): 9 significant digits are enough
+// for the first, at about half the text
 const VECTOR_DIGITS = 9;
 
 export function vectorText(vector: number[]): string {
@@ -174,7 +175,7 @@ export async function writePhotoVectors(db: PrismaClient, embeddingModel: string
   return withDeadlockRetry(() => db.$executeRaw`
     WITH written AS (
       INSERT INTO photo_embedding AS t (photo_id, embedding_model, embedding, image_sha256)
-      SELECT x.photo_id, ${embeddingModel}, x.embedding::vector, x.sha256
+      SELECT x.photo_id, ${embeddingModel}, x.embedding::halfvec, x.sha256
       FROM jsonb_to_recordset(${batch}::jsonb) AS x(photo_id integer, embedding text, sha256 text)
       ON CONFLICT (photo_id, embedding_model) DO UPDATE SET
         embedding = excluded.embedding, image_sha256 = excluded.image_sha256, created_at = now()
@@ -270,7 +271,7 @@ export async function writeTextVectors(db: PrismaClient, embeddingModel: string,
   const batch = rows.map((row) => ({ model_id: row.modelId, embedding: vectorText(row.vector), text_hash: row.textHash }));
   return db.$executeRaw`
     INSERT INTO text_embedding AS t (model_id, embedding_model, embedding, text_hash)
-    SELECT x.model_id, ${embeddingModel}, x.embedding::vector, x.text_hash
+    SELECT x.model_id, ${embeddingModel}, x.embedding::halfvec, x.text_hash
     FROM jsonb_to_recordset(${jsonParam(batch)}::jsonb) AS x(model_id integer, embedding text, text_hash text)
     ON CONFLICT (model_id, embedding_model) DO UPDATE SET
       embedding = excluded.embedding, text_hash = excluded.text_hash, updated_at = now()`;

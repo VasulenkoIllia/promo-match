@@ -298,18 +298,19 @@ model Photo {
   @@map("photo")
 }
 
-// The vector of a photo by one embedding model (stage 3, docs/integrations.md, «Ембедінги каталогу»). The column has
-// no dimension, since it depends on the model; a CHECK of migration embedding_checks, which Prisma does not model,
-// keeps it equal to the one in the model's name, and the HNSW search indexes of a model (migrations *_search_index_*,
-// not modelled here) cast to halfvec of it. Vectors of an earlier model stay until the search switches to the new one.
+// The vector of a photo by one embedding model (stage 3, docs/integrations.md, «Ембедінги каталогу»), in half precision
+// (halfvec, migration embedding_halfvec). The column has no dimension, since it depends on the model; a CHECK of
+// migration embedding_checks, which Prisma does not model, keeps it equal to the one in the model's name, and the HNSW
+// search indexes of a model (migrations *_search_index_*, not modelled here) cast to halfvec of it. Vectors of an
+// earlier model stay until the search switches to the new one.
 model PhotoEmbedding {
-  photoId        Int                   @map("photo_id")
+  photoId        Int                    @map("photo_id")
   // The provider's model and dimension, e.g. "voyage-multimodal-3.5/1024"
-  embeddingModel String                @map("embedding_model")
-  embedding      Unsupported("vector")
+  embeddingModel String                 @map("embedding_model")
+  embedding      Unsupported("halfvec")
   // sha256 of the image bytes that were sent: the same picture under another URL reuses this vector
-  imageSha256    String                @map("image_sha256")
-  createdAt      DateTime              @default(now()) @map("created_at") @db.Timestamptz
+  imageSha256    String                 @map("image_sha256")
+  createdAt      DateTime               @default(now()) @map("created_at") @db.Timestamptz
 
   photo Photo @relation(fields: [photoId], references: [id])
 
@@ -320,12 +321,12 @@ model PhotoEmbedding {
 
 // The vector of a model's English text (name, category, material, colours, description) by one embedding model
 model TextEmbedding {
-  modelId        Int                   @map("model_id")
-  embeddingModel String                @map("embedding_model")
-  embedding      Unsupported("vector")
+  modelId        Int                    @map("model_id")
+  embeddingModel String                 @map("embedding_model")
+  embedding      Unsupported("halfvec")
   // sha256 of the text that was sent: a changed text is embedded again
-  textHash       String                @map("text_hash")
-  updatedAt      DateTime              @default(now()) @map("updated_at") @db.Timestamptz
+  textHash       String                 @map("text_hash")
+  updatedAt      DateTime               @default(now()) @map("updated_at") @db.Timestamptz
 
   model ProductModel @relation(fields: [modelId], references: [id])
 
