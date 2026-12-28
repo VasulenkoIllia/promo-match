@@ -264,7 +264,7 @@ export function modelFilter(filters: StoreFilters, freshRuns: FreshRuns): Prisma
 
 // Model codes and SKUs of the sources the scope reads, whatever the case a person wrote them in: neither has two
 // spellings of one code (2026-10-30). A SKU of an inactive variant still names its model. The reference of REF_CODE_SOURCES counts as a
-// model code (2026-11-05). A competitor's model is named by the supplier's code its page gives (competitor_match), so a
+// model code (2026-11-05). A competitor's model is named by the supplier's code of the model it is paired with (competitor_match), so a
 // supplier's code reaches the competitors that sell its model, and, where the scope reads competitors, by its own page
 // number and its colours' articles (owner's decision 2026-12-24). In the suppliers' scope these name nothing: their digits
 // can meet a supplier's code, and a number found there would leave the text. The scope's filter then keeps the models it
@@ -435,6 +435,8 @@ export interface ModelRow {
   // A competitor's page and when the collection service last saw it, as it gives them (src/competitors/normalize.ts)
   ownPageUrl: string | null;
   seenAt: string | null;
+  // The product's own price terms (src/competitors/supplier-codes.ts, priceTermsOf)
+  ownPriceTerms: string | null;
   code: string;
   // The feed's own id of the model, for its supplier page (src/suppliers/page-url.ts)
   externalId: string | null;
@@ -498,7 +500,8 @@ export async function readModels(db: PrismaClient, modelIds: number[]): Promise<
   if (!modelIds.length) return [];
   return db.$queryRaw<ModelRow[]>`
     SELECT m.id, s.code AS "sourceCode", s.name AS "sourceName", s.kind::text AS "sourceKind",
-      m.attributes->>'pageUrl' AS "ownPageUrl", m.attributes->>'seenAt' AS "seenAt", m.code, m.external_id AS "externalId",
+      m.attributes->>'pageUrl' AS "ownPageUrl", m.attributes->>'seenAt' AS "seenAt",
+      m.attributes->>'priceTerms' AS "ownPriceTerms", m.code, m.external_id AS "externalId",
       ${shownText("m.name")} AS name, ${shownPath("m.category")} AS category, ${shownLanguage("m.name")} AS "textLanguage",
       ${shownPathLanguage("m.category")} AS "categoryLanguage", cover.url AS "coverPhotoUrl", cover.thumb_sha256 AS "coverThumbSha256"
     FROM product_model m JOIN source s ON s.id = m.source_id

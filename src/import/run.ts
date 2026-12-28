@@ -1,7 +1,7 @@
 // The catalogue import of each supplier in turn (docs/integrations.md, «Імпорт каталогів»): read the full catalogue,
 // plan against the database, then write in batches and mark inactive what a complete catalogue no longer has.
 // A dry run reads the supplier and the database and writes nothing.
-import { matchByCode, type MatchCounts, matchWarning } from "../competitors/match.js";
+import { type MatchCounts, matchProducts, matchWarning } from "../competitors/match.js";
 import { type Translator, translationSpends } from "../competitors/translate.js";
 import { emptyTranslationCounts, translateSnapshot, type TranslationCounts } from "../competitors/translations.js";
 import { config, ConfigError } from "../config.js";
@@ -95,15 +95,16 @@ async function readAndPlan(db: PrismaClient, adapter: SupplierAdapter, sourceId:
   return { snapshot, rows, state };
 }
 
-// A competitor's products paired with our suppliers' models by the code on their pages (src/competitors/match.ts). The
+// A competitor's products paired with our suppliers' models by code or EAN (src/competitors/match.ts). The
 // catalogue is written by then, which a failure here says, so nobody takes the import itself for failed.
 async function matchCompetitor(db: PrismaClient, sourceId: number, log: (line: string) => void, code: string):
   Promise<MatchCounts & { warning?: string }> {
-  const matches = await matchByCode(db, sourceId).catch((error: unknown) => {
-    throw new Error(`${code}: catalogue written, matching by code failed: ${error instanceof Error ? error.message : String(error)}`);
+  const matches = await matchProducts(db, sourceId).catch((error: unknown) => {
+    throw new Error(`${code}: catalogue written, matching failed: ${error instanceof Error ? error.message : String(error)}`);
   });
-  log(`${code}: ${matches.matched} products matched by code of ${matches.named} that name our suppliers`
-    + ` (${matches.added} pairs added, ${matches.removed} removed)`);
+  const { pairs } = matches;
+  log(`${code}: ${matches.matched} products matched, ${matches.named} name our suppliers; pairs by code ${pairs.byCode},`
+    + ` by EAN ${pairs.byEan} (${matches.added} added, ${matches.removed} removed)`);
   const warning = matchWarning(matches);
   if (warning) log(`${code}: warning: ${warning}`);
   return warning ? { ...matches, warning } : matches;

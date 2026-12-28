@@ -101,7 +101,7 @@ export function fetchCatalogModel(modelId: number, signal: AbortSignal): Promise
   return call<CatalogModel>(`/api/catalog/models/${modelId}`, {}, CATALOG_TIMEOUT_MS, ["photos", "variants"], signal);
 }
 
-// The products matched by code (src/catalog/matches.ts): a supplier's model has the competitors' offers, a competitor's
+// The products matched by code or EAN (src/catalog/matches.ts): a supplier's model has the competitors' offers, a competitor's
 // product the suppliers' models
 export interface MatchedModel {
   modelId: number;

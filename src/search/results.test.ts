@@ -8,7 +8,7 @@ import {
 import type { ModelRow, PhotoRow, VariantRow } from "./store.js";
 
 const model = (id: number, coverPhotoUrl: string | null = null, coverThumbSha256: string | null = null): ModelRow => ({
-  id, sourceCode: "axpol", sourceName: "Axpol", sourceKind: "supplier", ownPageUrl: null, seenAt: null, code: `M${id}`,
+  id, sourceCode: "axpol", sourceName: "Axpol", sourceKind: "supplier", ownPageUrl: null, seenAt: null, ownPriceTerms: null, code: `M${id}`,
   externalId: null, name: `Mug ${id}`, category: ["DRINKWARE", "mugs"], textLanguage: "en", categoryLanguage: "en",
   coverPhotoUrl, coverThumbSha256,
 });
@@ -77,7 +77,7 @@ describe("assembleResults", () => {
   it("gives a competitor's product its own page, terms and date, and its photos only as copies", () => {
     const competitor: ModelRow = {
       ...model(5, "https://shop.example/5.jpg", SHA), sourceCode: "competitor-b", sourceName: "B", sourceKind: "competitor",
-      ownPageUrl: "https://shop.example/p/5", seenAt: "2026-11-16T10:00:00Z",
+      ownPageUrl: "https://shop.example/p/5", seenAt: "2026-11-16T10:00:00Z", ownPriceTerms: "unprinted-net",
     };
     const [found] = assembleResults([{ modelId: 5, score: 0.02, lists: {}, photos: [] }], [competitor], [], [], new Map(), query);
     expect(found).toMatchObject({

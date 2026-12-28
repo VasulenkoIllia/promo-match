@@ -87,15 +87,20 @@
     },
     "matches": {
       "competitors": "At competitors",
-      "competitorsHint": "Found by the supplier's code on a competitor's page. A competitor's price has its own terms, so compare with that in mind.",
+      "competitorsHint": "Found by the supplier's code or by the EAN on a competitor's page. A competitor's price has its own terms, so compare with that in mind.",
       "suppliers": "This product at the supplier",
-      "suppliersHint": "Found by the supplier's code on a competitor's page.",
+      "suppliersHint": "Found by the supplier's code or by the EAN on a competitor's page.",
       "loading": "Looking for this product at competitors...",
       "failed": "I could not read the competitors' products.",
       "noPrice": "No price",
       "terms": {
         "page-quantity": "per piece with the printing chosen on the page, without VAT, for the quantity the page opens with",
-        "unprinted-net": "without printing, without VAT"
+        "unprinted-net": "without printing, without VAT",
+        "print-unknown-net": "without VAT, not known whether printing is included",
+        "printed-plus-setup": "with printing, without VAT, print setup charged separately",
+        "printed-no-setup": "with printing, without VAT, no print setup charge",
+        "printed-net": "with printing, without VAT, print setup may be charged separately",
+        "all-in": "with printing, setup and delivery, without VAT"
       },
       "collectedAt": "collected {{date}}",
       "page": "Product page",

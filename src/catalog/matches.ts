@@ -1,12 +1,12 @@
-// The other side of a model's matches by code (docs/integrations.md, «Каталог», «Конкуренти»; decision 2026-11-30): for
+// The other side of a model's matches by code or EAN (docs/integrations.md, «Каталог», «Конкуренти»; decision 2026-11-30): for
 // a supplier's model, the competitors' products that sell it, each with its price as the site gives it and when the
 // collection service last saw the page; for a competitor's product, the suppliers' models it is. Prices side by side, never
 // a verdict: the competitors' prices hold other terms than a purchase price (with printing, a quantity, VAT).
 import type { PrismaClient } from "../generated/prisma/client.js";
-import { isCompetitorCode, PRICE_TERMS, type PriceTerms } from "../competitors/supplier-codes.js";
+import { type PriceTerms, priceTermsOf } from "../competitors/supplier-codes.js";
 import { shownText } from "./shown-texts.js";
 
-// A product names one supplier's code, and a model is sold by a few competitors at most
+// A product is one or two suppliers' models, and a model is sold by a few competitors at most
 const MAX_MATCHES = 20;
 
 export interface MatchedModel {
@@ -45,6 +45,8 @@ interface OfferRow extends ModelRow {
   priceAmount: string | null;
   priceCurrency: string | null;
   priceMinQuantity: number | null;
+  // The product's own terms (src/competitors/supplier-codes.ts, priceTermsOf)
+  priceTerms: string | null;
   collectedAt: string | null;
 }
 
@@ -58,7 +60,7 @@ export function competitorOffer(row: OfferRow): CompetitorOffer {
     pageUrl: row.pageUrl,
     price: priceAmount !== null && priceCurrency !== null && priceMinQuantity !== null
       ? { amount: priceAmount, currency: priceCurrency, minQuantity: priceMinQuantity } : null,
-    priceTerms: isCompetitorCode(row.sourceCode) ? PRICE_TERMS[row.sourceCode] : null,
+    priceTerms: priceTermsOf(row.sourceCode, row.priceTerms),
     collectedAt: row.collectedAt,
   };
 }
@@ -70,7 +72,7 @@ export async function readMatches(db: PrismaClient, modelId: number): Promise<Mo
       SELECT c.id AS "modelId", cs.code AS "sourceCode", cs.name AS "sourceName", c.code,
         ${shownText("c.name")} AS name, c.attributes->>'pageUrl' AS "pageUrl",
         low.amount::text AS "priceAmount", low.currency AS "priceCurrency", low.min_quantity AS "priceMinQuantity",
-        c.attributes->>'seenAt' AS "collectedAt"
+        c.attributes->>'priceTerms' AS "priceTerms", c.attributes->>'seenAt' AS "collectedAt"
       FROM competitor_match cm
       JOIN product_model c ON c.id = cm.competitor_model_id AND c.is_active
       JOIN source cs ON cs.id = c.source_id

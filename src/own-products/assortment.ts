@@ -1,12 +1,12 @@
 // «Наш склад», stage 9 (docs/integrations.md; owner's decision 2026-12-02): a page of own products with their cover and
 // counts of links, and one product's card with its linked models as the catalogue shows them, side by side with the
-// competitors' products matched by code with its suppliers' models and not linked yet. Purchase prices beside the
+// competitors' products matched by code or EAN with its suppliers' models and not linked yet. Purchase prices beside the
 // competitors' prices of other terms, never a verdict (decision 2026-11-30).
 import { Prisma, type PrismaClient } from "../generated/prisma/client.js";
 import type { OwnProductLinkType } from "../generated/prisma/enums.js";
 import { containsPattern } from "../catalog/request.js";
 import { type CatalogItem, coverOf, readCatalogItems, SHOWN_PHOTO } from "../catalog/store.js";
-import { isCompetitorCode, PRICE_TERMS, type PriceTerms } from "../competitors/supplier-codes.js";
+import { type PriceTerms, priceTermsOf } from "../competitors/supplier-codes.js";
 import { FAILED_PHOTO_LAST, readSharedCategoryIds } from "../search/store.js";
 import type { SourceKind } from "../suppliers/types.js";
 import { OwnProductInputError } from "./errors.js";
@@ -104,6 +104,7 @@ export interface LinkRow {
   type: OwnProductLinkType;
   linkedAt: Date;
   sourceCode: string;
+  priceTerms: string | null;
   collectedAt: string | null;
 }
 
@@ -112,6 +113,7 @@ export interface SuggestionRow {
   isSame: boolean;
   forModelIds: number[];
   sourceCode: string;
+  priceTerms: string | null;
   collectedAt: string | null;
 }
 
@@ -152,8 +154,8 @@ export function ownProductItem(row: ProductRow): OwnProductItem {
 
 // As the catalogue's matches (src/catalog/matches.ts): the terms of a competitor this code knows; the date of any
 // competitor's page, which the reads give for competitors only
-function offerFacts(sourceCode: string, collectedAt: string | null): OfferFacts {
-  return { priceTerms: isCompetitorCode(sourceCode) ? PRICE_TERMS[sourceCode] : null, collectedAt };
+function offerFacts({ sourceCode, priceTerms, collectedAt }: LinkRow | SuggestionRow): OfferFacts {
+  return { priceTerms: priceTermsOf(sourceCode, priceTerms), collectedAt };
 }
 
 // A model that went from the database between the reads is left out
@@ -161,12 +163,12 @@ export function assembleCard(product: ProductRow, links: LinkRow[], suggestions:
   items: Map<number, CatalogItem>): OwnProductCard {
   const linked = links.slice(0, MAX_CARD_LINKS).flatMap((row) => {
     const item = items.get(row.modelId);
-    return item ? [{ ...item, ...offerFacts(row.sourceCode, row.collectedAt), type: row.type, linkedAt: row.linkedAt.toISOString() }] : [];
+    return item ? [{ ...item, ...offerFacts(row), type: row.type, linkedAt: row.linkedAt.toISOString() }] : [];
   });
   const suggested = suggestions.slice(0, MAX_SUGGESTIONS).flatMap((row) => {
     const item = items.get(row.modelId);
     return item ? [{
-      ...item, ...offerFacts(row.sourceCode, row.collectedAt), type: row.isSame ? "same" as const : "analog" as const,
+      ...item, ...offerFacts(row), type: row.isSame ? "same" as const : "analog" as const,
       forModelIds: row.forModelIds,
     }] : [];
   });
@@ -250,6 +252,7 @@ export async function readOwnProductCard(db: PrismaClient, id: number): Promise<
     readProducts(db, [id]),
     db.$queryRaw<LinkRow[]>`
       SELECT l.model_id AS "modelId", l.type::text AS type, l.created_at AS "linkedAt", s.code AS "sourceCode",
+        m.attributes->>'priceTerms' AS "priceTerms",
         CASE WHEN s.kind = 'competitor' THEN m.attributes->>'seenAt' END AS "collectedAt"
       FROM own_product_link l JOIN product_model m ON m.id = l.model_id JOIN source s ON s.id = m.source_id
       WHERE l.own_product_id = ${id}
@@ -259,14 +262,14 @@ export async function readOwnProductCard(db: PrismaClient, id: number): Promise<
     db.$queryRaw<SuggestionRow[]>`
       SELECT cm.competitor_model_id AS "modelId", bool_or(l.type = 'same') AS "isSame",
         array_agg(DISTINCT cm.model_id ORDER BY cm.model_id) AS "forModelIds", cs.code AS "sourceCode",
-        c.attributes->>'seenAt' AS "collectedAt"
+        c.attributes->>'priceTerms' AS "priceTerms", c.attributes->>'seenAt' AS "collectedAt"
       FROM own_product_link l
       JOIN competitor_match cm ON cm.model_id = l.model_id
       JOIN product_model c ON c.id = cm.competitor_model_id AND c.is_active
       JOIN source cs ON cs.id = c.source_id
       WHERE l.own_product_id = ${id}
         AND NOT EXISTS (SELECT 1 FROM own_product_link x WHERE x.own_product_id = ${id} AND x.model_id = cm.competitor_model_id)
-      GROUP BY cm.competitor_model_id, cs.code, c.attributes->>'seenAt'
+      GROUP BY cm.competitor_model_id, cs.code, c.attributes->>'priceTerms', c.attributes->>'seenAt'
       ORDER BY cs.code, cm.competitor_model_id
       LIMIT ${MAX_SUGGESTIONS + 1}`,
   ]);

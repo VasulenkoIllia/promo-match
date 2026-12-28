@@ -71,9 +71,17 @@ describe("feedSnapshot", () => {
 
 describe("matchWarning", () => {
   it("warns when a run keeps under half of a hundred pairs or more", () => {
-    expect(matchWarning({ named: 300, matched: 40, added: 0, removed: 160 })).toBe(
-      "pairs by code fell from 200 to 40: the suppliers' codes or the competitor's pages changed");
-    expect(matchWarning({ named: 300, matched: 120, added: 20, removed: 100 })).toBeNull();
-    expect(matchWarning({ named: 10, matched: 0, added: 0, removed: 90 })).toBeNull();
+    const warn = (before: [number, number], now: [number, number]) => matchWarning({
+      before: { byCode: before[0], byEan: before[1] }, pairs: { byCode: now[0], byEan: now[1] },
+    });
+    expect(warn([200, 0], [40, 0])).toBe("pairs by code fell from 200 to 40: the suppliers' codes or the competitor's pages changed");
+    // The EANs take over most of what the codes lost, and the codes are still worth a look
+    expect(warn([200, 10], [40, 150])).toMatch(/^pairs by code fell from 200 to 40/);
+    expect(warn([0, 300], [0, 100])).toBe(
+      "pairs by code and EAN fell from 300 to 100: the suppliers' EANs or the competitor's pages changed");
+    expect(warn([200, 0], [120, 0])).toBeNull();
+    expect(warn([90, 0], [0, 0])).toBeNull();
+    // A code known at last takes the EAN's pairs over
+    expect(warn([0, 300], [290, 10])).toBeNull();
   });
 });

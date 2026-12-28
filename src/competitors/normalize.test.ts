@@ -64,7 +64,9 @@ describe("supplierRef", () => {
     expect(supplierRef("competitor-a", "INS::56-1102166")).toEqual({ prefix: "INS", source: "inspirion", code: "56-1102166" });
     expect(supplierRef("competitor-b", "036-MO6150")).toEqual({ prefix: "036", source: "midocean", code: "MO6150" });
     expect(supplierRef("competitor-b", "064-P436.83")).toEqual({ prefix: "064", source: "axpol", code: "P436.83" });
-    expect(supplierRef("competitor-a", "PFC::210438")).toEqual({ prefix: "PFC", source: null, code: "210438" });
+    expect(supplierRef("competitor-a", "PFC::210438")).toEqual({ prefix: "PFC", source: "pfconcept", code: "210438" });
+    expect(supplierRef("competitor-b", "617-91234")).toEqual({ prefix: "617", source: "stricker", code: "91234" });
+    expect(supplierRef("competitor-a", "TOP::LT91234")).toEqual({ prefix: "TOP", source: null, code: "LT91234" });
     expect(supplierRef("competitor-a", "constructor::1")).toEqual({ prefix: "constructor", source: null, code: "1" });
     for (const sku of ["FLQ02FLQ020002", "::AR1253", "MID::", "036MO6150"]) {
       expect(supplierRef(sku.includes(":") ? "competitor-a" : "competitor-b", sku)).toBeNull();
@@ -110,7 +112,7 @@ describe("competitorAModel", () => {
 
   it("keeps a product without a price, adds the opening article missing from the colours, counts what it leaves", () => {
     const checks = new Checks();
-    const model = competitorAModel(pageA({ price: null, currency: null, price_quantity: null, colors: [], sku: "PFC::210438" }), checks);
+    const model = competitorAModel(pageA({ price: null, currency: null, price_quantity: null, colors: [], sku: "TOP::LT91234" }), checks);
     expect(model?.name).toEqual({ de: "Kugelschreiber 'Ibiza' aus Kunststoff Schwarz" });
     expect(model?.variants).toMatchObject([{ sku: "200001", color: {}, prices: [] }]);
     expect(model?.attributes).not.toHaveProperty("supplierRef");
@@ -155,6 +157,8 @@ describe("competitorBModel", () => {
       dimensions: "ø 1 x 13,6 cm", weightGrams: "17", specFields: { volume: null, texts: [] },
       attributes: { supplierRef: { source: "macma", code: "13339" }, colours: ["anthrazit", "blau"] },
     });
+    // A record saved before the service told whether the scale holds the printing
+    expect(model?.attributes).toMatchObject({ priceTerms: "print-unknown-net", deliveryDays: { printed: 12, unprinted: 5 } });
     expect(model?.variants).toMatchObject([{
       sku: "090-1333902", ean: "4045133390204", color: { de: "burgund" }, stock: { inStock: 72833 },
       prices: [
@@ -162,7 +166,9 @@ describe("competitorBModel", () => {
         { kind: "catalog", minQuantity: 850, amount: "0.24", isPrimary: false },
       ],
     }]);
-    expect(checks.counts).toEqual({ "price tiers with a repeated quantity, the first taken": 1 });
+    expect(checks.counts).toEqual({
+      "price tiers with a repeated quantity, the first taken": 1, "products that do not say whether their price holds the printing": 1,
+    });
   });
 
   it("keeps a product whose stock the site does not count, without a stock row", () => {
@@ -170,6 +176,31 @@ describe("competitorBModel", () => {
     const model = competitorBModel(pageB({ stock_quantity: null }), checks);
     expect(model?.variants[0]?.stock).toBeNull();
     expect(checks.counts).toMatchObject({ "products without a stock quantity": 1 });
+  });
+
+  it("says whether the scale holds the printing, and keeps the day the shop delivers from when it names no days", () => {
+    const attributes = (data: Record<string, unknown>) => competitorBModel(pageB(data), new Checks())?.attributes;
+    expect(attributes({ price_includes_print: true })).toMatchObject({ priceTerms: "printed-net" });
+    expect(attributes({ price_includes_print: false })).toMatchObject({ priceTerms: "unprinted-net" });
+    expect(attributes({ price_includes_print: null })).toMatchObject({ priceTerms: "print-unknown-net" });
+    expect(attributes({
+      delivery_days_printed: null, delivery_days_unprinted: null, delivery_from_printed: "2027-01-08", delivery_from_unprinted: "2027-01-04",
+    })).toMatchObject({
+      deliveryDays: { printed: null, unprinted: null }, deliveryFrom: { printed: "2027-01-08", unprinted: "2027-01-04" },
+    });
+  });
+
+  it("takes an EAN only as a GTIN the matching reads, never a placeholder of zeros", () => {
+    const checks = new Checks();
+    const eanOf = (ean: string | null) => competitorBModel(pageB({ ean }), checks)?.variants[0]?.ean;
+    expect([eanOf("123456789012"), eanOf("0000000000000"), eanOf("40451333"), eanOf(null)]).toEqual(["123456789012", null, null, null]);
+    expect(checks.counts).toMatchObject({ "unreadable EANs": 2 });
+  });
+
+  it("keeps a product whose page has no photo", () => {
+    const checks = new Checks();
+    expect(competitorBModel(pageB({ images: [] }), checks)?.photos).toEqual([]);
+    expect(checks.counts).not.toHaveProperty("photo links that are not https or repeat");
   });
 });
 
@@ -191,6 +222,21 @@ describe("normalizeItems", () => {
     expect(catalog.raw).toEqual([{ feed: "items", externalId: "100001", payload: { url: pageA().url, data: pageA().data } }]);
     expect(catalog.fetched).toEqual({ items: 2 });
     expect(catalog.checks).toMatchObject({ "records the service no longer finds": 1 });
+  });
+
+  it("gives an article two pages open with to the first page number, whatever the feed's order", () => {
+    const other = { ...pageB({ product_id: "300000" }), externalId: "300000" };
+    const skus = (items: ScrapedItem[]) => {
+      const catalog = normalizeItems(items, competitorBModel);
+      return {
+        skus: Object.fromEntries(catalog.models.map((model) => [model.code, model.variants[0]?.sku])),
+        links: catalog.models.map((model) => model.photos[0]?.variantLinks[0]?.sku === model.variants[0]?.sku),
+        shared: catalog.checks["articles of another page too, kept with the page's number"],
+      };
+    };
+    const expected = { skus: { "300000": "090-1333902", "300001": "090-1333902#300001" }, links: [true, true], shared: 1 };
+    expect(skus([pageB(), other])).toEqual(expected);
+    expect(skus([other, pageB()])).toEqual(expected);
   });
 });
 

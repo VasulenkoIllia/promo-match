@@ -63,7 +63,7 @@ function SupplierItem({ model, hrefOf }: { model: MatchedModel; hrefOf?: (modelI
   );
 }
 
-// The products matched by code with the model (stage 8): a supplier's model shows the competitors that sell it, a
+// The products matched by code or EAN with the model (stage 8): a supplier's model shows the competitors that sell it, a
 // competitor's product the suppliers' models it is. Read apart from the card, so a failure here leaves the card whole;
 // nothing is drawn for a model with no match.
 export function ModelMatches({ modelId, hrefOf }: ModelMatchesProps) {

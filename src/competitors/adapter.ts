@@ -8,6 +8,8 @@ import type { Checks } from "../suppliers/checks.js";
 import type { CatalogSnapshot, FetchContext, ModelInput, NormalizedCatalog, SupplierAdapter } from "../suppliers/types.js";
 import { competitorAModel } from "./competitor-a.js";
 import { competitorBModel } from "./competitor-b.js";
+import { competitorDModel } from "./competitor-d.js";
+import { competitorEModel } from "./competitor-e.js";
 import { normalizeItems } from "./normalize.js";
 import { type ScrapedItem, ScraperClient, ScraperError, type ScraperSource, SOURCE_NAME } from "./scraper-api.js";
 import { COMPETITOR_CODES, type CompetitorCode, envPrefix } from "./supplier-codes.js";
@@ -15,6 +17,8 @@ import { COMPETITOR_CODES, type CompetitorCode, envPrefix } from "./supplier-cod
 const COMPETITORS: Record<CompetitorCode, (item: ScrapedItem, checks: Checks) => ModelInput | null> = {
   "competitor-a": competitorAModel,
   "competitor-b": competitorBModel,
+  "competitor-d": competitorDModel,
+  "competitor-e": competitorEModel,
 };
 // Below this share of the live records read as products, the records' shape has changed under the parser: a complete
 // import would mark the rest inactive, so the run marks nothing

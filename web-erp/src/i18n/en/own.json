@@ -67,7 +67,7 @@
     "pricesHint": "Prices side by side without a verdict: the supplier's is a purchase price, the competitor's a selling price with its own terms.",
     "noLinks": "Nothing is linked yet. Find a product in the search or the catalogue and link it from its card.",
     "suggestions": "Competitors sell your models",
-    "suggestionsHint": "A competitor's page names the code of a supplier's model linked to this product. Link it if it is the same product.",
+    "suggestionsHint": "A competitor's page names the code or the EAN of a supplier's model linked to this product. Link it if it is the same product.",
     "linkAs": "Link as \"{{type}}\"",
     "linkAsOf": "Link as \"{{type}}\": {{name}}",
     "linkedAs": "{{name}} is linked as \"{{type}}\".",

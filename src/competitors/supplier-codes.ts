@@ -1,13 +1,14 @@
 // The supplier's code a competitor writes on its product page, read as our supplier and its code (docs/integrations.md,
-// «Конкуренти», decisions 2026-11-30). Each competitor names a supplier by a prefix of its own: competitor-a
-// "MID::AR1253", competitor-b "036-MO6150". Only the prefixes of our suppliers are here; the rest (PF Concept, Toppoint
-// and others we do not import) are counted by the import, never guessed. Checked on the feeds of 2026-11-14..16 against
-// the local catalogue on 2026-11-30: the share of codes found as one of our model codes or SKUs is in the comment.
+// «Конкуренти», decisions 2026-11-30). Two competitors name a supplier by a prefix of their own: competitor-a
+// "MID::AR1253", competitor-b "036-MO6150"; competitor-d writes the supplier's article alone (partnerRef), competitor-e
+// names no code. Only the prefixes of our suppliers are here; the rest (Toppoint, Giving Europe and others we do not
+// import) are counted by the import, never guessed. The share of codes found as one of our model codes or SKUs is in the
+// comment: checked against the local catalogue on 2026-11-30, PF Concept's and Stricker's on 2026-12-28.
 // The competitors have neutral codes here: the repository is public, their names are on the server only (decision
 // 2026-11-12, src/competitors/adapter.ts).
 import type { SupplierCode } from "../suppliers/registry.js";
 
-export const COMPETITOR_CODES = ["competitor-a", "competitor-b"] as const;
+export const COMPETITOR_CODES = ["competitor-a", "competitor-b", "competitor-d", "competitor-e"] as const;
 export type CompetitorCode = (typeof COMPETITOR_CODES)[number];
 
 export function isCompetitorCode(value: string): value is CompetitorCode {
@@ -19,17 +20,39 @@ export function envPrefix(code: CompetitorCode): string {
   return code.toUpperCase().replaceAll("-", "_");
 }
 
-// What a competitor's primary price is (the collection service's description of its sources), for the screen to say
-// beside it: competitor-a's "all-in" price per piece without VAT, the product with the printing its page opens with
-// (colour, technique, print colours, position), for the quantity the page opens with (decision 2026-12-01);
-// competitor-b's smallest quantity of its scale, without printing and without VAT
-export const PRICE_TERMS: Record<CompetitorCode, "page-quantity" | "unprinted-net"> = {
-  "competitor-a": "page-quantity",
-  "competitor-b": "unprinted-net",
-};
-export type PriceTerms = (typeof PRICE_TERMS)[CompetitorCode];
+// What a competitor's primary price holds (the collection service's description of its sources), for the screen to say
+// beside it. All are per piece and without VAT, for the smallest order but for the first:
+// - page-quantity: with the printing the page opens with (colour, technique, print colours, position), for the quantity
+//   the page opens with (decision 2026-12-01);
+// - unprinted-net: without printing; print-unknown-net: the site has prices with and without it, and the record does not
+//   say which this one is;
+// - printed-plus-setup: with printing, the setup paid once on top; printed-no-setup: with printing, and the site charges
+//   no setup; printed-net: with printing, and the record does not say whether a setup is charged;
+// - all-in: with printing, setup and delivery.
+export const PRICE_TERMS = [
+  "page-quantity", "unprinted-net", "print-unknown-net", "printed-plus-setup", "printed-no-setup", "printed-net", "all-in",
+] as const;
+export type PriceTerms = (typeof PRICE_TERMS)[number];
 
-const PREFIXES: Record<CompetitorCode, { separator: string; suppliers: Record<string, SupplierCode> }> = {
+// The terms of a product whose record says nothing of its own (attributes.priceTerms, which competitor-b's and
+// competitor-d's adapters write: the terms differ from product to product there)
+const DEFAULT_PRICE_TERMS: Record<CompetitorCode, PriceTerms> = {
+  "competitor-a": "page-quantity",
+  "competitor-b": "print-unknown-net",
+  "competitor-d": "printed-plus-setup",
+  "competitor-e": "all-in",
+};
+
+// stored: the product's attributes.priceTerms. null: a supplier's product, or a competitor this code does not know
+export function priceTermsOf(sourceCode: string, stored: string | null): PriceTerms | null {
+  if (!isCompetitorCode(sourceCode)) return null;
+  return PRICE_TERMS.find((terms) => terms === stored) ?? DEFAULT_PRICE_TERMS[sourceCode];
+}
+
+// The competitors that write a supplier's code with a prefix
+export type PrefixedCompetitor = "competitor-a" | "competitor-b";
+
+const PREFIXES: Record<PrefixedCompetitor, { separator: string; suppliers: Record<string, SupplierCode> }> = {
   "competitor-a": {
     separator: "::",
     suppliers: {
@@ -37,6 +60,10 @@ const PREFIXES: Record<CompetitorCode, { separator: string; suppliers: Record<st
       MAK: "makito", // 612 of 613
       AND: "anda", // 360 of 361
       INS: "inspirion", // 29 of 31
+      PFC: "pfconcept", // 1542 of 1798
+      // Stricker goes by two names there
+      PSS: "stricker", // 143 of 145
+      STR: "stricker", // 36 of 37
       // Xindao, which we do not import; Axpol sells part of it under the same codes P###.##: 27 of 463
       XIN: "axpol",
     },
@@ -48,6 +75,8 @@ const PREFIXES: Record<CompetitorCode, { separator: string; suppliers: Record<st
       "036": "midocean", // 1500 of 1501
       "090": "macma", // 850 of 853
       "141": "easygifts", // 455 of 458
+      "042": "pfconcept", // 1089 of 1242
+      "617": "stricker", // 172 of 172
       // Xindao, as competitor-a's XIN: 31 of 1077
       "064": "axpol",
     },
@@ -64,7 +93,7 @@ export interface SupplierRef {
 }
 
 // null: the code has no prefix of this competitor's form
-export function supplierRef(competitor: CompetitorCode, sku: string): SupplierRef | null {
+export function supplierRef(competitor: PrefixedCompetitor, sku: string): SupplierRef | null {
   const { separator, suppliers } = PREFIXES[competitor];
   const at = sku.indexOf(separator);
   if (at <= 0) return null;
@@ -72,4 +101,19 @@ export function supplierRef(competitor: CompetitorCode, sku: string): SupplierRe
   const code = sku.slice(at + separator.length).trim();
   if (!code) return null;
   return { prefix, source: Object.hasOwn(suppliers, prefix) ? suppliers[prefix] ?? null : null, code };
+}
+
+// competitor-d's partner number is the supplier's own article with no supplier named beside it. Only the forms that are
+// one supplier's of ours are read: of the articles written so on 2026-12-28, the share found as a SKU of the local
+// catalogue is in the comment, and the names and colours of a sample agreed. Other forms are the site's own.
+const PARTNER_FORMS: { form: RegExp; source: SupplierCode }[] = [
+  { form: /^(?:MO|IT|KC|AR)\d{4}[a-z]?-/, source: "midocean" }, // 2061 of 2094
+  { form: /^\d{8}$/, source: "pfconcept" }, // 2577 of 2661
+  { form: /^\d{5}-\d{3}$/, source: "stricker" }, // 302 of 309
+];
+
+// null: not an article of a supplier we import
+export function partnerRef(partnerNumber: string): { source: SupplierCode; code: string } | null {
+  const source = PARTNER_FORMS.find(({ form }) => form.test(partnerNumber))?.source;
+  return source ? { source, code: partnerNumber } : null;
 }

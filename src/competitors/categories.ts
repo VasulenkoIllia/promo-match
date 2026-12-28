@@ -1,6 +1,6 @@
 // WORKER=competitor-categories (docs/integrations.md, «Конкуренти», decision of the owner 2026-11-30): the shared
-// category of each active competitor's model, in model_category. A model the competitor's page names a supplier's code
-// for takes that supplier's model's category (method code). Any other takes the category most of the nearest suppliers'
+// category of each active competitor's model, in model_category. A model paired
+// with a supplier's by code or EAN takes that supplier's model's category (method code). Any other takes the category most of the nearest suppliers'
 // models are in, by the text vectors (method nearest), when at least MIN_SHARE of them agree: no file of the
 // competitors' breadcrumbs (1502 of them, some with the site's name, in a public repository) and no paid call.
 // A dry run writes nothing and measures the nearest vote on the models the code settles, their own pairs left out.
@@ -49,7 +49,7 @@ interface CodeRow {
   models: number;
 }
 
-// The category of the suppliers' models each competitor's model is paired with by code; several pairs vote by models,
+// The category of the suppliers' models each competitor's model is paired with by code or EAN; several pairs vote by models,
 // a tie to the smaller id (in practice a code names one model: none of 6498 pairs disagreed, 2026-11-30)
 export function codeChoices(rows: CodeRow[]): Map<number, CategoryChoice> {
   const byModel = Map.groupBy(rows, (row) => row.modelId);
@@ -87,7 +87,7 @@ export const NEAREST_SCAN_SETTINGS = Prisma.sql`SELECT set_config('hnsw.ef_searc
   set_config('enable_sort', 'off', true), set_config('statement_timeout', '4s', true)`;
 
 // The categories of the NEIGHBOURS suppliers' models nearest to each model's text, nearest first. withoutPairs: the
-// supplier's models the competitor's model is paired with by code stay out, so a measurement does not find the same
+// supplier's models the competitor's model is paired with stay out, so a measurement does not find the same
 // product it already knows.
 async function readNearestCategories(db: PrismaClient, modelIds: number[], withoutPairs: boolean):
   Promise<Map<number, number[]>> {

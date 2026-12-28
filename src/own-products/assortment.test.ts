@@ -20,11 +20,11 @@ const item = (modelId: number, kind: "supplier" | "competitor", code = kind === 
   variants: 1, stock: null, offers: [], price: { amount: "1.20", currency: "EUR", minQuantity: 250 },
 });
 const link = (modelId: number, sourceCode = "axpol", type: LinkRow["type"] = "same"): LinkRow => ({
-  modelId, type, linkedAt: new Date("2026-12-02T09:00:00Z"), sourceCode,
+  modelId, type, linkedAt: new Date("2026-12-02T09:00:00Z"), sourceCode, priceTerms: null,
   collectedAt: sourceCode === "axpol" ? null : "2026-11-30T08:00:00Z",
 });
 const suggestion = (modelId: number, isSame: boolean): SuggestionRow => ({
-  modelId, isSame, forModelIds: [7], sourceCode: "competitor-b", collectedAt: "2026-11-29T08:00:00Z",
+  modelId, isSame, forModelIds: [7], sourceCode: "competitor-b", priceTerms: "unprinted-net", collectedAt: "2026-11-29T08:00:00Z",
 });
 
 describe("ownProductItem", () => {

@@ -27,7 +27,7 @@ export interface CodeMatch {
   // source and model code, for the messages
   label: string;
   isModelCode: boolean;
-  // A competitor's model: the supplier's model whose code its page gives (src/search/store.ts, readCodeMatches)
+  // A competitor's model: the supplier's model it is paired with by code or EAN (src/search/store.ts, readCodeMatches)
   pairedModelId?: number;
   // A competitor's model named by a number of its own: its page's or a colour's article
   isCompetitorCode?: true;

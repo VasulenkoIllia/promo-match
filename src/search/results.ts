@@ -1,7 +1,7 @@
 // The answer of a search (stage 4): the fused models, best first, each with its supplier, category, the photos that
 // matched (or its cover when only its text did) and its active variants with stock and the primary price. Prices are
 // purchase prices in the supplier's currency (confidential: never in logs, git or dumps).
-import { isCompetitorCode, PRICE_TERMS, type PriceTerms } from "../competitors/supplier-codes.js";
+import { type PriceTerms, priceTermsOf } from "../competitors/supplier-codes.js";
 import type { TextLanguage } from "../catalog/shown-texts.js";
 import { thumbUrl } from "../photos/thumbs.js";
 import { supplierPageUrl } from "../suppliers/page-url.js";
@@ -215,7 +215,7 @@ function pageOf(model: ModelRow, paged: VariantRow | undefined): Pick<SearchResu
   if (model.sourceKind === "competitor") {
     return {
       pageUrl: model.ownPageUrl, collectedAt: model.seenAt,
-      priceTerms: isCompetitorCode(model.sourceCode) ? PRICE_TERMS[model.sourceCode] : null,
+      priceTerms: priceTermsOf(model.sourceCode, model.ownPriceTerms),
     };
   }
   return { pageUrl: paged ? supplierPageUrl(model.sourceCode, model, paged) : null, collectedAt: null, priceTerms: null };

@@ -1,11 +1,11 @@
 // What the competitors' records share in the shared model (docs/integrations.md, «Конкуренти»): German texts as the site
 // writes them, the category path from the breadcrumbs, photos as links only, the competitor's price as a catalogue
 // price. Pure: the import and the tests build the same rows.
-import { Checks } from "../suppliers/checks.js";
+import { Checks, compareCodes } from "../suppliers/checks.js";
 import { cleanText, parseAmount, parseGrams, parseUrl } from "../suppliers/normalize.js";
 import type { ModelInput, NormalizedCatalog, PhotoInput, PriceInput, RawInput } from "../suppliers/types.js";
 import type { ScrapedItem } from "./scraper-api.js";
-import { type CompetitorCode, supplierRef } from "./supplier-codes.js";
+import { type PrefixedCompetitor, supplierRef } from "./supplier-codes.js";
 
 // The sites are German and the service keeps their words
 export const LANGUAGE = "de";
@@ -67,9 +67,9 @@ export function catalogPrice(amount: unknown, currency: string, minQuantity: num
     : { kind: "catalog", currency, minQuantity, amount: decimal, isPrimary, validUntil: null };
 }
 
-// The supplier the page names, for the matching by code (src/competitors/match.ts); a prefix of a supplier we do not
+// The supplier the page names, for the matching (src/competitors/match.ts); a prefix of a supplier we do not
 // import is counted with its examples
-export function supplierAttributes(competitor: CompetitorCode, sku: string | null, checks: Checks, example: string): Row {
+export function supplierAttributes(competitor: PrefixedCompetitor, sku: string | null, checks: Checks, example: string): Row {
   if (!sku) {
     checks.add("products without a supplier's code", example);
     return {};
@@ -103,6 +103,29 @@ export function modelBase(item: ScrapedItem, data: Row, checks: Checks): Pick<Mo
   };
 }
 
+// Two pages of a site may open with one article (competitor-b's configurator page and the plain page of one choice in it,
+// 2026-12-28), and a SKU is one variant's in a source. The page with the first number keeps the article, so every run
+// gives the same answer whatever the order of the feed; another page writes its own number after it.
+function withOwnSkus(models: ModelInput[], checks: Checks): ModelInput[] {
+  const owners = new Map<string, string>();
+  for (const { code, variants } of models.toSorted((left, right) => compareCodes(left.code, right.code))) {
+    for (const { sku } of variants) if (!owners.has(sku)) owners.set(sku, code);
+  }
+  return models.map((model) => {
+    const taken = new Set(model.variants.map((variant) => variant.sku).filter((sku) => owners.get(sku) !== model.code));
+    if (!taken.size) return model;
+    const ownSku = (sku: string) => (taken.has(sku) ? `${sku}#${model.code}` : sku);
+    for (const sku of taken) checks.add("articles of another page too, kept with the page's number", ownSku(sku));
+    return {
+      ...model,
+      variants: model.variants.map((variant) => ({ ...variant, sku: ownSku(variant.sku) })),
+      photos: model.photos.map((photo) => ({
+        ...photo, variantLinks: photo.variantLinks.map((link) => ({ ...link, sku: ownSku(link.sku) })),
+      })),
+    };
+  });
+}
+
 // The records still on the site; a record the service no longer finds (missing_since) is left out, so a complete import
 // marks its model inactive
 export function normalizeItems(items: ScrapedItem[], modelOf: (item: ScrapedItem, checks: Checks) => ModelInput | null):
@@ -113,7 +136,7 @@ export function normalizeItems(items: ScrapedItem[], modelOf: (item: ScrapedItem
     return item.missingSince === null;
   });
   return {
-    models: live.flatMap((item) => modelOf(item, checks) ?? []),
+    models: withOwnSkus(live.flatMap((item) => modelOf(item, checks) ?? []), checks),
     techniques: [],
     raw: live.map(rawOf),
     fetched: { items: items.length },

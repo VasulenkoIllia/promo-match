@@ -27,8 +27,10 @@ export const SCOPE_KINDS: Record<SourceScope, readonly SourceKind[]> = {
   suppliers: ["supplier"], competitors: ["competitor"], all: SOURCE_KINDS,
 };
 
-// competitor-a's price for the quantity its page opens with; competitor-b's smallest quantity, without printing and VAT
-export const PRICE_TERMS = ["page-quantity", "unprinted-net"] as const;
+// What a competitor's price holds, by product (src/competitors/supplier-codes.ts, PRICE_TERMS)
+export const PRICE_TERMS = [
+  "page-quantity", "unprinted-net", "print-unknown-net", "printed-plus-setup", "printed-no-setup", "printed-net", "all-in",
+] as const;
 export type PriceTerms = (typeof PRICE_TERMS)[number];
 
 interface SourceOption {

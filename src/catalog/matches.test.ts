@@ -4,7 +4,7 @@ import { competitorOffer } from "./matches.js";
 const row = {
   modelId: 7, sourceCode: "competitor-b", sourceName: "Shop B", code: "300001", name: "Kugelschreiber",
   pageUrl: "https://shop-b.example/p", priceAmount: "0.26", priceCurrency: "EUR", priceMinQuantity: 400,
-  collectedAt: "2026-11-16T08:00:00.000Z",
+  priceTerms: "unprinted-net", collectedAt: "2026-11-16T08:00:00.000Z",
 };
 
 describe("competitorOffer", () => {

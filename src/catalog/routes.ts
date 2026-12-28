@@ -4,7 +4,7 @@
 //                                        category not known, more than 5 words, a price range upside down;
 //                                        429 past 60 pages a minute for one user, 504 for a read past 4 s
 //   GET  /api/catalog/models/:modelId    one model's card; 404 for none
-//   GET  /api/catalog/models/:modelId/matches  { competitors, suppliers }: the products matched by code with a
+//   GET  /api/catalog/models/:modelId/matches  { competitors, suppliers }: the products matched by code or EAN with a
 //                                        supplier's model or a competitor's product (stage 8), empty lists for none
 // Behind the login, registered in the signed-in scope of src/app.ts: both roles. No paid call and no vectors.
 import type { FastifyInstance } from "fastify";

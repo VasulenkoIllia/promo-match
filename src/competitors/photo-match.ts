@@ -1,6 +1,6 @@
 // WORKER=competitor-photo-match (docs/integrations.md, «Конкуренти», decision of the owner 2026-11-30): whether nearly the
 // same photo tells that a competitor sells a supplier's model when its page names no code. Measured, never written: on
-// the competitor's models the code already pairs, the supplier's model whose photo is nearest to one of theirs, and how
+// the competitor's models a code or an EAN already pairs, the supplier's model whose photo is nearest to one of theirs, and how
 // often it is the paired one at each similarity. Reads the photo vectors only, so it runs after the embeddings, with no
 // paid call; the owner decides from the numbers whether a card says «probably the same product».
 import { Prisma, type PrismaClient } from "../generated/prisma/client.js";
@@ -74,7 +74,7 @@ export function measurePhotoMatch(best: BestMatch[], pairs: Map<number, Set<numb
 // Per threshold: how many paired models the photo reaches (the share it could tell), and how many of those it tells right
 export function measurementLines(code: string, { measured, paired, byThreshold }: PhotoMatchMeasurement): string[] {
   return [
-    `${code}: paired by code with a photo vector ${measured}; the nearest photo is of a paired model for ${paired} (${percent(paired, measured)})`,
+    `${code}: paired by code or EAN with a photo vector ${measured}; the nearest photo is of a paired model for ${paired} (${percent(paired, measured)})`,
     ...byThreshold.map(({ threshold, reached, paired: right }) => `${code}:   similarity >= ${threshold}: reached ${reached}`
       + ` (${percent(reached, measured)} of measured), the paired model ${right} (${percent(right, reached)} right)`),
   ];

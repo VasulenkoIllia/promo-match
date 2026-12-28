@@ -446,6 +446,8 @@ model RawRecord {
 enum MatchMethod {
   // By the supplier's code the competitor writes on its page (src/competitors/supplier-codes.ts)
   code
+  // By the EAN of a variant, for a product no code paired (src/competitors/match.ts)
+  ean
 
   @@map("match_method")
 }
