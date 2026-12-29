@@ -1,8 +1,9 @@
 import { describe, expect, it, vi } from "vitest";
 import type { CatalogItem } from "../catalog/store.js";
 import type { PrismaClient } from "../generated/prisma/client.js";
+import type { ComparisonPrinting } from "../generated/prisma/enums.js";
 import type { VariantRow } from "../search/store.js";
-import { comparisonRow, type OfferRow, readTable, rowPlans, scalesOf, type TableParts } from "./table.js";
+import { comparisonRow, type OfferRow, type PrintAnswer, readTable, rowPlans, scalesOf, type TableParts } from "./table.js";
 
 vi.mock("../config.js", () => ({ ConfigError: class extends Error {}, required: () => "" }));
 
@@ -22,7 +23,7 @@ const variant = (modelId: number, price: string | null, minQuantity = 1, steps: 
 });
 
 function parts(changes: Partial<TableParts> = {}): TableParts {
-  return { quantities: [100, 250], items: new Map(), offers: new Map(), variants: new Map(), importedAt: new Map(), ...changes };
+  return { quantities: [100, 250], printing: "none", collected: new Map(), items: new Map(), offers: new Map(), variants: new Map(), importedAt: new Map(), ...changes };
 }
 
 describe("rowPlans", () => {
@@ -67,6 +68,7 @@ describe("comparisonRow", () => {
       ]),
       variants: new Map([
         [1, [variant(1, "1.00", 1, [[250, "0.80"]])]],
+        // Its daily price holds the printing of the page, and the price without it was never collected
         [21, [variant(21, "3.10", 250)]],
         [22, [variant(22, "1.50", 25, [[250, "1.20"]])]],
       ]),
@@ -80,12 +82,42 @@ describe("comparisonRow", () => {
       ["competitor-a", "page-quantity", true, "https://shop.example/21"], ["competitor-c", "unprinted-net", false, "https://shop.example/22"],
     ]);
     expect(row.offers[0]?.prices).toEqual([
-      { kind: "own-steps", quantities: [250], isAll: true }, { kind: "price", amount: "3.10", currency: "EUR", isLowest: false },
+      { kind: "not-collected", daily: { kind: "own-steps", quantities: [250], isAll: true } },
+      { kind: "not-collected", daily: { kind: "price", amount: "3.10", currency: "EUR", isLowest: false } },
     ]);
     expect(row.offers[1]?.prices).toMatchObject([
       { amount: "1.50", online: { percent: 3, amount: "1.46" }, difference: { amount: "0.5000", percent: 50 } },
       { amount: "1.20", online: { percent: 3, amount: "1.16" }, difference: { amount: "0.4000", percent: 50 } },
     ]);
+  });
+
+  describe("with a printing", () => {
+    const collected: PrintAnswer[] = [{ kind: "quantity-not-collected", quantities: [250], isAll: true }, {
+      kind: "collected", amount: "1.90", currency: "EUR", isLowest: false, total: "475.00", parts: [], prints: ["1-farbig"], isDeliveryIncluded: false,
+      isVatIncluded: false, isComplete: true, isNarrow: false, collectedAt: "2026-12-29T10:00:00.000Z",
+    }];
+    const pricesOf = (printing: ComparisonPrinting) => comparisonRow({ modelId: 1, supplierId: 1, offerIds: [22, 23, 24, 25] }, parts({
+      printing, items: new Map([[1, item(1, "supplier", "midocean")]]),
+      offers: new Map([
+        [22, offer(22, "competitor-c", { priceTerms: "unprinted-net" })], [23, offer(23, "competitor-g")], [24, offer(24, "competitor-b")],
+        [25, offer(25, "competitor-d")],
+      ]),
+      variants: new Map([1, 22, 23, 24].map((id) => [id, [variant(id, "1.00")]])), collected: new Map([[22, collected], [25, collected]]),
+    })).offers.map((each) => each.prices);
+
+    it("takes the collected prices alone, with no difference from a purchase price that holds no printing", () => {
+      const [collectedOne, never, unnamed] = pricesOf("one_color");
+      expect(collectedOne).toEqual(collected);
+      expect(never).toEqual([{ kind: "not-collected" }, { kind: "not-collected" }]);
+      // Of a site whose grid does not name the printing no collection is waited for
+      expect(unnamed).toEqual([{ kind: "print-unnamed", prints: [] }, { kind: "print-unnamed", prints: [] }]);
+    });
+
+    it("keeps the daily price of the goods without one, and else takes the collected price in place of the daily", () => {
+      const [daily, , , printedDaily] = pricesOf("none");
+      expect(daily).toMatchObject([{ kind: "price", difference: { percent: 0 } }, { kind: "price", difference: { percent: 0 } }]);
+      expect(printedDaily).toEqual(collected);
+    });
   });
 
   it("has no purchase price and no difference for a competitor's product without a pair", () => {
@@ -104,13 +136,14 @@ describe("comparisonRow", () => {
 });
 
 describe("readTable", () => {
+  const LOG = { error: vi.fn() };
   const DATE = new Date("2026-12-29T10:00:00Z");
-  const comparison = { id: 5, name: "Кружки", quantities: [250], competitors: [], isArchived: false, createdAt: DATE, updatedAt: DATE };
+  const comparison = { id: 5, name: "Кружки", quantities: [250], competitors: [], printing: "none", isArchived: false, createdAt: DATE, updatedAt: DATE };
 
   it("answers null for no such comparison, reading nothing else", async () => {
     const findMany = vi.fn();
     const db = { priceComparison: { findUnique: () => Promise.resolve(null) }, source: { findMany } } as unknown as PrismaClient;
-    await expect(readTable(db, 5)).resolves.toBeNull();
+    await expect(readTable(db, 5, LOG)).resolves.toBeNull();
     expect(findMany).not.toHaveBeenCalled();
   });
 
@@ -121,7 +154,7 @@ describe("readTable", () => {
       priceComparison: { findUnique: () => Promise.resolve({ ...comparison, items: [] }) }, $queryRaw: queryRaw,
       source: { findMany: () => Promise.resolve(sources) },
     } as unknown as PrismaClient;
-    await expect(readTable(db, 5)).resolves.toEqual({
+    await expect(readTable(db, 5, LOG)).resolves.toEqual({
       ...comparison, createdAt: DATE.toISOString(), updatedAt: DATE.toISOString(), sources, rows: [],
     });
     expect(queryRaw).not.toHaveBeenCalled();

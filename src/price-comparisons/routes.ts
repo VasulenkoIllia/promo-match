@@ -1,10 +1,10 @@
 // The price comparisons API (docs/integrations.md, «Порівняння цін»), for every signed-in role (owner's decision
-// 2026-12-29). No paid call and no visit to a competitor's site: the prices are the daily ones.
+// 2026-12-29). No paid call and no visit to a competitor's site: the prices are the daily ones and those collected before.
 //   GET    /api/price-comparisons?isArchivedShown             the comparisons, the last changed first
 //   POST   /api/price-comparisons                             { name }
-//   GET    /api/price-comparisons/:comparisonId               its products with their prices for its quantities
-//   PATCH  /api/price-comparisons/:comparisonId               { name?, quantities?, competitors?, isArchived? }: the
-//                                                             comparison after the change
+//   GET    /api/price-comparisons/:comparisonId               its products, priced for its quantities and printing
+//   PATCH  /api/price-comparisons/:comparisonId               { name?, quantities?, competitors?, printing?,
+//                                                             isArchived? }: the comparison after the change
 //   PUT    /api/price-comparisons/:comparisonId/items/:modelId  adds a product, or says which suppliers' models to pick from
 //   DELETE /api/price-comparisons/:comparisonId/items/:modelId
 // Behind the login, registered in the signed-in scope of src/app.ts, and guarded against other sites as the own products

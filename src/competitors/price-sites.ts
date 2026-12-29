@@ -14,16 +14,18 @@ interface PriceSite {
   // The site's names of its kinds of printing are in the import and narrow an order; the service refuses the axis for
   // some of the others and keys it by codes for others, so they are always collected whole
   hasPrintChoice: boolean;
+  // Its grid says which printing a price is with; no collection would tell it otherwise
+  isPrintNamed: boolean;
 }
 
 export const PRICE_SITES: Record<CompetitorCode, PriceSite> = {
-  "competitor-a": { pace: "minutes", hasPrintChoice: true },
-  "competitor-b": { pace: "quick", hasPrintChoice: false },
-  "competitor-c": { pace: "quick", hasPrintChoice: false },
-  "competitor-d": { pace: "quick", hasPrintChoice: false },
-  "competitor-e": { pace: "quick", hasPrintChoice: false },
-  "competitor-f": { pace: "long", hasPrintChoice: false },
-  "competitor-g": { pace: "quick", hasPrintChoice: false },
+  "competitor-a": { pace: "minutes", hasPrintChoice: true, isPrintNamed: true },
+  "competitor-b": { pace: "quick", hasPrintChoice: false, isPrintNamed: false },
+  "competitor-c": { pace: "quick", hasPrintChoice: false, isPrintNamed: true },
+  "competitor-d": { pace: "quick", hasPrintChoice: false, isPrintNamed: true },
+  "competitor-e": { pace: "quick", hasPrintChoice: false, isPrintNamed: true },
+  "competitor-f": { pace: "long", hasPrintChoice: false, isPrintNamed: true },
+  "competitor-g": { pace: "quick", hasPrintChoice: false, isPrintNamed: true },
 };
 
 // What the prices of a grid hold beside the product, for the screen to say above the table:
@@ -47,7 +49,7 @@ const TERMS: Record<Exclude<CompetitorCode, "competitor-b">, GridTerms> = {
 export function gridTerms(code: CompetitorCode, { axes }: PriceGrid): GridTerms | null {
   if (code !== "competitor-b") return TERMS[code];
   // Its grid is one scale, with the printing or without it, and the only variant of its only axis says which
-  const isUnprinted = new Set(axes.flatMap((axis) => axis.variants.map((variant) => variant.isUnprinted)));
+  const isUnprinted = new Set(axes.flatMap((axis) => axis.variants.map((variant) => variant.print.isUnprinted)));
   if (isUnprinted.size !== 1) return null;
   return isUnprinted.has(true) ? "unprinted" : isUnprinted.has(false) ? "printed-setup-unknown" : null;
 }

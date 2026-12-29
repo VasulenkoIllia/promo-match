@@ -1,6 +1,7 @@
 // The input of the price comparisons API: the JSON schemas of src/price-comparisons/routes.ts, then what they cannot
 // check. Ids are integer columns: past the bound the database would fail instead of answering that nothing is there.
 import { COMPETITOR_CODES, type CompetitorCode } from "../competitors/supplier-codes.js";
+import { ComparisonPrinting } from "../generated/prisma/enums.js";
 import { ComparisonInputError } from "./errors.js";
 
 const MAX_ID = 2_147_483_647;
@@ -75,6 +76,7 @@ export const changeBodySchema = {
     },
     // Empty: every competitor
     competitors: { type: "array", maxItems: COMPETITOR_CODES.length, uniqueItems: true, items: { type: "string", enum: COMPETITOR_CODES } },
+    printing: { type: "string", enum: Object.values(ComparisonPrinting) },
     isArchived: { type: "boolean" },
   },
 } as const;
@@ -83,6 +85,7 @@ export interface ComparisonChange {
   name?: string;
   quantities?: number[];
   competitors?: CompetitorCode[];
+  printing?: ComparisonPrinting;
   isArchived?: boolean;
 }
 

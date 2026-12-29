@@ -1,6 +1,6 @@
 // «Порівняння цін» (src/price-comparisons/routes.ts, docs/integrations.md, «Порівняння цін»): the shapes copied from
-// src/price-comparisons/store.ts, table.ts and quantity-price.ts rather than imported. No paid call and no visit to a
-// competitor's site: the prices are the daily ones.
+// src/price-comparisons/store.ts, table.ts, quantity-price.ts and print-price.ts rather than imported. No paid call and
+// no visit to a competitor's site: the prices are the daily ones and those collected before.
 import { call, JSON_HEADERS, type OnlinePrice, type PriceTerms } from "./api";
 import type { CatalogItem, MatchedModel } from "./catalog-api";
 
@@ -48,14 +48,63 @@ export type NoPrice =
 
 export type QuantityPrice = RunPrice | NoPrice;
 
+export const PRINTINGS = ["none", "one_color", "full_color", "engraving"] as const;
+export type Printing = (typeof PRINTINGS)[number];
+
+export interface PricePart {
+  // goods-print: the site has one price for the two; print-setup: the setup is in it; handling: of a run without
+  // printing; other: a line of the site by its own name
+  kind: "goods" | "goods-print" | "print" | "print-setup" | "setup" | "handling" | "other";
+  name: string | null;
+  // Per piece, signed
+  amount: string;
+}
+
+// Out of the grid collected on request, without the delivery
+export interface CollectedPrice {
+  kind: "collected";
+  // Per piece, the lowest of the same printing
+  amount: string;
+  currency: string;
+  isLowest: boolean;
+  // The whole run
+  total: string;
+  parts: PricePart[];
+  // The site's own names of the printing, then of its place
+  prints: string[];
+  isDeliveryIncluded: boolean;
+  isVatIncluded: boolean;
+  // false: some of the site's prices could not be read
+  isComplete: boolean;
+  // Not every kind of printing was collected: a cheaper one may be among the rest
+  isNarrow: boolean;
+  collectedAt: string;
+  online?: OnlinePrice;
+}
+
+// Why there is no price with the comparison's printing
+export type NoPrintPrice =
+  | { kind: "not-collected" }
+  | { kind: "print-not-collected" }
+  // The site's names that do not tell; empty: it has none
+  | { kind: "print-unnamed"; prints: string[] }
+  | { kind: "print-absent" }
+  | { kind: "quantity-not-collected"; quantities: number[]; isAll: boolean }
+  // The collection service's word
+  | { kind: "site-reason"; reason: string };
+
+// daily: without printing only, the daily price that holds one or may
+export type OfferPrice = QuantityPrice | CollectedPrice | (NoPrintPrice & { daily?: QuantityPrice });
+
 export interface ComparisonOffer extends MatchedModel {
   pageUrl: string | null;
+  // These three are of the daily price
   priceTerms: PriceTerms | null;
   // The price holds the delivery, and the site does not say how much of it
   isDeliveryIncluded: boolean;
   collectedAt: string | null;
   // One for each of the comparison's quantities, in their order
-  prices: QuantityPrice[];
+  prices: OfferPrice[];
 }
 
 export interface Purchase {
@@ -80,6 +129,7 @@ export interface ComparisonTable {
   quantities: number[];
   // Empty: every one
   competitors: string[];
+  printing: Printing;
   isArchived: boolean;
   createdAt: string;
   updatedAt: string;
@@ -91,6 +141,7 @@ export interface ComparisonChange {
   name?: string;
   quantities?: number[];
   competitors?: string[];
+  printing?: Printing;
   isArchived?: boolean;
 }
 

@@ -597,6 +597,16 @@ model OwnProductLink {
   @@map("own_product_link")
 }
 
+// What a comparison's prices are of (src/price-comparisons/printing.ts says which of a site's own names is which)
+enum ComparisonPrinting {
+  none
+  one_color
+  full_color
+  engraving
+
+  @@map("comparison_printing")
+}
+
 // A comparison of prices a user put together (docs/integrations.md, «Порівняння цін»; owner's decisions 2026-12-29):
 // up to 25 products (src/price-comparisons/store.ts), our purchase price beside the competitors' for the same quantity.
 // Every price is read when the comparison is opened, none is kept here. Who made it is not kept: a login here would be a
@@ -609,6 +619,8 @@ model PriceComparison {
   quantities  Int[]
   // The codes of the competitors shown (src/competitors/supplier-codes.ts); empty: every one
   competitors String[] @default([])
+  // The printing the competitors' prices are shown with, one for the whole comparison
+  printing    ComparisonPrinting @default(none)
   // Off the list, back by a change; a comparison is never deleted: the orders of stage 10 start from one
   isArchived  Boolean  @default(false) @map("is_archived")
   createdAt   DateTime @default(now()) @map("created_at") @db.Timestamptz

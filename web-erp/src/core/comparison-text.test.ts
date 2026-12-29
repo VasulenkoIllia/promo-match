@@ -1,6 +1,9 @@
 import { beforeAll, describe, expect, it } from "vitest";
-import type { ComparisonOffer, RunPrice } from "./comparisons-api";
-import { comparisonErrorText, differenceText, noPriceText, offerTermsText, runPriceText } from "./comparison-text";
+import type { CollectedPrice, ComparisonOffer, RunPrice } from "./comparisons-api";
+import {
+  collectedNoteText, comparisonErrorText, differenceText, noPriceText, noPrintPriceText, offerTermsText, partText, printNamesText, runPriceText,
+  runTotalText,
+} from "./comparison-text";
 import type { Words } from "./words";
 import { wordsIn } from "./words-fixture";
 
@@ -40,6 +43,44 @@ describe("noPriceText", () => {
     expect(noPriceText(uk, { kind: "increment", minimum: 50, increment: 25 })).toBe("Від 50 шт., далі по 25 шт.");
     expect(noPriceText(uk, { kind: "own-steps", quantities: [100, 250], isAll: true })).toBe("Ціна є лише для 100, 250 шт.");
     expect(noPriceText(uk, { kind: "own-steps", quantities: [100, 250], isAll: false })).toBe("Найближчі тиражі з ціною: 100, 250 шт.");
+  });
+});
+
+describe("noPrintPriceText", () => {
+  it("tells a price never collected from one the site does not give, by the printing asked for", () => {
+    expect(noPrintPriceText(uk, { kind: "not-collected" }, "none")).toBe("Без друку ще не збирали");
+    expect(noPrintPriceText(uk, { kind: "not-collected" }, "one_color")).toBe("Ціну з друком ще не збирали");
+    expect(noPrintPriceText(uk, { kind: "print-absent" }, "none")).toBe("Ціни без друку сайт не дає");
+    expect(noPrintPriceText(uk, { kind: "print-absent" }, "engraving")).toBe("Такого друку для цього товару на сайті немає");
+    expect(noPrintPriceText(uk, { kind: "quantity-not-collected", quantities: [100, 500], isAll: true }, "one_color")).toBe("Зібрано лише для 100, 500 шт.");
+    expect(noPrintPriceText(uk, { kind: "site-reason", reason: "below_minimum" }, "one_color")).toBe("менше мінімуму сайту");
+    expect(noPrintPriceText(uk, { kind: "site-reason", reason: "of a newer service" }, "one_color")).toBe("без ціни");
+  });
+
+  it("names the printings that do not tell, the first of many", () => {
+    expect(noPrintPriceText(uk, { kind: "print-unnamed", prints: ["Siebdruck"] }, "one_color")).toBe("Скільки кольорів у друку, сайт не каже");
+    expect(printNamesText(uk, ["Siebdruck"])).toEqual({ names: "Siebdruck", more: null });
+    expect(printNamesText(uk, ["A", "B", "C", "D", "E"])).toEqual({ names: "A; B; C", more: "і ще 2" });
+    expect(noPrintPriceText(uk, { kind: "print-unnamed", prints: [] }, "engraving")).toBe("Цін за видами друку сайт не дає");
+  });
+});
+
+describe("a collected price", () => {
+  const collected = (changes: Partial<CollectedPrice> = {}): CollectedPrice => ({
+    kind: "collected", amount: "2.52", currency: "EUR", isLowest: true, total: "1630.00", parts: [], prints: [], isDeliveryIncluded: false,
+    isVatIncluded: false, isComplete: true, isNarrow: false, collectedAt: "2026-12-29T10:00:00.000Z", ...changes,
+  });
+
+  it("says the sum of the run and each part per piece, a site's own line without words of ours", () => {
+    expect(plain(runTotalText(uk, collected(), 1000))).toBe("1 630,00 EUR за 1 000 шт.");
+    expect(partText(uk, { kind: "print-setup", name: null, amount: "0.448" })).toEqual({ name: "друк з підготовкою", amount: "0,448" });
+    expect(partText(uk, { kind: "other", name: "Handling", amount: "-0.05" })).toEqual({ name: null, amount: "-0,05" });
+  });
+
+  it("notes the delivery, the VAT and a collection that is not whole", () => {
+    expect(collectedNoteText(uk, collected())).toBe("зібрано 29.12.2026");
+    expect(collectedNoteText(uk, collected({ isDeliveryIncluded: true, isVatIncluded: true, isComplete: false, isNarrow: true })))
+      .toBe("доставка вже в ціні, з ПДВ, збір неповний, звірте із сайтом, не всі види друку, зібрано 29.12.2026");
   });
 });
 

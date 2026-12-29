@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { cell, choicesAnswer, gridAnswer } from "./price-fixture.js";
+import { axis, cell, choicesAnswer, gridAnswer, partedCell } from "./price-fixture.js";
 import { GridTooLarge, priceGrid, priceTable } from "./price-grid.js";
 import { ScraperError } from "./scraper-api.js";
 
@@ -96,6 +96,24 @@ describe("priceGrid", () => {
     expect(priceGrid(gridAnswer({ cells: [{ variant: {}, quantity: 25, price: null }] })).cells[0]).toMatchObject({ price: null, reason: "unknown" });
   });
 
+  it("reads the parts of a price, and what the site's word says of a printing", () => {
+    const { isSetupInPrint, axes, cells } = priceGrid(gridAnswer({
+      axes: [axis("print_option", "Druck", [["Gravur", "Gravur"]], "print_option",
+        { is_unprinted: false, print_colors: null, is_full_color: null, method_family: "engraving" })],
+      cells: [partedCell({ print_option: "Gravur" }, 250, "3.27", "817.50", {
+        item_total: "595.50", print_total: "192.00", setup_total: "25.00", other_components: [{ label: "Handling", total: "5.00" }],
+      })],
+    }));
+    expect(isSetupInPrint).toBe(true);
+    expect(axes[0]).toMatchObject({ group: "print_1", variants: [{ print: { isUnprinted: false, colors: null, isFullColor: null, method: "engraving" } }] });
+    expect(cells[0]?.price).toEqual({
+      unitPrice: "3.27", total: "817.50", goods: "595.50", print: "192.00", setup: "25.00", delivery: null, others: [{ label: "Handling", total: "5.00" }],
+    });
+    // The card's answer keeps its two sums: a large grid would be megabytes more
+    expect(priceTable(priceGrid(gridAnswer({ cells: [partedCell({}, 250, "3.27", "817.50", { item_total: "595.50" })] })), null).rows[0]?.cells[1])
+      .toEqual({ unitPrice: "3.27", total: "817.50" });
+  });
+
   it("tells a grid of more cells than a card can show from one it cannot read", () => {
     const one = cell({}, 25, "2.60");
     expect(() => priceGrid(gridAnswer({ cells: Array.from({ length: 30_001 }, () => one) }))).toThrow(GridTooLarge);
@@ -107,6 +125,8 @@ describe("priceGrid", () => {
       { axes: [{ key: "print_option" }] }, { cells: [{ variant: { print_option: 1 }, quantity: 25 }] },
       { cells: [{ variant: {}, quantity: 25, price: { unit_price: 2.6, total: "65.00" } }] },
       { cells: [{ variant: {}, quantity: 25, price: { unit_price: "2,60", total: "65.00" } }] },
+      { cells: [partedCell({}, 25, "2.60", "65.00", { setup_total: "25,00" })] },
+      { cells: [partedCell({}, 25, "2.60", "65.00", { other_components: [{ label: "Handling" }] })] },
     ];
     for (const overrides of broken) expect(() => priceGrid(gridAnswer(overrides)), JSON.stringify(overrides)).toThrow(ScraperError);
     expect(() => priceGrid(null)).toThrow(ScraperError);

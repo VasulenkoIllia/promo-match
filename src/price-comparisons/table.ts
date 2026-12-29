@@ -1,16 +1,28 @@
 // What a price comparison shows (docs/integrations.md, «Порівняння цін»): of each of its products our purchase price
-// and every page of the competitors that sell it, for each of the comparison's quantities. Out of the daily prices, read
-// each time; the pairs too, so a pair found by last night's import is in the answer.
+// and every page of the competitors that sell it, for each of the comparison's quantities and with its printing. Out of
+// the daily prices and the grids collected before, read each time; the pairs too, so a pair found by last night's import
+// is in the answer.
 import type { PrismaClient } from "../generated/prisma/client.js";
+import type { ComparisonPrinting } from "../generated/prisma/enums.js";
 import { type CatalogItem, readCatalogItems } from "../catalog/store.js";
 import { shownText } from "../catalog/shown-texts.js";
 import { onlineDiscountOf } from "../competitors/online-discount.js";
+import { lastGrids } from "../competitors/price-snapshots.js";
+import type { PriceLog } from "../competitors/price-orders.js";
+import { PRICE_SITES } from "../competitors/price-sites.js";
 import { isCompetitorCode, type PriceTerms, priceTermsOf } from "../competitors/supplier-codes.js";
 import { readFreshRuns, readVariants, type VariantRow } from "../search/store.js";
 import type { SourceKind } from "../suppliers/types.js";
+import { type CollectedPrice, type NoPrintPrice, printPrices } from "./print-price.js";
 import {
-  isDeliveryIncluded, isGoodsPrice, type QuantityPrice, quantityPrice, type Scale, stepRuleOf, withDifference,
+  isDeliveryIncluded, isGoodsPrice, isUnprintedPrice, type QuantityPrice, quantityPrice, type Scale, stepRuleOf, withDifference,
 } from "./quantity-price.js";
+
+export type PrintAnswer = CollectedPrice | NoPrintPrice;
+
+// A daily price; one of the collected grid; or why there is none with the printing asked for. daily: without printing
+// only, the daily price that holds one or may, shown under the reason (owner's decision 2026-12-29)
+export type OfferPrice = QuantityPrice | CollectedPrice | (NoPrintPrice & { daily?: QuantityPrice });
 
 export interface ComparisonOffer {
   modelId: number;
@@ -19,13 +31,14 @@ export interface ComparisonOffer {
   name: string | null;
   // The competitor's own page
   pageUrl: string | null;
+  // These three are of the daily price: a collected one says the same of its own
   priceTerms: PriceTerms | null;
   // The price holds the delivery, and the site does not say how much of it
   isDeliveryIncluded: boolean;
   // When the collection service last saw the page, ISO; null: not known
   collectedAt: string | null;
   // One for each of the comparison's quantities, in their order
-  prices: QuantityPrice[];
+  prices: OfferPrice[];
 }
 
 export interface Purchase {
@@ -42,7 +55,7 @@ export interface ComparisonRow {
   item: CatalogItem;
   // null: the row is of a competitor's product
   purchase: Purchase | null;
-  // By competitor, then by code: several pages of one competitor all stand here (owner's decision 2026-12-29)
+  // Of the competitors chosen, by competitor, then by code: several pages of one all stand here (owner's decision 2026-12-29)
   offers: ComparisonOffer[];
 }
 
@@ -53,6 +66,7 @@ export interface ComparisonTable {
   quantities: number[];
   // The codes of the competitors chosen; empty: every one
   competitors: string[];
+  printing: ComparisonPrinting;
   isArchived: boolean;
   createdAt: string;
   updatedAt: string;
@@ -116,11 +130,30 @@ export function scalesOf(variants: VariantRow[]): Scale[] {
 
 export interface TableParts {
   quantities: number[];
+  printing: ComparisonPrinting;
   items: ReadonlyMap<number, CatalogItem>;
   offers: ReadonlyMap<number, OfferRow>;
   variants: ReadonlyMap<number, VariantRow[]>;
   // By the supplier's code
   importedAt: ReadonlyMap<string, string>;
+  // Out of the last grid of each product that has one and whose answer it is (isGridAsked)
+  collected: ReadonlyMap<number, PrintAnswer[]>;
+}
+
+// The daily price is the answer of a comparison without printing where it holds none
+function isDailyAsked(row: Pick<OfferRow, "sourceCode" | "priceTerms">, printing: ComparisonPrinting): boolean {
+  return printing === "none" && isUnprintedPrice(priceTermsOf(row.sourceCode, row.priceTerms));
+}
+
+// No grid names competitor-b's printing, only whether there is one
+function isGridAsked(row: OfferRow, printing: ComparisonPrinting): boolean {
+  if (!isCompetitorCode(row.sourceCode) || isDailyAsked(row, printing)) return false;
+  return printing === "none" || PRICE_SITES[row.sourceCode].isPrintNamed;
+}
+
+function printAnswers(row: OfferRow, { quantities, printing, collected }: TableParts): PrintAnswer[] {
+  const reason: NoPrintPrice = isGridAsked(row, printing) ? { kind: "not-collected" } : { kind: "print-unnamed", prints: [] };
+  return collected.get(row.modelId) ?? quantities.map(() => reason);
 }
 
 function offerOf(row: OfferRow, parts: TableParts, purchase: Purchase | null): ComparisonOffer {
@@ -132,14 +165,16 @@ function offerOf(row: OfferRow, parts: TableParts, purchase: Purchase | null): C
   const percent = onlineDiscountOf(sourceCode, savedDiscount);
   const isWithDelivery = isDeliveryIncluded(competitor, terms, deliveryPrice);
   const isGoods = isGoodsPrice(terms, isWithDelivery);
-  return {
-    ...facts, source: { code: sourceCode, name: sourceName }, priceTerms: terms,
-    isDeliveryIncluded: isWithDelivery,
-    prices: parts.quantities.map((quantity, index) => {
-      const price = quantityPrice(scales, quantity, rule, percent);
-      return isGoods ? withDifference(price, purchase?.prices[index]) : price;
-    }),
-  };
+  const dailyOf = (quantity: number) => quantityPrice(scales, quantity, rule, percent);
+  const prices = isDailyAsked(row, parts.printing)
+    ? parts.quantities.map((quantity, index) => (isGoods ? withDifference(dailyOf(quantity), purchase?.prices[index]) : dailyOf(quantity)))
+    : printAnswers(row, parts).map((price, index): OfferPrice => {
+      const quantity = parts.quantities[index];
+      if (price.kind === "collected" || parts.printing !== "none" || quantity === undefined) return price;
+      const daily = dailyOf(quantity);
+      return daily.kind === "no-price" ? price : { ...price, daily };
+    });
+  return { ...facts, source: { code: sourceCode, name: sourceName }, priceTerms: terms, isDeliveryIncluded: isWithDelivery, prices };
 }
 
 function purchaseOf(item: CatalogItem, parts: TableParts): Purchase {
@@ -183,7 +218,8 @@ function readPairs(db: PrismaClient, supplierIds: number[]): Promise<PairRow[]> 
     ORDER BY s.code, c.code, c.id`;
 }
 
-function readOffers(db: PrismaClient, modelIds: number[]): Promise<OfferRow[]> {
+// competitors: the codes chosen, empty for every one: a grid of one the screen does not show is not read for nothing
+function readOffers(db: PrismaClient, modelIds: number[], competitors: string[]): Promise<OfferRow[]> {
   return db.$queryRaw<OfferRow[]>`
     SELECT c.id AS "modelId", s.code AS "sourceCode", s.name AS "sourceName", c.code, ${shownText("c.name")} AS name,
       c.attributes->>'pageUrl' AS "pageUrl", c.attributes->>'priceTerms' AS "priceTerms",
@@ -191,7 +227,7 @@ function readOffers(db: PrismaClient, modelIds: number[]): Promise<OfferRow[]> {
       c.attributes->>'quantityStep' AS "quantityStep", c.attributes->>'delivery' AS "deliveryPrice",
       ss.discount_percent::integer AS "savedDiscount"
     FROM product_model c JOIN source s ON s.id = c.source_id LEFT JOIN source_settings ss ON ss.source_id = s.id
-    WHERE c.id = ANY(${modelIds}::integer[])`;
+    WHERE c.id = ANY(${modelIds}::integer[]) AND (cardinality(${competitors}::text[]) = 0 OR s.code = ANY(${competitors}::text[]))`;
 }
 
 async function readImportTimes(db: PrismaClient): Promise<Map<string, string>> {
@@ -201,7 +237,28 @@ async function readImportTimes(db: PrismaClient): Promise<Map<string, string>> {
   return new Map(rows.map((row) => [row.code, row.finishedAt.toISOString()]));
 }
 
-async function readRows(db: PrismaClient, modelIds: number[], quantities: number[]): Promise<ComparisonRow[]> {
+// The service's own word for a price it could not read
+const UNREADABLE: NoPrintPrice = { kind: "site-reason", reason: "failed" };
+
+type Asked = Pick<TableParts, "quantities" | "printing"> & Pick<ComparisonTable, "competitors">;
+
+async function readCollected(db: PrismaClient, offers: OfferRow[], { quantities, printing }: Asked, log: Pick<PriceLog, "error">):
+  Promise<Map<number, PrintAnswer[]>> {
+  const sources = new Map(offers.flatMap((offer) => {
+    const { modelId, sourceCode: competitor, savedDiscount } = offer;
+    if (!isCompetitorCode(competitor) || !isGridAsked(offer, printing)) return [];
+    return [[modelId, { competitor, onlinePercent: onlineDiscountOf(competitor, savedDiscount) }] as const];
+  }));
+  const collected = new Map<number, PrintAnswer[]>();
+  for await (const last of lastGrids(db, [...sources.keys()], log)) {
+    const source = sources.get(last.modelId);
+    if (!source) continue;
+    collected.set(last.modelId, last.grid ? printPrices(last, { ...source, printing, quantities }) : quantities.map(() => UNREADABLE));
+  }
+  return collected;
+}
+
+async function readRows(db: PrismaClient, modelIds: number[], asked: Asked, log: Pick<PriceLog, "error">): Promise<ComparisonRow[]> {
   if (!modelIds.length) return [];
   const anchors = await readAnchors(db, modelIds);
   const supplierIds = anchors.flatMap((anchor) => (anchor.sourceKind === "supplier" ? [anchor.modelId] : anchor.supplierIds));
@@ -210,26 +267,27 @@ async function readRows(db: PrismaClient, modelIds: number[], quantities: number
   const offerIds = [...new Set(plans.flatMap((plan) => plan.offerIds))];
   const [items, offers, variants, importedAt] = await Promise.all([
     readCatalogItems(db, itemIds),
-    readOffers(db, offerIds),
+    readOffers(db, offerIds, asked.competitors),
     readFreshRuns(db).then((freshRuns) => readVariants(db, [...new Set([...itemIds, ...offerIds])], freshRuns)),
     readImportTimes(db),
   ]);
   const parts: TableParts = {
-    quantities, items, importedAt, offers: new Map(offers.map((offer) => [offer.modelId, offer])),
+    quantities: asked.quantities, printing: asked.printing, items, importedAt, collected: await readCollected(db, offers, asked, log),
+    offers: new Map(offers.map((offer) => [offer.modelId, offer])),
     variants: Map.groupBy(variants, (variant) => variant.modelId),
   };
   return plans.map((plan) => comparisonRow(plan, parts));
 }
 
-export async function readTable(db: PrismaClient, id: number): Promise<ComparisonTable | null> {
+export async function readTable(db: PrismaClient, id: number, log: Pick<PriceLog, "error">): Promise<ComparisonTable | null> {
   const comparison = await db.priceComparison.findUnique({
     where: { id }, include: { items: { select: { modelId: true }, orderBy: [{ createdAt: "asc" }, { modelId: "asc" }] } },
   });
   if (!comparison) return null;
   const { items, createdAt, updatedAt, ...head } = comparison;
-  const [sources, rows] = await Promise.all([
-    db.source.findMany({ where: { kind: "competitor" }, select: { code: true, name: true }, orderBy: { code: "asc" } }),
-    readRows(db, items.map((item) => item.modelId), comparison.quantities),
-  ]);
+  const sources = await db.source.findMany({ where: { kind: "competitor" }, select: { code: true, name: true }, orderBy: { code: "asc" } });
+  // As the screen reads the choice (chosenCompetitors in web-erp/src/core/comparison-query.ts): of those still there
+  const competitors = sources.map((source) => source.code).filter((code) => comparison.competitors.includes(code));
+  const rows = await readRows(db, items.map((item) => item.modelId), { ...comparison, competitors }, log);
   return { ...head, createdAt: createdAt.toISOString(), updatedAt: updatedAt.toISOString(), sources, rows };
 }

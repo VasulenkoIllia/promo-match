@@ -111,11 +111,12 @@ export type QuantityPrice = RunPrice | NoPrice;
 // competitor-f's scales run to hundreds of quantities: past so many a cell names the nearest two
 const MAX_LISTED_QUANTITIES = 5;
 
-function ownSteps(quantities: number[], quantity: number): NoPrice {
+// The quantities that have a price, for a cell whose own has none: all of them, or the nearest two of many
+export function pricedQuantities(quantities: number[], quantity: number): { quantities: number[]; isAll: boolean } {
   const priced = [...new Set(quantities)].sort((left, right) => left - right);
-  if (priced.length <= MAX_LISTED_QUANTITIES) return { kind: "own-steps", quantities: priced, isAll: true };
+  if (priced.length <= MAX_LISTED_QUANTITIES) return { quantities: priced, isAll: true };
   const nearest = [priced.findLast((each) => each < quantity), priced.find((each) => each > quantity)];
-  return { kind: "own-steps", quantities: nearest.filter((each) => each !== undefined), isAll: false };
+  return { quantities: nearest.filter((each) => each !== undefined), isAll: false };
 }
 
 // The reasons of a product's variants, of which none has a price, as one: the smallest order, else the largest, else
@@ -128,7 +129,7 @@ function mergedReason(reasons: Exclude<StepAnswer, { kind: "price" }>[], quantit
   const increment = reasons.find((reason) => reason.kind === "increment");
   if (increment) return increment;
   const quantities = reasons.flatMap((reason) => (reason.kind === "own-steps" ? reason.quantities : []));
-  return quantities.length ? ownSteps(quantities, quantity) : { kind: "no-price" };
+  return quantities.length ? { kind: "own-steps", ...pricedQuantities(quantities, quantity) } : { kind: "no-price" };
 }
 
 // The price of a run of a product out of its variants' scales. onlinePercent: the source's discount on an order placed
@@ -155,17 +156,23 @@ export function isDeliveryIncluded(competitor: CompetitorCode | null, terms: Pri
 
 const UNPRINTED_TERMS: readonly PriceTerms[] = ["unprinted-net", "unprinted-print-required"];
 
+// A daily price without printing; false also where the site does not say
+export function isUnprintedPrice(terms: PriceTerms | null): boolean {
+  return terms !== null && UNPRINTED_TERMS.includes(terms);
+}
+
 // The price of the goods alone, as our purchase price is: only such prices are compared with it (owner's decision
 // 2026-12-29); every other holds the printing or the delivery, or may
 export function isGoodsPrice(terms: PriceTerms | null, isWithDelivery: boolean): boolean {
-  return terms !== null && UNPRINTED_TERMS.includes(terms) && !isWithDelivery;
+  return isUnprintedPrice(terms) && !isWithDelivery;
 }
 
 // numeric(12,4) in ten-thousandths: whole numbers, so no float rounding creeps into the difference
 const UNITS = 10_000;
 const AMOUNT_PLACES = 4;
 const PERCENT = 100;
-const units = (amount: string): number => Math.round(Number(amount) * UNITS);
+export const units = (amount: string): number => Math.round(Number(amount) * UNITS);
+export const amountOfUnits = (value: number): string => (value / UNITS).toFixed(AMOUNT_PLACES);
 
 // A competitor's price of the goods (isGoodsPrice) with its difference from the purchase price of the same run
 export function withDifference(offer: QuantityPrice, purchase: QuantityPrice | undefined): QuantityPrice {
@@ -174,6 +181,6 @@ export function withDifference(offer: QuantityPrice, purchase: QuantityPrice | u
   if (offer.currency !== purchase.currency || !base) return offer;
   const difference = units(offer.amount) - base;
   return {
-    ...offer, difference: { amount: (difference / UNITS).toFixed(AMOUNT_PLACES), percent: Math.round((difference / base) * PERCENT) },
+    ...offer, difference: { amount: amountOfUnits(difference), percent: Math.round((difference / base) * PERCENT) },
   };
 }

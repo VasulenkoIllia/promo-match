@@ -10,7 +10,7 @@ import type { ComparisonTable } from "./table.js";
 const DATES = { createdAt: "2026-12-29T10:00:00.000Z", updatedAt: "2026-12-29T10:00:00.000Z" };
 const SUMMARY: ComparisonSummary = { id: 5, name: "Кружки", quantities: [100, 250, 500], products: 0, isArchived: false, ...DATES };
 const TABLE: ComparisonTable = {
-  id: 5, name: "Кружки", quantities: [100, 250, 500], competitors: [], isArchived: false, ...DATES,
+  id: 5, name: "Кружки", quantities: [100, 250, 500], competitors: [], printing: "none", isArchived: false, ...DATES,
   sources: [{ code: "competitor-a", name: "Shop" }], rows: [],
 };
 
@@ -114,14 +114,15 @@ describe("the price comparisons API", () => {
     const { service, calls } = fakeService();
     const response = await send(service, "PATCH", `${PATH}/5`, { quantities: [500, 50], competitors: ["competitor-c"], name: " A  b" });
     expect(response.json()).toEqual(TABLE);
-    expect(calls.changed).toEqual([[5, { quantities: [50, 500], competitors: ["competitor-c"], name: "A b" }]]);
+    await send(service, "PATCH", `${PATH}/5`, { printing: "one_color" });
+    expect(calls.changed).toEqual([[5, { quantities: [50, 500], competitors: ["competitor-c"], name: "A b" }], [5, { printing: "one_color" }]]);
   });
 
   it("refuses a change it cannot take", async () => {
     const { service, calls } = fakeService();
     for (const payload of [
       {}, { quantities: [] }, { quantities: [1, 2, 3, 4, 5, 6] }, { quantities: [100, 100] }, { quantities: [0] }, { quantities: [1.5] },
-      { competitors: ["shop"] }, { name: " " }, { createdAt: "x" },
+      { competitors: ["shop"] }, { printing: "two_colors" }, { printing: null }, { name: " " }, { createdAt: "x" },
     ]) {
       expect([payload, (await send(service, "PATCH", `${PATH}/5`, payload)).statusCode]).toEqual([payload, 400]);
     }

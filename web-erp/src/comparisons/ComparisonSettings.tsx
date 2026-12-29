@@ -7,7 +7,7 @@ import {
   chosenCompetitors, MAX_COMPARISON_NAME_CHARS, MAX_COMPARISON_QUANTITIES, type QuantitiesIssue, toggledCompetitor, typedQuantities,
 } from "@/core/comparison-query";
 import { comparisonErrorOf, piecesText } from "@/core/comparison-text";
-import type { ComparisonChange, ComparisonTable } from "@/core/comparisons-api";
+import { type ComparisonChange, type ComparisonTable, type Printing, PRINTINGS } from "@/core/comparisons-api";
 import type { ErrorText } from "@/core/text";
 import { useWords } from "@/core/words";
 import { ErrorNote } from "@/app/ErrorNote";
@@ -103,11 +103,12 @@ interface PickersProps {
   // Some change is being saved: the next choice would be made from the old one
   isBusy: boolean;
   onCompetitors: (competitors: string[]) => void;
+  onPrinting: (printing: Printing) => void;
 }
 
-// The quantity and the competitors of the whole comparison, as the catalogue's switch of scopes (app/ScopeSwitch.tsx).
-// The quantity is only shown; the competitors chosen are kept with the comparison
-export function ComparisonPickers({ table, quantity, onQuantity, isBusy, onCompetitors }: PickersProps) {
+// The quantity, the printing and the competitors of the whole comparison, as the catalogue's switch of scopes
+// (app/ScopeSwitch.tsx). The quantity is only shown; the printing and the competitors chosen are kept with the comparison
+export function ComparisonPickers({ table, quantity, onQuantity, isBusy, onCompetitors, onPrinting }: PickersProps) {
   const words = useWords();
   const { t } = words;
   const id = useId();
@@ -121,6 +122,20 @@ export function ComparisonPickers({ table, quantity, onQuantity, isBusy, onCompe
             <Button key={each} type="button" variant={each === quantity ? "secondary" : "ghost"} aria-pressed={each === quantity}
               onClick={() => onQuantity(each)}>
               {piecesText(words, each)}
+            </Button>
+          ))}
+        </div>
+      </div>
+      <div className="space-y-1">
+        <p id={`${id}-printing`} className="text-sm font-medium">{t("comparisons.printing")}</p>
+        <div role="group" aria-labelledby={`${id}-printing`} className="flex flex-wrap gap-1">
+          {PRINTINGS.map((each) => (
+            <Button key={each} type="button" variant={each === table.printing ? "secondary" : "ghost"} aria-pressed={each === table.printing}
+              disabled={isBusy} focusableWhenDisabled
+              onClick={() => {
+                if (each !== table.printing) onPrinting(each);
+              }}>
+              {t(`comparisons.printings.${each}`)}
             </Button>
           ))}
         </div>

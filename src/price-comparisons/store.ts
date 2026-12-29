@@ -2,6 +2,7 @@
 // and never deleted. What a comparison shows is read by src/price-comparisons/table.ts.
 import type { PrismaClient } from "../generated/prisma/client.js";
 import { type MatchedModel, readMatches } from "../catalog/matches.js";
+import type { PriceLog } from "../competitors/price-orders.js";
 import { prismaCode } from "../own-products/store.js";
 import { ComparisonFull, ComparisonNotFound } from "./errors.js";
 import type { ComparisonChange, NewComparison } from "./request.js";
@@ -112,13 +113,13 @@ async function remove(db: PrismaClient, comparisonId: number, modelId: number): 
   return count > 0;
 }
 
-export function createPriceComparisonsService(db: PrismaClient): PriceComparisonsService {
+export function createPriceComparisonsService(db: PrismaClient, log: Pick<PriceLog, "error">): PriceComparisonsService {
   return {
     list: (isArchivedShown) => list(db, isArchivedShown),
     async create(input) {
       return summaryOf(await db.priceComparison.create({ data: input, select: SUMMARY }));
     },
-    table: (id) => readTable(db, id),
+    table: (id) => readTable(db, id, log),
     async change(id, change) {
       try {
         await db.priceComparison.update({ where: { id }, data: change, select: { id: true } });

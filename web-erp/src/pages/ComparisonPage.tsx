@@ -76,12 +76,25 @@ function ActionError({ error }: { error: ErrorText }) {
   return <div ref={note}><ErrorNote error={error} /></div>;
 }
 
+// The card of a competitor's product may have collected its prices: once it closes, the table is read again
+function useRecheckAfterCard({ rows }: ComparisonTable, modelId: number | null, onRecheck: () => Promise<void>) {
+  const shown = useRef(modelId);
+  useEffect(() => {
+    const closed = shown.current;
+    shown.current = modelId;
+    if (closed === null || closed === modelId) return;
+    if (rows.some((row) => row.offers.some((offer) => offer.modelId === closed))) void onRecheck();
+  }, [rows, modelId, onRecheck]);
+}
+
 interface ComparisonProps {
   table: ComparisonTable;
   heading: RefObject<HTMLHeadingElement | null>;
   // Throws the call's error
   onChange: (change: ComparisonChange) => Promise<void>;
+  // After a change made here, and in case of one made in a card
   onReread: () => Promise<void>;
+  onRecheck: () => Promise<void>;
 }
 
 function NoProducts() {
@@ -97,9 +110,10 @@ function NoProducts() {
   );
 }
 
-function Comparison({ table, heading, onChange, onReread }: ComparisonProps) {
+function Comparison({ table, heading, onChange, onReread, onRecheck }: ComparisonProps) {
   const { t } = useWords();
   const { view, show, hrefOf, closeModel } = useComparisonAddress(table.quantities);
+  useRecheckAfterCard(table, view.modelId, onRecheck);
   const { isBusy, error, hold, run } = useAction();
   const [isEditing, setIsEditing] = useState(false);
   const section = useRef<HTMLElement>(null);
@@ -168,6 +182,7 @@ function Comparison({ table, heading, onChange, onReread }: ComparisonProps) {
             onQuantity={(quantity) => show({ ...view, quantity })}
             isBusy={isBusy}
             onCompetitors={(competitors) => void run(() => onChange({ competitors }))}
+            onPrinting={(printing) => void run(() => onChange({ printing }))}
           />
           <section ref={section} tabIndex={-1} aria-label={t("comparisons.title")} className="min-w-0 outline-none">
             <ComparisonPrices
@@ -195,7 +210,7 @@ function Comparison({ table, heading, onChange, onReread }: ComparisonProps) {
 function ComparisonLoader({ id }: { id: number }) {
   const { t } = useWords();
   const load = useCallback((signal: AbortSignal) => fetchComparison(id, signal), [id]);
-  const { state, reload, refresh, replace } = useLoad(load);
+  const { state, reload, refresh, recheck, replace } = useLoad(load);
   const heading = usePageHeading(state.kind !== "loading");
   if (state.kind === "loading") return <LoadingFallback className="py-12" label={t("comparisons.loading")} />;
   if (state.kind === "error") {
@@ -211,6 +226,7 @@ function ComparisonLoader({ id }: { id: number }) {
       heading={heading}
       onChange={async (change) => replace(await changeComparison(id, change))}
       onReread={refresh}
+      onRecheck={recheck}
     />
   );
 }

@@ -7,6 +7,7 @@ import { piecesText } from "@/core/comparison-text";
 import type { ComparisonRow, ComparisonTable } from "@/core/comparisons-api";
 import { useWords } from "@/core/words";
 import { OffersCell, ProductCell, PurchaseCell } from "./PriceCells";
+import type { AskedPrice } from "./PrintPrice";
 
 // Narrower than this, a product is a card with its prices one under another, as the kit's own tables do
 const CARDS_BELOW_REM = 40;
@@ -30,20 +31,22 @@ interface PricesProps {
 interface RowsProps extends Omit<PricesProps, "table" | "quantity"> {
   rows: ComparisonRow[];
   columns: Columns;
-  // The place of the quantity among the comparison's
-  index: number;
+  asked: AskedPrice;
 }
+
+// Beside prices with printing the purchase price, which never holds one, says so
+const purchaseKey = ({ printing }: AskedPrice) => (printing === "none" ? "comparisons.purchase" : "comparisons.purchaseUnprinted");
 
 const offersOf = (row: ComparisonRow, code: string) => row.offers.filter((offer) => offer.source.code === code);
 
-function PricesTable({ rows, columns, index, hrefOf, isBusy, onRemove, label }: RowsProps & { label: string }) {
+function PricesTable({ rows, columns, asked, hrefOf, isBusy, onRemove, label }: RowsProps & { label: string }) {
   const { t } = useWords();
   return (
     <Table label={label} aria-label={label}>
       <TableHeader>
         <TableRow>
           <TableHead scope="col" className={FIRST_COLUMN}>{t("comparisons.product")}</TableHead>
-          <TableHead scope="col">{t("comparisons.purchase")}</TableHead>
+          <TableHead scope="col">{t(purchaseKey(asked))}</TableHead>
           {columns.map(({ code, name }) => <TableHead key={code} scope="col">{name}</TableHead>)}
         </TableRow>
       </TableHeader>
@@ -53,9 +56,9 @@ function PricesTable({ rows, columns, index, hrefOf, isBusy, onRemove, label }: 
             <TableHead scope="row" className={`${FIRST_COLUMN} py-2 align-top`}>
               <ProductCell row={row} hrefOf={hrefOf} isBusy={isBusy} onRemove={onRemove} />
             </TableHead>
-            <TableCell className={CELL}><PurchaseCell purchase={row.purchase} index={index} /></TableCell>
+            <TableCell className={CELL}><PurchaseCell purchase={row.purchase} index={asked.index} /></TableCell>
             {columns.map(({ code }) => (
-              <TableCell key={code} className={CELL}><OffersCell offers={offersOf(row, code)} index={index} hrefOf={hrefOf} /></TableCell>
+              <TableCell key={code} className={CELL}><OffersCell offers={offersOf(row, code)} asked={asked} hrefOf={hrefOf} /></TableCell>
             ))}
           </TableRow>
         ))}
@@ -64,7 +67,7 @@ function PricesTable({ rows, columns, index, hrefOf, isBusy, onRemove, label }: 
   );
 }
 
-function PricesCards({ rows, columns, index, hrefOf, isBusy, onRemove, label }: RowsProps & { label: string }) {
+function PricesCards({ rows, columns, asked, hrefOf, isBusy, onRemove, label }: RowsProps & { label: string }) {
   const { t } = useWords();
   return (
     <ul aria-label={label} className="space-y-3">
@@ -77,13 +80,13 @@ function PricesCards({ rows, columns, index, hrefOf, isBusy, onRemove, label }: 
                 <ProductCell row={row} hrefOf={hrefOf} isBusy={isBusy} onRemove={onRemove} />
                 <dl className="divide-y *:space-y-1 *:py-2">
                   <div>
-                    <dt className="text-xs text-muted-foreground">{t("comparisons.purchase")}</dt>
-                    <dd><PurchaseCell purchase={row.purchase} index={index} /></dd>
+                    <dt className="text-xs text-muted-foreground">{t(purchaseKey(asked))}</dt>
+                    <dd><PurchaseCell purchase={row.purchase} index={asked.index} /></dd>
                   </div>
                   {columns.filter((column) => !missing.includes(column)).map(({ code, name }) => (
                     <div key={code}>
                       <dt className="text-xs text-muted-foreground">{name}</dt>
-                      <dd><OffersCell offers={offersOf(row, code)} index={index} hrefOf={hrefOf} /></dd>
+                      <dd><OffersCell offers={offersOf(row, code)} asked={asked} hrefOf={hrefOf} /></dd>
                     </div>
                   ))}
                   {missing.length ? (
@@ -110,8 +113,10 @@ export function ComparisonPrices({ table, quantity, ...rest }: PricesProps) {
   const width = useElementSize(box, "width");
   const { shown, without } = useMemo(() => competitorColumns(table), [table]);
   const pieces = piecesText(words, quantity);
+  const { printing } = table;
   const rows: RowsProps & { label: string } = {
-    ...rest, rows: table.rows, columns: shown, index: table.quantities.indexOf(quantity), label: t("comparisons.tableLabel", { pieces }),
+    ...rest, rows: table.rows, columns: shown, asked: { quantity, index: table.quantities.indexOf(quantity), printing },
+    label: t("comparisons.tableLabel", { pieces, printing: t(`comparisons.printings.${printing}`) }),
   };
   return (
     <div ref={box} className="space-y-3">
@@ -119,7 +124,7 @@ export function ComparisonPrices({ table, quantity, ...rest }: PricesProps) {
       {width === null ? null : width < CARDS_BELOW_REM * remPx() ? <PricesCards {...rows} /> : <PricesTable {...rows} />}
       <div className="max-w-prose space-y-1 text-sm text-muted-foreground">
         {without.length ? <p>{t("comparisons.without", { names: without.map(({ name }) => name).join(", ") })}</p> : null}
-        <p>{t("comparisons.priceHint", { pieces })}</p>
+        <p>{t(printing === "none" ? "comparisons.priceHint" : "comparisons.printHint", { pieces })}</p>
       </div>
     </div>
   );

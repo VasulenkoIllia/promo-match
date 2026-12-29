@@ -122,7 +122,7 @@ export async function startServer(): Promise<void> {
     costs: createCostsService(prisma, SCHEDULE_TIME_ZONE),
     searchSettings: createSearchSettingsService(prisma),
     ownProducts: createOwnProductsService(prisma),
-    priceComparisons: createPriceComparisonsService(prisma),
+    priceComparisons: createPriceComparisonsService(prisma, priceLog),
     grades: createGradesService(prisma),
     suppliers: createSuppliersService(prisma, supplierSettings),
     supplierSettings,
