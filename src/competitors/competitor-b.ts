@@ -65,8 +65,9 @@ function colourNames(data: Row, checks: Checks, example: string): string[] {
   return colour ? checks.records(colour.values, "colour values", example).flatMap((value) => cleanText(value.name) ?? []) : [];
 }
 
-// A number the matching could not read as a GTIN (src/competitors/match.ts), or a placeholder of zeros, is none
-function eanOf(data: Row, checks: Checks, example: string): string | null {
+// A number the matching could not read as a GTIN (src/competitors/match.ts), or a placeholder of zeros, is none.
+// competitor-c's articles too
+export function eanOf(data: Row, checks: Checks, example: string): string | null {
   const ean = cleanText(data.ean);
   if (ean === null || GTIN.test(ean)) return ean;
   checks.add("unreadable EANs", example);

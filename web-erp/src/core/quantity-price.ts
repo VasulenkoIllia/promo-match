@@ -28,8 +28,10 @@ export function stepAt(fromQuantities: number[], quantity: number): number {
 export function priceLadder(variant: ResultVariant): PriceStep[] {
   const first = variant.searchPrice ?? variant.price;
   if (!first || !variant.priceSteps.length) return [];
-  return [{ minQuantity: first.minQuantity, amount: first.amount }, ...variant.priceSteps];
+  return [stepOf(first), ...variant.priceSteps];
 }
+
+const stepOf = ({ minQuantity, amount, online }: PriceStep): PriceStep => ({ minQuantity, amount, ...(online ? { online } : {}) });
 
 // The search's own price object where the run size takes the first step, so a result that does not change stays the same
 export function priceAtQuantity(variant: ResultVariant, quantity: number): ResultVariant["price"] {
@@ -37,7 +39,7 @@ export function priceAtQuantity(variant: ResultVariant, quantity: number): Resul
   const ladder = priceLadder(variant);
   const index = stepAt(ladder.map((step) => step.minQuantity), quantity);
   const step = ladder[index];
-  return first && index && step ? { ...first, amount: step.amount, minQuantity: step.minQuantity } : first ?? null;
+  return first && index && step ? { currency: first.currency, ...stepOf(step) } : first ?? null;
 }
 
 // The result with each variant's price for the run size, the search's own kept for its steps (a result priced again
@@ -120,4 +122,20 @@ export function regularPriceOf(variant: ResultVariant): ResultVariant["price"] {
   const regular = regularPrice ? amountOf(regularPrice) : null;
   if (variant.offer === null || !price || !lot || !regularPrice || shown === null || regular === null || regular <= shown) return null;
   return { amount: regularPrice, currency: price.currency, minQuantity: lot.minQuantity };
+}
+
+// The price of an order placed online where the competitor gives a discount on it, as a price of its own: with a run size
+// its step's, as the price shown is
+export function onlinePriceOf({ price }: Pick<ResultVariant, "price">): ResultVariant["price"] {
+  return price?.online ? { amount: price.online.amount, currency: price.currency, minQuantity: price.minQuantity } : null;
+}
+
+// The variant as if each of its prices were the one ordered online, for its steps; null where the site gives no discount
+export function onlineVariant(variant: ResultVariant): ResultVariant | null {
+  const price = onlinePriceOf(variant);
+  if (!price) return null;
+  return {
+    ...variant, price, searchPrice: variant.searchPrice && onlinePriceOf({ price: variant.searchPrice }),
+    priceSteps: variant.priceSteps.flatMap(({ minQuantity, online }) => (online ? [{ minQuantity, amount: online.amount }] : [])),
+  };
 }

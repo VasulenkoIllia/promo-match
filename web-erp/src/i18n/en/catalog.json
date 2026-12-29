@@ -96,6 +96,7 @@
       "terms": {
         "page-quantity": "per piece with the printing chosen on the page, without VAT, for the quantity the page opens with",
         "unprinted-net": "without printing, without VAT",
+        "unprinted-print-required": "without printing, without VAT; sold with printing only, which is charged on top",
         "print-unknown-net": "without VAT, not known whether printing is included",
         "printed-plus-setup": "with printing, without VAT, print setup charged separately",
         "printed-no-setup": "with printing, without VAT, no print setup charge",

@@ -98,6 +98,19 @@
         "short": "Sun",
         "long": "Sunday"
       }
+    },
+    "online": {
+      "title": "Competitors: discount for ordering online",
+      "hint": "These sites give a discount on an order placed on the site. The collected prices do not include it, so a second price with the discount is shown under the site's own. 0 removes the second price. A new discount works at once and does not affect the search.",
+      "field": "{{name}}, discount, %",
+      "saveOf": "Save the discount of {{name}}",
+      "view": "{{percent, number}}% for ordering online",
+      "off": "The second price is off",
+      "saveErrors": {
+        "400": "The server did not accept the discount. It must be a whole number from 0 to 99.",
+        "403": "Only an administrator can change the discount. Reload the page.",
+        "404": "This competitor was not found. Reload the page."
+      }
     }
   },
   "supplier": {

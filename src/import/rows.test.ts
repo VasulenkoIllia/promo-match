@@ -148,4 +148,13 @@ describe("changedRaw", () => {
     state.raw.set(keyOf("products", "M1"), { hash: rows.raw[0]?.payload_hash ?? "", isActive: true });
     expect(changedRaw(state, rows)).toHaveLength(0);
   });
+
+  it("gives a record and the bytes of its JSON one hash, so a record kept as bytes is not written anew", () => {
+    const payload = { url: "https://a.example/1", data: { name: "Kühltasche", price: "1,20 €" } };
+    const [plain, bytes] = rowsOf({ ...snapshot([]), raw: [
+      { feed: "items", externalId: "1", payload },
+      { feed: "items", externalId: "2", payload: Buffer.from(JSON.stringify(payload)) },
+    ] }).raw;
+    expect(bytes?.payload_hash).toBe(plain?.payload_hash);
+  });
 });

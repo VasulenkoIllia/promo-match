@@ -19,6 +19,7 @@ import { ErrorNote } from "@/app/ErrorNote";
 import { usePageHeading } from "@/app/page-heading";
 import { PATHS } from "@/app/Shell";
 import { useLoad } from "@/app/use-load";
+import { OnlineDiscounts } from "@/suppliers/OnlineDiscounts";
 
 // A cell of a few lines; a line that needs someone's attention has an icon and says so, not a colour alone. The
 // supplier's card (SupplierPage.tsx) shows the same lines
@@ -122,6 +123,7 @@ export function SuppliersPage() {
           <p>{t("suppliers.hints.categories")}</p>
         </div>
       ) : null}
+      <OnlineDiscounts />
     </div>
   );
 }

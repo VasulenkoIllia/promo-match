@@ -4,7 +4,7 @@ import { competitorOffer } from "./matches.js";
 const row = {
   modelId: 7, sourceCode: "competitor-b", sourceName: "Shop B", code: "300001", name: "Kugelschreiber",
   pageUrl: "https://shop-b.example/p", priceAmount: "0.26", priceCurrency: "EUR", priceMinQuantity: 400,
-  priceTerms: "unprinted-net", collectedAt: "2026-11-16T08:00:00.000Z",
+  priceTerms: "unprinted-net", savedDiscount: 0, collectedAt: "2026-11-16T08:00:00.000Z",
 };
 
 describe("competitorOffer", () => {
@@ -14,6 +14,11 @@ describe("competitorOffer", () => {
       pageUrl: "https://shop-b.example/p", price: { amount: "0.26", currency: "EUR", minQuantity: 400 },
       priceTerms: "unprinted-net", collectedAt: "2026-11-16T08:00:00.000Z",
     });
+  });
+
+  it("sets the price of an order placed online beside the site's own", () => {
+    expect(competitorOffer({ ...row, priceAmount: "1.0100", savedDiscount: null }).price)
+      .toEqual({ amount: "1.0100", currency: "EUR", minQuantity: 400, online: { percent: 3, amount: "0.98" } });
   });
 
   it("gives no price when a part of it is missing, and no terms for a source it does not know", () => {

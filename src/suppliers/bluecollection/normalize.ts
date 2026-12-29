@@ -2,11 +2,10 @@
 // one record per index (a model in one colour) with its prices, stock and marking; the model is the index without the
 // colour after its last "-" (02003-03 is 02003 in colour 03). Categories come by id from two lists of their own, the
 // current promotions with their EUR prices from promo-prices.
-import { lessPercent } from "../axpol/normalize.js";
 import {
   Checks, arrivalsInOrder, compareCodes, hasLeftoverEntity, offerOf, recordsByKey, requiredRecords, weightInGrams,
 } from "../checks.js";
-import { BLUECOLLECTION_DISCOUNT_PERCENT } from "../discounts.js";
+import { BLUECOLLECTION_DISCOUNT_PERCENT, lessPercent } from "../discounts.js";
 import { FeedError } from "../errors.js";
 import { cleanText, isRecord, parseDate, parseDecimal, parseInteger, parseUrl, rawRecords, restOf } from "../normalize.js";
 import type {

@@ -26,9 +26,27 @@ export const IN_SCOPE = Prisma.sql`
     WHERE pv.photo_id = p.id AND pv.position < ${PHOTOS_PER_VARIANT} AND v.is_active)`;
 
 // The photos that get a vector and a reduced copy: every active photo of an active model (owner's decision 2026-11-24:
-// all photos of the catalogues, and of every source to come). The search reads those of IN_SCOPE and IN_SEARCH, or all
-// of these with its setting «Усі фото товару» (src/search/settings.ts).
+// all photos of the catalogues), but for the competitors with a limit per model (withinLimit, decision 2026-12-28). The
+// search reads those of IN_SCOPE and IN_SEARCH, or all of these with its setting «Усі фото товару» (src/search/settings.ts).
 export const IN_CATALOGUE = Prisma.sql`p.is_active AND m.is_active`;
+
+// Of the photos in the catalogue, those that get a vector where a source has a limit per model
+// (src/competitors/photos.ts, vectorPhotoLimit): in the order refreshSearchRanks shows them, the first view of each
+// colour, then the second of each, and so on, a photo of no active variant last. One that failed keeps its place: a
+// photo is not replaced by the next each night. A vector made before the limit stays. The whole source is placed at
+// once: 0.7 s for competitor-c's 252 thousand photos, where a subquery per photo took 25 s and one per model up to
+// minutes, by the plan the planner took (2026-12-28).
+function withinLimit(sourceId: number, photosPerModel: number | null): Prisma.Sql {
+  return photosPerModel === null ? Prisma.sql`true` : Prisma.sql`p.id IN (
+    SELECT placed.id FROM (
+      SELECT x.id, row_number() OVER (
+        PARTITION BY x.model_id ORDER BY min(xv.position) NULLS LAST, min(v.sku), x.position, x.id) AS place
+      FROM photo x JOIN product_model xm ON xm.id = x.model_id
+      LEFT JOIN (photo_variant xv JOIN variant v ON v.id = xv.variant_id AND v.is_active) ON xv.photo_id = x.id
+      WHERE xm.source_id = ${sourceId} AND x.is_active
+      GROUP BY x.id
+    ) placed WHERE placed.place <= ${photosPerModel})`;
+}
 
 // Pictures of one model the search compares a query with, the same number for every model and source (decision
 // 2026-10-30). A model ranks by its best photo, so every further picture is one more chance to rank high: a model with
@@ -47,18 +65,20 @@ function hasVectorSql(embeddingModel: string): Prisma.Sql {
 // The next photos of a source with no vector of this model, or with no reduced copy when isThumbs, in id order after
 // afterId. Failed ones only on request.
 export async function nextPhotos(db: PrismaClient, sourceId: number, embeddingModel: string, afterId: number,
-  limit: number, { isRetryFailed, isThumbs }: { isRetryFailed: boolean; isThumbs: boolean }): Promise<PhotoToEmbed[]> {
+  limit: number, { isRetryFailed, isThumbs, photosPerModel }: { isRetryFailed: boolean; isThumbs: boolean; photosPerModel: number | null }):
+  Promise<PhotoToEmbed[]> {
   const hasVector = hasVectorSql(embeddingModel);
   return db.$queryRaw<PhotoToEmbed[]>`
     SELECT p.id, p.url, ${hasVector} AS "hasVector", p.thumb_sha256 IS NOT NULL AS "hasThumb"
     FROM photo p JOIN product_model m ON m.id = p.model_id
     WHERE m.source_id = ${sourceId} AND p.id > ${afterId} AND ${IN_CATALOGUE}
       AND (${isRetryFailed} OR p.status <> 'failed')
-      AND (NOT ${hasVector} OR (${isThumbs} AND p.thumb_sha256 IS NULL))
+      AND (NOT ${hasVector} OR (${isThumbs} AND p.thumb_sha256 IS NULL)) AND ${withinLimit(sourceId, photosPerModel)}
     ORDER BY p.id LIMIT ${limit}`;
 }
 
 export interface PhotoTotals {
+  // Those that get a vector: every photo, or the first of each model where the source has a limit
   inScope: number;
   ready: number;
   failed: number;
@@ -69,7 +89,8 @@ export interface PhotoTotals {
   thumbsFailed: number;
 }
 
-export async function photoTotals(db: PrismaClient, sourceId: number, embeddingModel: string): Promise<PhotoTotals> {
+export async function photoTotals(db: PrismaClient, sourceId: number, embeddingModel: string,
+  photosPerModel: number | null): Promise<PhotoTotals> {
   const [row] = await db.$queryRaw<{
     in_scope: bigint; ready: bigint; failed: bigint; thumbs: bigint; thumbs_pending: bigint; thumbs_failed: bigint;
   }[]>`
@@ -80,7 +101,7 @@ export async function photoTotals(db: PrismaClient, sourceId: number, embeddingM
       count(*) FILTER (WHERE p.thumb_sha256 IS NULL AND p.status = 'failed') AS thumbs_failed
     FROM photo p JOIN product_model m ON m.id = p.model_id
     LEFT JOIN photo_embedding e ON e.photo_id = p.id AND e.embedding_model = ${embeddingModel}
-    WHERE m.source_id = ${sourceId} AND ${IN_CATALOGUE}`;
+    WHERE m.source_id = ${sourceId} AND ${IN_CATALOGUE} AND ${withinLimit(sourceId, photosPerModel)}`;
   const inScope = Number(row?.in_scope ?? 0);
   const ready = Number(row?.ready ?? 0);
   const failed = Number(row?.failed ?? 0);

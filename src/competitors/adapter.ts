@@ -8,6 +8,7 @@ import type { Checks } from "../suppliers/checks.js";
 import type { CatalogSnapshot, FetchContext, ModelInput, NormalizedCatalog, SupplierAdapter } from "../suppliers/types.js";
 import { competitorAModel } from "./competitor-a.js";
 import { competitorBModel } from "./competitor-b.js";
+import { competitorCModel } from "./competitor-c.js";
 import { competitorDModel } from "./competitor-d.js";
 import { competitorEModel } from "./competitor-e.js";
 import { normalizeItems } from "./normalize.js";
@@ -17,6 +18,7 @@ import { COMPETITOR_CODES, type CompetitorCode, envPrefix } from "./supplier-cod
 const COMPETITORS: Record<CompetitorCode, (item: ScrapedItem, checks: Checks) => ModelInput | null> = {
   "competitor-a": competitorAModel,
   "competitor-b": competitorBModel,
+  "competitor-c": competitorCModel,
   "competitor-d": competitorDModel,
   "competitor-e": competitorEModel,
 };

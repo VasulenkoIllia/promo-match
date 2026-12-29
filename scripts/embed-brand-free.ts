@@ -78,7 +78,7 @@ async function main(): Promise<number> {
       }
       if (!budget) continue;
       const job: EmbedJob = {
-        db, provider, budget, sourceId: id, limit: undefined, isRetryFailed: false, signal: controller.signal, secrets,
+        db, provider, budget, sourceId: id, limit: undefined, isRetryFailed: false, photosPerModel: null, signal: controller.signal, secrets,
         fetchPhoto: undefined, storeDir: undefined,
         beforeBatch: () => {
           controller.signal.throwIfAborted();

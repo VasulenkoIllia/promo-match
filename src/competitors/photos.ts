@@ -8,11 +8,20 @@ import { ConfigError } from "../config.js";
 import { RefusedLink } from "../embeddings/image.js";
 import { request, type UrlFetch } from "../suppliers/http.js";
 import { publicHostsOnly } from "../suppliers/public-host.js";
-import { type CompetitorCode, envPrefix } from "./supplier-codes.js";
+import { type CompetitorCode, envPrefix, isCompetitorCode } from "./supplier-codes.js";
 
 // A shop answers its pages and its photos from the same servers: far fewer downloads at once than a supplier's CDN
 // takes (24), about 8 photos a second at half a second each
 export const COMPETITOR_PHOTO_CONCURRENCY = 4;
+
+// The most photos of a product that get a vector and a reduced copy (decision 2026-12-28): the search reads 3 of a
+// product, and all the photos of the new sites together are more than the database's memory holds. null: every photo, as
+// competitor-a's have since before the limit. The other photos keep their links only.
+const VECTOR_PHOTOS_PER_PRODUCT = 5;
+
+export function vectorPhotoLimit(code: string): number | null {
+  return isCompetitorCode(code) && code !== "competitor-a" ? VECTOR_PHOTOS_PER_PRODUCT : null;
+}
 
 // Labels of lower-case letters, digits and hyphens with a dot between them; no scheme, port, user or wildcard
 const LABEL = "[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?";

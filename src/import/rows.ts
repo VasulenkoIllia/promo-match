@@ -31,6 +31,7 @@ export interface StockRow {
   content_hash: string;
 }
 export interface TechniqueRow { code: string; name: unknown; content_hash: string }
+// payload: the record, or its JSON as bytes (src/suppliers/types.ts, RawInput)
 export interface RawRow { feed: string; external_id: string; payload: unknown; payload_hash: string }
 
 export interface ImportRows {
@@ -70,8 +71,9 @@ const MAX_DEACTIVATED_SHARE = 0.2;
 const GUARDED: Entity[] = ["models", "variants", "photos", "prices", "stock"];
 const PERCENT = 100;
 
+// Bytes are JSON already: the same record gives the same hash either way
 function hashOf(value: unknown): string {
-  return createHash("sha256").update(JSON.stringify(value)).digest("hex");
+  return createHash("sha256").update(Buffer.isBuffer(value) ? value : JSON.stringify(value)).digest("hex");
 }
 
 export function keyOf(...parts: (string | number)[]): string {
@@ -149,16 +151,24 @@ export function rowsOf(snapshot: CatalogSnapshot): ImportRows {
 }
 
 // The key of each row as the database's unique index has it
-export function keysOf(rows: ImportRows): Record<Entity, { key: string; hash: string }[]> {
-  return {
-    models: rows.models.map((row) => ({ key: row.code, hash: row.content_hash })),
-    variants: rows.variants.map((row) => ({ key: row.sku, hash: row.content_hash })),
-    photos: rows.photos.map((row) => ({ key: keyOf(row.model_code, row.url), hash: row.content_hash })),
-    prices: rows.prices.map((row) => ({ key: keyOf(row.sku, row.kind, row.min_quantity), hash: row.content_hash })),
-    stock: rows.stock.map((row) => ({ key: row.sku, hash: row.content_hash })),
-    techniques: rows.techniques.map((row) => ({ key: row.code, hash: row.content_hash })),
-    raw: rows.raw.map((row) => ({ key: keyOf(row.feed, row.external_id), hash: row.payload_hash })),
-  };
+interface RowKey {
+  key: string;
+  hash: string;
+}
+
+// Read an entity at a time (planImport): the keys of a large feed's tables together are some 100 MB
+const KEYS: Record<Entity, (rows: ImportRows) => RowKey[]> = {
+  models: (rows) => rows.models.map((row) => ({ key: row.code, hash: row.content_hash })),
+  variants: (rows) => rows.variants.map((row) => ({ key: row.sku, hash: row.content_hash })),
+  photos: (rows) => rows.photos.map((row) => ({ key: keyOf(row.model_code, row.url), hash: row.content_hash })),
+  prices: (rows) => rows.prices.map((row) => ({ key: keyOf(row.sku, row.kind, row.min_quantity), hash: row.content_hash })),
+  stock: (rows) => rows.stock.map((row) => ({ key: row.sku, hash: row.content_hash })),
+  techniques: (rows) => rows.techniques.map((row) => ({ key: row.code, hash: row.content_hash })),
+  raw: (rows) => rows.raw.map((row) => ({ key: keyOf(row.feed, row.external_id), hash: row.payload_hash })),
+};
+
+export function keysOf(entity: Entity, rows: ImportRows): RowKey[] {
+  return KEYS[entity](rows);
 }
 
 // A key met twice in one statement would make Postgres refuse the whole batch ("cannot affect row a second time")

@@ -1,6 +1,7 @@
 // The answer of a search (stage 4): the fused models, best first, each with its supplier, category, the photos that
 // matched (or its cover when only its text did) and its active variants with stock and the primary price. Prices are
 // purchase prices in the supplier's currency (confidential: never in logs, git or dumps).
+import { onlineDiscountOf, type OnlinePrice, withOnlinePrice } from "../competitors/online-discount.js";
 import { type PriceTerms, priceTermsOf } from "../competitors/supplier-codes.js";
 import type { TextLanguage } from "../catalog/shown-texts.js";
 import { thumbUrl } from "../photos/thumbs.js";
@@ -29,6 +30,16 @@ export interface ResultPhoto {
 // A photo as the screen reads it: colorPhotos leaves out the SKUs, a photo of a colour of all sizes names tens of them
 export type ShownPhoto = Pick<ResultPhoto, "id" | "url" | "urlLarge" | "thumbUrl">;
 
+// A price as the screens show it
+export interface ShownPrice {
+  amount: string;
+  currency: string;
+  // From how many pieces the price holds, over 1 where the price list starts at a larger lot
+  minQuantity: number;
+  // Of a competitor that gives a discount on an order placed online: the price less it. Absent for any other
+  online?: OnlinePrice;
+}
+
 export interface ResultVariant {
   sku: string;
   color: string | null;
@@ -39,11 +50,10 @@ export interface ResultVariant {
   // null: the supplier gave no stock for it
   inStock: number | null;
   nextArrival: { date: string | null; quantity: number | null } | null;
-  // minQuantity: from how many pieces the price holds, over 1 where the price list starts at a larger lot
-  price: { amount: string; currency: string; minQuantity: number } | null;
+  price: ShownPrice | null;
   // The price's further steps from larger lots, ascending, in its currency; empty where it does not depend on the
   // quantity or there is no price. The screen picks the step of a run size (owner's decision 2026-12-07)
-  priceSteps: PriceStep[];
+  priceSteps: (PriceStep & Pick<ShownPrice, "online">)[];
   // The supplier's promotion or sale mark; null: none or the supplier does not say
   offer: OfferKind | null;
   // The price without the supplier's promotion, from the price's lot and in its currency; null: none or no price. Blue
@@ -137,10 +147,11 @@ export function cardGroupVariants(fused: FusedModel[], variants: VariantRow[]): 
   });
 }
 
-export function variantOf(row: VariantRow): ResultVariant {
+// onlinePercent: the discount of the variant's source on an order placed online (onlineDiscountOf); null: none
+export function variantOf(row: VariantRow, onlinePercent: number | null): ResultVariant {
   const hasArrival = row.nextArrivalDate !== null || row.nextArrivalQuantity !== null;
   const price = row.price !== null && row.currency !== null && row.priceMinQuantity !== null
-    ? { amount: row.price, currency: row.currency, minQuantity: row.priceMinQuantity }
+    ? withOnlinePrice({ amount: row.price, currency: row.currency, minQuantity: row.priceMinQuantity }, onlinePercent)
     : null;
   return {
     sku: row.sku,
@@ -150,7 +161,7 @@ export function variantOf(row: VariantRow): ResultVariant {
     inStock: row.inStock,
     nextArrival: hasArrival ? { date: row.nextArrivalDate, quantity: row.nextArrivalQuantity } : null,
     price,
-    priceSteps: price ? row.priceSteps : [],
+    priceSteps: price ? row.priceSteps.map((step) => withOnlinePrice(step, onlinePercent)) : [],
     offer: row.offer,
     regularPrice: price ? row.regularPrice : null,
   };
@@ -239,6 +250,7 @@ export function assembleResults(fused: FusedModel[], models: ModelRow[], variant
       id: null, url: model.coverPhotoUrl, urlLarge: null, thumbUrl: thumbUrl(model.coverThumbSha256), similarity: null, skus: [],
     }] : [];
     const rows = rowsByModel.get(model.id) ?? [];
+    const onlinePercent = onlineDiscountOf(model.sourceCode, model.savedDiscount);
     const paged = pagedVariant(rows, entry.matchedCode);
     const colorPhoto = colorCards.photos.first.get(model.id);
     const cardPhotos = withColorFirst(matched.length ? matched : cover,
@@ -264,7 +276,7 @@ export function assembleResults(fused: FusedModel[], models: ModelRow[], variant
       ...pageOf(model, paged),
       photos: shownPhotos(model.sourceKind, cardPhotos),
       colorPhotos: colorFirstPhotos(model.sourceKind, cardPhotos, rows, colorCards.photos.byGroup.get(model.id)),
-      variants: rows.map(variantOf),
+      variants: rows.map((row) => variantOf(row, onlinePercent)),
     });
   }
   return results;

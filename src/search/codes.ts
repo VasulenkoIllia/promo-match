@@ -9,6 +9,9 @@ const CODE_TOKEN = /[A-Za-z0-9](?:[A-Za-z0-9./-]*[A-Za-z0-9])?/g;
 // Digits alone or with - / between: the codes of Macma, Easy Gifts, Makito, Blue Collection and Inspirion (2026-11-05).
 // A dot stays out: no such code has one, and "10.000" or "12.5" are amounts.
 const NUMBER_CODE = /^\d+(?:[-/]\d+)*$/;
+// competitor-c's articles: "500.124143", three digits, a dot and 4 to 6 more (105 231 of its 105 256, 2026-12-28). No
+// amount is written with so many decimals; its 25 articles with fewer read as amounts and stay out.
+const DOTTED_ARTICLE = /^\d{3}\.\d{4,6}$/;
 // A number this long is a code anywhere: the quality sets have none, and it hits a code by chance rarely (2026-11-05)
 const ANYWHERE_DIGITS = 6;
 // A shorter number only when the text is codes alone or a code word stands before it: a third of all 4-digit numbers
@@ -60,6 +63,7 @@ export function codeTokens(text: string): string[] {
 }
 
 function isNumberCode(token: string, isNamed: boolean): boolean {
+  if (DOTTED_ARTICLE.test(token)) return true;
   if (!NUMBER_CODE.test(token)) return false;
   const digits = token.replaceAll(/\D/g, "").length;
   return digits >= ANYWHERE_DIGITS || (isNamed && digits >= NAMED_DIGITS);

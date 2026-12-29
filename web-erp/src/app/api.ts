@@ -22,6 +22,9 @@ import {
 } from "@/core/suppliers-api";
 import { fetchAiCosts as fetchAiCostsCall } from "@/core/costs-api";
 import {
+  fetchOnlineDiscounts as fetchOnlineDiscountsCall, saveOnlineDiscount as saveOnlineDiscountCall,
+} from "@/core/online-discounts-api";
+import {
   fetchProductPrices as fetchProductPricesCall, orderPrices as orderPricesCall, type PriceRequest,
 } from "@/core/prices-api";
 import {
@@ -157,6 +160,8 @@ export const fetchAiCosts = (month: string, signal: AbortSignal) => guarded(() =
 export const fetchSupplierCard = (code: string, signal: AbortSignal) => guarded(() => fetchSupplierCardCall(code, signal));
 export const saveSupplierSettings = (code: string, input: SettingsInput) =>
   guarded(() => saveSupplierSettingsCall(code, input));
+export const fetchOnlineDiscounts = (signal: AbortSignal) => guarded(() => fetchOnlineDiscountsCall(signal));
+export const saveOnlineDiscount = (code: string, percent: number) => guarded(() => saveOnlineDiscountCall(code, percent));
 export const fetchCatalogPage = (body: CatalogBody, signal: AbortSignal) => guarded(() => fetchCatalogPageCall(body, signal));
 export const fetchCatalogModel = (modelId: number, signal: AbortSignal) =>
   guarded(() => fetchCatalogModelCall(modelId, signal));

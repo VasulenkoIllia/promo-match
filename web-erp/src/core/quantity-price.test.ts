@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { ResultVariant, SearchResult } from "./api";
 import {
-  ladderLines, MAX_QUANTITY, parseQuantity, priceAtQuantity, priceLadder, regularPriceOf, stepAt, variantLadder, withQuantityPrices,
+  ladderLines, MAX_QUANTITY, onlinePriceOf, onlineVariant, parseQuantity, priceAtQuantity, priceLadder, regularPriceOf, stepAt, variantLadder, withQuantityPrices,
 } from "./quantity-price";
 import { sortResults } from "./sort";
 
@@ -33,6 +33,24 @@ describe("priceAtQuantity", () => {
       ["1.0000", 1], ["1.0000", 1], ["0.9000", 500], ["0.9000", 500], ["0.8000", 2000], ["0.8000", 2000],
     ]);
     expect(priceAtQuantity(variant({}), 500)?.currency).toBe("EUR");
+  });
+
+  it("takes the step's own price ordered online", () => {
+    const online = (amount: string) => ({ online: { percent: 3, amount } });
+    const discounted = variant({
+      price: { amount: "1.00", currency: "EUR", minQuantity: 1, ...online("0.97") },
+      priceSteps: [{ minQuantity: 500, amount: "0.90", ...online("0.87") }],
+    });
+    expect(priceAtQuantity(discounted, 600)).toEqual({ amount: "0.90", currency: "EUR", minQuantity: 500, ...online("0.87") });
+    expect(onlinePriceOf({ price: priceAtQuantity(discounted, 600) })).toEqual({ amount: "0.87", currency: "EUR", minQuantity: 500 });
+    expect(onlinePriceOf(variant({}))).toBeNull();
+    // Its steps ordered online, the one the run size takes the same as the site's
+    const priced = withQuantityPrices(result([discounted]), 600).variants[0];
+    const steps = priced && onlineVariant(priced);
+    expect(steps && variantLadder(steps, 600)).toEqual({
+      steps: [{ minQuantity: 1, min: 0.97, max: 0.97 }, { minQuantity: 500, min: 0.87, max: 0.87 }], inEffect: 1,
+    });
+    expect(onlineVariant(variant({}))).toBeNull();
   });
 
   it("keeps the first step under the supplier's minimum, and no price stays none", () => {

@@ -30,7 +30,8 @@ function propertyOf(properties: Map<string, string>, names: string[]): string | 
   return names.flatMap((name) => properties.get(name) ?? [])[0] ?? null;
 }
 
-function optionsOf(article: Row, checks: Checks, example: string): Option[] {
+// competitor-c's articles too
+export function optionsOf(article: Row, checks: Checks, example: string): Option[] {
   return checks.records(article.options, "article options", example).flatMap((option) => {
     const label = cleanText(option.label);
     const value = cleanText(option.value);

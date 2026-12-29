@@ -243,7 +243,7 @@ async function readOverviewRows(db: PrismaClient): Promise<OverviewRows> {
       WHERE m.is_active GROUP BY m.source_id`,
     Promise.all(sources.map(async ({ id }) => {
       const [photoCounts, texts] = await Promise.all([
-        photoTotals(db, id, model), readTextPlan({ db, sourceId: id }, model),
+        photoTotals(db, id, model, null), readTextPlan({ db, sourceId: id }, model),
       ]);
       return [id, { photos: photoCounts, texts }] as const;
     })),

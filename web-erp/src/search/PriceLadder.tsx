@@ -3,9 +3,10 @@
 import { Fragment } from "react";
 import type { ResultVariant } from "@/core/api";
 import { type PriceSpan, priceSpans } from "@/core/format";
-import { type LadderLine, ladderLines, regularPriceOf } from "@/core/quantity-price";
+import { type LadderLine, ladderLines, onlineVariant, regularPriceOf, variantLadder } from "@/core/quantity-price";
 import { priceSpanText, priceStepText } from "@/core/text";
 import { useWords } from "@/core/words";
+import { OnlinePriceLine } from "@/catalog/OnlinePriceLine";
 
 const SECONDARY_LINE = "text-xs font-normal text-muted-foreground";
 const PRICE_LINE = "text-destructive-foreground";
@@ -38,6 +39,25 @@ export function PriceLadder({ steps, inEffect, className }: PriceLadderProps) {
   );
 }
 
+// A variant's steps in the table's cell, under them a competitor's steps ordered online
+export function VariantLadder({ variant, quantity }: { variant: ResultVariant; quantity: number | undefined }) {
+  const words = useWords();
+  const ladder = variantLadder(variant, quantity);
+  const online = onlineVariant(variant);
+  const onlineLadder = online && variantLadder(online, quantity);
+  if (!ladder) return null;
+  return (
+    <span className="block min-w-48 whitespace-normal">
+      <PriceLadder {...ladder} />
+      {onlineLadder ? (
+        <span className={`mt-1 block ${SECONDARY_LINE}`}>
+          {words.t("price.onlineSteps", { percent: variant.price?.online?.percent })}{" "}<PriceLadder {...onlineLadder} />
+        </span>
+      ) : null}
+    </span>
+  );
+}
+
 interface CardPricesProps {
   // The card's price spans by currency (core/format.ts, variantSummary)
   prices: PriceSpan[];
@@ -46,23 +66,34 @@ interface CardPricesProps {
   quantity: number | undefined;
 }
 
-// The card's price, under it the regular one where a promotion lowers it, then the steps
+// The card's price, under it a competitor's price ordered online, the regular one where a promotion lowers it, then the
+// steps and a competitor's steps ordered online
 export function CardPrices({ prices, variants, quantity }: CardPricesProps) {
   const words = useWords();
   const regular = priceSpans(variants.map(regularPriceOf));
   const ladders = ladderLines(variants, quantity);
+  const onlineLadders = ladderLines(variants.flatMap((variant) => onlineVariant(variant) ?? []), quantity);
+  const percent = variants.find((variant) => variant.price?.online)?.price?.online?.percent;
   return (
     <>
       {/* Red, for the eye to find it on every card (managers' feedback 2026-12-14); the kit's one red for text */}
       {prices.length ? (
         <p className={PRICE_LINE}>{prices.map((span) => priceSpanText(words, span, quantity)).join("; ")}</p>
       ) : <p>{words.t("results.noPrice")}</p>}
+      <OnlinePriceLine price={variants.map((variant) => variant.price)} />
       {regular.length ? (
         <p className={SECONDARY_LINE}>{words.t("results.regularPrice", { price: regular.map((span) => priceSpanText(words, span)).join("; ") })}</p>
       ) : null}
       {ladders.map((line) => (
         <p key={line.currency} className={SECONDARY_LINE}>
           {/* The price above names its currency only where the card has one */}
+          {prices.length > 1 ? `${line.currency}: ` : null}
+          <PriceLadder steps={line.steps} inEffect={line.inEffect} />
+        </p>
+      ))}
+      {onlineLadders.map((line) => (
+        <p key={line.currency} className={SECONDARY_LINE}>
+          {words.t("price.onlineSteps", { percent })}{" "}
           {prices.length > 1 ? `${line.currency}: ` : null}
           <PriceLadder steps={line.steps} inEffect={line.inEffect} />
         </p>

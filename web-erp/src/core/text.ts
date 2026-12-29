@@ -3,10 +3,10 @@
 // (core/words.ts), nothing here is Ukrainian or English of its own.
 import {
   ApiError, type ApiFailure, type ConditionKey, type ConfidenceLevel, type FeatureCheck, type LinkType, type OfferKind,
-  type OwnProduct, type PriceRange,
+  type OwnProduct, type Price, type PriceRange,
 } from "./api";
-import { amountOf, type CardMatch, type PriceSpan } from "./format";
-import type { StepSpan } from "./quantity-price";
+import { amountOf, type CardMatch, type PriceSpan, priceSpans } from "./format";
+import { onlinePriceOf, type StepSpan } from "./quantity-price";
 import { dayText, type Message, type Words } from "./words";
 
 // The colour groups of the query parse (src/search/query-parse-contract.ts, COLOR_GROUPS), in its order
@@ -63,11 +63,31 @@ export function priceText(
   return joined([amount, piecesText(words, price.minQuantity, price.minQuantity, quantity)]);
 }
 
-export function priceSpanText(words: Words, { min, max, currency, quantity }: PriceSpan, runQuantity?: number): string {
-  const span = min === max
+// The second line under a competitor's price: what the same pieces cost ordered online, without the quantity the line
+// above says; null where the site gives no such discount
+export function onlinePriceText(words: Words, price: Pick<Price, "currency" | "online"> | null): string | null {
+  if (!price?.online) return null;
+  const { percent, amount } = price.online;
+  const value = amountOf(amount);
+  return words.t("price.online", { price: `${value === null ? amount : amountText(words, value)} ${price.currency}`, percent });
+}
+
+// The same of the prices of a model's variants, one span per currency; the percent is their source's, one for all
+export function onlineSpansText(words: Words, prices: (Price | null)[]): string | null {
+  const percent = prices.find((price) => price?.online)?.online?.percent;
+  if (percent === undefined) return null;
+  const spans = priceSpans(prices.map((price) => onlinePriceOf({ price })));
+  return words.t("price.online", { price: spans.map((span) => spanText(words, span)).join("; "), percent });
+}
+
+function spanText(words: Words, { min, max, currency }: Pick<PriceSpan, "min" | "max" | "currency">): string {
+  return min === max
     ? `${amountText(words, min)} ${currency}`
     : words.t("price.span", { min: amountText(words, min), max: amountText(words, max), currency });
-  return joined([span, piecesText(words, quantity.min, quantity.max, runQuantity)]);
+}
+
+export function priceSpanText(words: Words, span: PriceSpan, runQuantity?: number): string {
+  return joined([spanText(words, span), piecesText(words, span.quantity.min, span.quantity.max, runQuantity)]);
 }
 
 export function suggestedPriceText(words: Words, { min, max, currency }: PriceRange): string {

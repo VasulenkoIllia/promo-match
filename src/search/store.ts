@@ -437,6 +437,8 @@ export interface ModelRow {
   seenAt: string | null;
   // The product's own price terms (src/competitors/supplier-codes.ts, priceTermsOf)
   ownPriceTerms: string | null;
+  // The source's source_settings.discount_percent (src/competitors/online-discount.ts, onlineDiscountOf)
+  savedDiscount: number | null;
   code: string;
   // The feed's own id of the model, for its supplier page (src/suppliers/page-url.ts)
   externalId: string | null;
@@ -501,10 +503,10 @@ export async function readModels(db: PrismaClient, modelIds: number[]): Promise<
   return db.$queryRaw<ModelRow[]>`
     SELECT m.id, s.code AS "sourceCode", s.name AS "sourceName", s.kind::text AS "sourceKind",
       m.attributes->>'pageUrl' AS "ownPageUrl", m.attributes->>'seenAt' AS "seenAt",
-      m.attributes->>'priceTerms' AS "ownPriceTerms", m.code, m.external_id AS "externalId",
+      m.attributes->>'priceTerms' AS "ownPriceTerms", ss.discount_percent::integer AS "savedDiscount", m.code, m.external_id AS "externalId",
       ${shownText("m.name")} AS name, ${shownPath("m.category")} AS category, ${shownLanguage("m.name")} AS "textLanguage",
       ${shownPathLanguage("m.category")} AS "categoryLanguage", cover.url AS "coverPhotoUrl", cover.thumb_sha256 AS "coverThumbSha256"
-    FROM product_model m JOIN source s ON s.id = m.source_id
+    FROM product_model m JOIN source s ON s.id = m.source_id LEFT JOIN source_settings ss ON ss.source_id = s.id
     LEFT JOIN LATERAL (
       SELECT p.url, p.thumb_sha256 FROM photo p
       LEFT JOIN LATERAL (SELECT min(pv.position) AS position FROM photo_variant pv JOIN variant v ON v.id = pv.variant_id

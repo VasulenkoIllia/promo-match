@@ -81,9 +81,12 @@ export function supplierAttributes(competitor: PrefixedCompetitor, sku: string |
   return { supplierSku: sku, ...(ref?.source ? { supplierRef: { source: ref.source, code: ref.code } } : {}) };
 }
 
-// The page's link and the record as the service gives it, for the raw records
+// The page's link and the record as the service gives it, for the raw records. As bytes: the parsed records of a feed
+// of 243 MB hold some 290 MB of the heap to the last write, and the worker's heap ends at about 1 GB
 export function rawOf(item: ScrapedItem): RawInput {
-  return { feed: "items", externalId: item.externalId, payload: { url: item.url, data: item.data } };
+  return {
+    feed: "items", externalId: item.externalId, payload: Buffer.from(JSON.stringify({ url: item.url, data: item.data })),
+  };
 }
 
 // The fields of a model every competitor fills the same way

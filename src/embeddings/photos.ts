@@ -65,6 +65,8 @@ export interface EmbedJob {
   // At most this many photos and texts per source (a trial run); undefined for all
   limit: number | undefined;
   isRetryFailed: boolean;
+  // The most photos of a model that get a vector (src/competitors/photos.ts, vectorPhotoLimit); null: all
+  photosPerModel: number | null;
   signal: AbortSignal;
   // Keys and the database password: scrubbed from every error text stored in the database
   secrets: readonly string[];
@@ -254,7 +256,7 @@ export async function embedPhotos(job: EmbedJob, counts: PhotoCounts): Promise<v
     await job.beforeBatch();
     const size = Math.min(PAGE_SIZE, left);
     const page = await nextPhotos(job.db, job.sourceId, job.provider.name, afterId, size,
-      { isRetryFailed: job.isRetryFailed, isThumbs: job.storeDir !== undefined });
+      { isRetryFailed: job.isRetryFailed, isThumbs: job.storeDir !== undefined, photosPerModel: job.photosPerModel });
     const last = page.at(-1);
     if (!last) return;
     afterId = last.id;

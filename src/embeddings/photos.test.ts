@@ -79,7 +79,7 @@ function fakeProvider(maxImagePixels: number): EmbeddingProvider {
 function job(fetchPhoto: UrlFetch, maxImagePixels = geminiProvider("").maxImagePixels): EmbedJob {
   return {
     db: {} as PrismaClient, provider: fakeProvider(maxImagePixels), budget: new Budget(1), sourceId: 1,
-    limit: undefined, isRetryFailed: false, signal: new AbortController().signal, secrets: [],
+    limit: undefined, isRetryFailed: false, photosPerModel: null, signal: new AbortController().signal, secrets: [],
     beforeBatch: () => Promise.resolve(), fetchPhoto, storeDir: undefined,
   };
 }

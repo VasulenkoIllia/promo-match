@@ -216,13 +216,18 @@ function upsertTechniques(db: PrismaClient, sourceId: number, runId: number, bat
     ) ${COUNTS}`;
 }
 
+// A record kept as the bytes of its JSON is read back only for its batch
+function parsedPayload(row: RawRow): RawRow {
+  return Buffer.isBuffer(row.payload) ? { ...row, payload: JSON.parse(row.payload.toString("utf8")) as unknown } : row;
+}
+
 // Only new and changed payloads reach this: an unchanged raw record is not rewritten
 function upsertRaw(db: PrismaClient, sourceId: number, runId: number, batch: RawRow[]) {
   return db.$queryRaw<CountRow[]>`
     WITH upserted AS (
       INSERT INTO raw_record AS t (source_id, feed, external_id, payload, payload_hash, sync_run_id, fetched_at)
       SELECT ${sourceId}, x.feed, x.external_id, x.payload, x.payload_hash, ${runId}, now()
-      FROM jsonb_to_recordset(${jsonParam(batch)}::jsonb) AS x(feed text, external_id text, payload jsonb,
+      FROM jsonb_to_recordset(${jsonParam(batch.map(parsedPayload))}::jsonb) AS x(feed text, external_id text, payload jsonb,
         payload_hash text)
       ON CONFLICT (source_id, feed, external_id) DO UPDATE SET
         payload = excluded.payload, payload_hash = excluded.payload_hash, sync_run_id = excluded.sync_run_id,

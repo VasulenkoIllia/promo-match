@@ -12,6 +12,7 @@ import { capitalized } from "@/core/suppliers-text";
 import { offerName, priceText, stockText } from "@/core/text";
 import { useWords, type Words } from "@/core/words";
 import { FROM_LIST } from "./model-link";
+import { OnlinePriceLine } from "./OnlinePriceLine";
 
 // The reduced copy on this server first, then the supplier's link (through this server where it needs to be)
 export function galleryPhoto(photo: CatalogPhoto & { urlLarge?: string | null }): GalleryPhoto {
@@ -71,7 +72,12 @@ export const CatalogItemCard = memo(function CatalogItemCard({ item, href }: Cat
           <p>{capitalized(t("results.variants", { count: item.variants }))}</p>
         </>
       }
-      prices={itemPriceText(words, item, (price) => t("catalog.from", { price }))}
+      prices={
+        <>
+          {itemPriceText(words, item, (price) => t("catalog.from", { price }))}
+          <OnlinePriceLine price={item.price} />
+        </>
+      }
       badges={<ItemBadges item={item} />}
       actions={
         <Link to={href} state={FROM_LIST} className={buttonVariants({ variant: "outline" })} aria-label={t("catalog.openOf", { name })}>

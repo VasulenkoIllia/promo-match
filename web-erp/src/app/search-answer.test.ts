@@ -91,6 +91,8 @@ describe("isSearchResult", () => {
     ["a collection date that is none", { ...result(), collectedAt: "yesterday" }],
     ["a photo without its address", { ...result(), photos: [{ id: 1, urlLarge: null, thumbUrl: null }] }],
     ["a price of another shape", { ...result(), variants: [{ ...result().variants[0], price: { amount: 2.1 } }] }],
+    ["a price ordered online of another shape",
+      { ...result(), variants: [{ ...result().variants[0], price: { amount: "2.10", currency: "EUR", minQuantity: 1, online: { percent: "3", amount: "2.037" } } }] }],
     ["no price steps", { ...result(), variants: [{ ...result().variants[0], priceSteps: undefined }] }],
     ["a price step of another shape", { ...result(), variants: [{ ...result().variants[0], priceSteps: [{ minQuantity: "500", amount: "1.90" }] }] }],
     ["an unknown confidence", { ...result(), confidence: { percent: 74, level: "sure" } }],

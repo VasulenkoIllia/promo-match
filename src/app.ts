@@ -8,6 +8,8 @@ import {
   type AuthOptions, refuseCrossSite, registerSessionRoutes, registerSignInRoute, requireAdmin, requireUser,
 } from "./auth/routes.js";
 import { registerCatalogRoutes } from "./catalog/routes.js";
+import type { OnlineDiscountService } from "./competitors/online-discount.js";
+import { registerAdminOnlineDiscountRoutes, registerOnlineDiscountRoutes } from "./competitors/online-discount-routes.js";
 import type { PriceOrdersService } from "./competitors/price-orders.js";
 import { registerPriceRoutes } from "./competitors/price-routes.js";
 import type { CostLedger } from "./costs/ledger.js";
@@ -67,6 +69,9 @@ export interface AppOptions {
   catalog?: CatalogService;
   // A competitor's prices collected on request (/api/catalog/models/:modelId/prices); unset, the app has none
   competitorPrices?: PriceOrdersService;
+  // The competitors' discount on an order placed online (/api/competitors/online-discounts, the admin's
+  // /api/admin/competitors/:code/online-discount); unset, the app has neither
+  onlineDiscounts?: OnlineDiscountService;
   // Makito photos through the server (/api/photos/makito), which adds the token; unset, the app has none
   supplierPhotos?: SupplierPhotos;
   // Macma and Easy Gifts photos out of their ZIP archives (/api/photos/promotray); unset, the app has none
@@ -173,7 +178,7 @@ export function buildApp(options: AppOptions = {}): FastifyInstance {
 
   const {
     auth, users, search, searchSettings, ownProducts, grades, suppliers, supplierSettings, catalog, supplierPhotos,
-    archivePhotos, imageServerPhotos, photoStoreDir, costs, competitorPrices,
+    archivePhotos, imageServerPhotos, photoStoreDir, costs, competitorPrices, onlineDiscounts,
   } = options;
   if (auth) {
     app.decorateRequest("user", null);
@@ -198,18 +203,20 @@ export function buildApp(options: AppOptions = {}): FastifyInstance {
       if (suppliers) registerSupplierRoutes(signedIn, suppliers);
       if (catalog) registerCatalogRoutes(signedIn, catalog);
       if (competitorPrices) registerPriceRoutes(signedIn, competitorPrices);
+      if (onlineDiscounts) registerOnlineDiscountRoutes(signedIn, onlineDiscounts);
       if (supplierPhotos) registerPhotoRoutes(signedIn, supplierPhotos);
       if (archivePhotos) registerPhotoRoutes(signedIn, archivePhotos, ARCHIVE_PHOTO_PATH, "macma");
       if (imageServerPhotos) registerPhotoRoutes(signedIn, imageServerPhotos, IMAGE_SERVER_PHOTO_PATH, "easygifts");
       if (photoStoreDir) registerStoredPhotoRoute(signedIn, photoStoreDir);
       // A scope inside it: its hook runs after the session's, and every route there is the admin's alone
-      if (users || searchSettings || supplierSettings || costs) {
+      if (users || searchSettings || supplierSettings || costs || onlineDiscounts) {
         void signedIn.register((admin, _adminOptions, adminDone) => {
           admin.addHook("onRequest", requireAdmin);
           if (users) registerAdminRoutes(admin, users);
           if (searchSettings) registerAdminSettingsRoutes(admin, searchSettings);
           if (supplierSettings) registerAdminSupplierRoutes(admin, supplierSettings);
           if (costs) registerCostRoutes(admin, costs);
+          if (onlineDiscounts) registerAdminOnlineDiscountRoutes(admin, onlineDiscounts);
           adminDone();
         });
       }

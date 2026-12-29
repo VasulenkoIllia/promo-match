@@ -58,13 +58,13 @@ export async function readState(db: PrismaClient, sourceId: number): Promise<Exi
 
 // Throws on a key met twice: Postgres would refuse the batch that holds both
 export function planImport(state: ExistingState, rows: ImportRows): ImportPlan {
-  const keys = keysOf(rows);
   const plan = (entity: Entity) => {
-    const repeated = repeatedKeys(keys[entity]);
+    const keys = keysOf(entity, rows);
+    const repeated = repeatedKeys(keys);
     if (repeated.length) {
       throw new Error(`${entity}: ${repeated.length} keys met twice, e.g. ${repeated.slice(0, 3).join(", ")}`);
     }
-    return planEntity(state[entity], keys[entity]);
+    return planEntity(state[entity], keys);
   };
   return {
     models: plan("models"), variants: plan("variants"), photos: plan("photos"), prices: plan("prices"), stock: plan("stock"),

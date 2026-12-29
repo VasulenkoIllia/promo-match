@@ -9,6 +9,7 @@ import { useWords } from "@/core/words";
 import { fetchModelMatches } from "@/app/api";
 import { ErrorNote } from "@/app/ErrorNote";
 import { useLoad } from "@/app/use-load";
+import { OnlinePriceLine } from "./OnlinePriceLine";
 
 interface ModelMatchesProps {
   modelId: number;
@@ -33,7 +34,10 @@ function OfferItem({ offer }: { offer: CompetitorOffer }) {
         {": "}
         <span lang="de">{name}</span>
       </p>
-      <p className="text-muted-foreground">{details.join(" · ")}</p>
+      <p className="text-muted-foreground">
+        {details.join(" · ")}
+        <OnlinePriceLine price={offer.price} />
+      </p>
       {offer.pageUrl ? (
         <a
           className="relative touch-target text-primary underline-offset-4 hover:underline"

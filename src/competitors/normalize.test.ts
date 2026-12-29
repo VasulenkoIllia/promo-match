@@ -219,7 +219,9 @@ describe("normalizeItems", () => {
     const gone = { ...pageA(), externalId: "2", missingSince: "2026-11-20T00:00:00Z" };
     const catalog = normalizeItems([pageA(), gone], competitorAModel);
     expect(catalog.models.map((model) => model.code)).toEqual(["100001"]);
-    expect(catalog.raw).toEqual([{ feed: "items", externalId: "100001", payload: { url: pageA().url, data: pageA().data } }]);
+    // The record as the bytes of its JSON, out of the heap until its write
+    expect(catalog.raw.map((raw) => ({ ...raw, payload: JSON.parse(String(raw.payload)) as unknown })))
+      .toEqual([{ feed: "items", externalId: "100001", payload: { url: pageA().url, data: pageA().data } }]);
     expect(catalog.fetched).toEqual({ items: 2 });
     expect(catalog.checks).toMatchObject({ "records the service no longer finds": 1 });
   });

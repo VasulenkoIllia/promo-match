@@ -14,7 +14,7 @@ import { ImportStopped } from "./errors.js";
 import { finishRun, findSource, releaseLease, renewLease, startRun, takeLease, upsertSource } from "./lock.js";
 import { changedRaw, emptyState, planImport, readState, readTotals } from "./plan.js";
 import { planLines, snapshotLines, totalLines, writtenLines } from "./report.js";
-import { massDeactivation, rowsOf } from "./rows.js";
+import { type ImportRows, massDeactivation, rowsOf } from "./rows.js";
 import { deactivateMissing, writeRows, type WrittenCounts } from "./write.js";
 
 export interface ImportOptions {
@@ -30,7 +30,7 @@ export interface ImportOptions {
 }
 
 // A run's counts, the translations among them once a competitor's texts were translated
-type RunCounts = Record<string, unknown> & { translations?: TranslationCounts };
+type RunCounts = Record<string, unknown> & { translations?: TranslationCounts; warnings?: string[] };
 
 // The paid translations of a run for the ledger of AI costs, written as the run closes (src/import/lock.ts)
 function runCosts(counts: RunCounts, markup: number): RunCosts {
@@ -65,10 +65,29 @@ async function translated(db: PrismaClient, adapter: SupplierAdapter, snapshot: 
   return result.snapshot;
 }
 
-// counts: the run's, given what was read and planned before the guard can stop it, so a stopped run keeps its checks.
-// renewLease: the import's, while a competitor's texts are translated
+interface CatalogRows {
+  rows: ImportRows;
+  isComplete: boolean;
+}
+
+// Apart from readAndPlan, so the models read end with it: of a feed of 243 MB they hold some 150 MB of the heap, which
+// the database's state and the writes need (measured 2026-12-28, the worker's heap ends at about 1 GB)
+async function readRows(db: PrismaClient, adapter: SupplierAdapter, options: ImportOptions, counts: RunCounts,
+  renewLease?: () => Promise<void>): Promise<CatalogRows> {
+  const { log } = options.context;
+  const code = adapter.source.code;
+  const read = await adapter.fetchCatalog(options.context);
+  for (const line of snapshotLines(code, read)) log(line);
+  const { fetched, checks, examples, warnings, isComplete } = read;
+  Object.assign(counts, { fetched, checks, examples, warnings, isComplete });
+  return { rows: rowsOf(await translated(db, adapter, read, options, counts, renewLease)), isComplete };
+}
+
+// The rows to write, of the raw records only those that changed. counts: the run's, given what was read and planned
+// before the guard can stop it, so a stopped run keeps its checks. renewLease: the import's, while a competitor's texts
+// are translated
 async function readAndPlan(db: PrismaClient, adapter: SupplierAdapter, sourceId: number | null, options: ImportOptions,
-  counts: RunCounts = {}, renewLease?: () => Promise<void>) {
+  counts: RunCounts = {}, renewLease?: () => Promise<void>): Promise<CatalogRows> {
   const { log } = options.context;
   const code = adapter.source.code;
   // The run keeps the percent its prices were made with: the supplier's card shows it beside the setting
@@ -76,23 +95,19 @@ async function readAndPlan(db: PrismaClient, adapter: SupplierAdapter, sourceId:
     log(`${code}: our discount ${adapter.discountPercent}% off the supplier's price`);
     counts.discountPercent = adapter.discountPercent;
   }
-  const read = await adapter.fetchCatalog(options.context);
-  for (const line of snapshotLines(code, read)) log(line);
-  const snapshot = await translated(db, adapter, read, options, counts, renewLease);
-  const rows = rowsOf(snapshot);
+  const { rows, isComplete } = await readRows(db, adapter, options, counts, renewLease);
   const state = sourceId === null ? emptyState() : await readState(db, sourceId);
   const plan = planImport(state, rows);
-  Object.assign(counts, { fetched: snapshot.fetched, checks: snapshot.checks, examples: snapshot.examples,
-    warnings: snapshot.warnings, isComplete: snapshot.isComplete, plan });
+  counts.plan = plan;
   for (const line of planLines(code, plan)) log(line);
   // An incomplete snapshot marks nothing inactive, so its missing rows are no danger
-  const refusal = snapshot.isComplete ? massDeactivation(plan) : undefined;
+  const refusal = isComplete ? massDeactivation(plan) : undefined;
   if (refusal) {
     if (!options.allowMassDeactivation) throw new ImportStopped(`${code}: ${refusal}`);
     log(`${code}: let through by --allow-mass-deactivation: ${refusal}`);
     counts.massDeactivationAllowed = refusal;
   }
-  return { snapshot, rows, state };
+  return { rows: { ...rows, raw: changedRaw(state, rows) }, isComplete };
 }
 
 // A competitor's products paired with our suppliers' models by code or EAN (src/competitors/match.ts). The
@@ -124,15 +139,15 @@ async function importSource(db: PrismaClient, adapter: SupplierAdapter, options:
   try {
     const holder = await takeLease(db, sourceId, runId);
     if (holder) throw new ImportStopped(`${code}: ${holder}`);
-    const { snapshot, rows, state } = await readAndPlan(db, adapter, sourceId, options, counts,
+    const { rows, isComplete } = await readAndPlan(db, adapter, sourceId, options, counts,
       () => renewLease(db, sourceId, runId));
     // Renewed now: reading a catalogue can take minutes
     await renewLease(db, sourceId, runId);
     const written: WrittenCounts = {};
     counts.written = written;
-    await writeRows(db, sourceId, runId, { ...rows, raw: changedRaw(state, rows) }, signal, written);
+    await writeRows(db, sourceId, runId, rows, signal, written);
     signal.throwIfAborted();
-    const deactivated = snapshot.isComplete ? await deactivateMissing(db, sourceId, runId) : undefined;
+    const deactivated = isComplete ? await deactivateMissing(db, sourceId, runId) : undefined;
     await refreshSearchRanks(db, sourceId);
     const totals = await readTotals(db, sourceId);
     for (const line of [...writtenLines(code, written, deactivated), ...totalLines(code, totals)]) log(line);
@@ -140,9 +155,10 @@ async function importSource(db: PrismaClient, adapter: SupplierAdapter, options:
     if (adapter.source.kind === "competitor") counts.matches = await matchCompetitor(db, sourceId, log, code);
     // Written, but a catalogue not read to its end is a failed run: what it no longer has stays active until a
     // complete read, and the exit code says so to whoever runs it
-    if (!snapshot.isComplete) {
+    if (!isComplete) {
+      const { warnings } = counts;
       throw new ImportStopped(`${code}: the catalogue was not read to its end, nothing marked inactive`
-        + ` (${snapshot.warnings.join("; ") || "see the read lines"})`);
+        + ` (${warnings?.join("; ") || "see the read lines"})`);
     }
     await finishRun(db, runId, counts, undefined, { ...runCosts(counts, options.aiCostMarkup), log });
     log(`${code}: done, sync_run ${runId}`);

@@ -1,14 +1,14 @@
 // The supplier's code a competitor writes on its product page, read as our supplier and its code (docs/integrations.md,
 // «Конкуренти», decisions 2026-11-30). Two competitors name a supplier by a prefix of their own: competitor-a
-// "MID::AR1253", competitor-b "036-MO6150"; competitor-d writes the supplier's article alone (partnerRef), competitor-e
-// names no code. Only the prefixes of our suppliers are here; the rest (Toppoint, Giving Europe and others we do not
+// "MID::AR1253", competitor-b "036-MO6150"; competitor-d writes the supplier's article alone (partnerRef), competitor-c
+// and competitor-e name no code. Only the prefixes of our suppliers are here; the rest (Toppoint, Giving Europe and others we do not
 // import) are counted by the import, never guessed. The share of codes found as one of our model codes or SKUs is in the
 // comment: checked against the local catalogue on 2026-11-30, PF Concept's and Stricker's on 2026-12-28.
 // The competitors have neutral codes here: the repository is public, their names are on the server only (decision
 // 2026-11-12, src/competitors/adapter.ts).
 import type { SupplierCode } from "../suppliers/registry.js";
 
-export const COMPETITOR_CODES = ["competitor-a", "competitor-b", "competitor-d", "competitor-e"] as const;
+export const COMPETITOR_CODES = ["competitor-a", "competitor-b", "competitor-c", "competitor-d", "competitor-e"] as const;
 export type CompetitorCode = (typeof COMPETITOR_CODES)[number];
 
 export function isCompetitorCode(value: string): value is CompetitorCode {
@@ -25,20 +25,23 @@ export function envPrefix(code: CompetitorCode): string {
 // - page-quantity: with the printing the page opens with (colour, technique, print colours, position), for the quantity
 //   the page opens with (decision 2026-12-01);
 // - unprinted-net: without printing; print-unknown-net: the site has prices with and without it, and the record does not
-//   say which this one is;
+//   say which this one is; unprinted-print-required: without printing, which is paid on top, and the site sells the
+//   product with printing only;
 // - printed-plus-setup: with printing, the setup paid once on top; printed-no-setup: with printing, and the site charges
 //   no setup; printed-net: with printing, and the record does not say whether a setup is charged;
 // - all-in: with printing, setup and delivery.
 export const PRICE_TERMS = [
-  "page-quantity", "unprinted-net", "print-unknown-net", "printed-plus-setup", "printed-no-setup", "printed-net", "all-in",
+  "page-quantity", "unprinted-net", "unprinted-print-required", "print-unknown-net", "printed-plus-setup", "printed-no-setup",
+  "printed-net", "all-in",
 ] as const;
 export type PriceTerms = (typeof PRICE_TERMS)[number];
 
-// The terms of a product whose record says nothing of its own (attributes.priceTerms, which competitor-b's and
-// competitor-d's adapters write: the terms differ from product to product there)
+// The terms of a product whose record says nothing of its own (attributes.priceTerms, which the adapters of
+// competitor-b, -c and -d write: the terms differ from product to product there)
 const DEFAULT_PRICE_TERMS: Record<CompetitorCode, PriceTerms> = {
   "competitor-a": "page-quantity",
   "competitor-b": "print-unknown-net",
+  "competitor-c": "unprinted-net",
   "competitor-d": "printed-plus-setup",
   "competitor-e": "all-in",
 };

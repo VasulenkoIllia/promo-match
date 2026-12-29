@@ -150,7 +150,9 @@
     "fromPiecesRange": "from {{min, number}} to {{max, number}} pcs",
     "partlyMin": "min. up to {{max, number}} pcs for some variants",
     "min": "min. {{count, number}} pcs",
-    "minRange": "min. from {{min, number}} to {{max, number}} pcs"
+    "minRange": "min. from {{min, number}} to {{max, number}} pcs",
+    "online": "{{price}} with {{percent, number}}% off for ordering online",
+    "onlineSteps": "with {{percent, number}}% off:"
   },
   "results": {
     "heading": "Results",

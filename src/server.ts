@@ -9,6 +9,7 @@ import { createPrisma } from "./db.js";
 import { createCatalogService } from "./catalog/store.js";
 import { scraperAccess } from "./competitors/adapter.js";
 import { CollectionsClient } from "./competitors/collections-api.js";
+import { createOnlineDiscountService } from "./competitors/online-discount.js";
 import { type PriceLog, PriceOrders, PRICES_ON_REQUEST } from "./competitors/price-orders.js";
 import { startPriceTimer } from "./competitors/price-timer.js";
 import { ScraperError } from "./competitors/scraper-api.js";
@@ -125,6 +126,7 @@ export async function startServer(): Promise<void> {
     supplierSettings,
     catalog: createCatalogService(prisma),
     competitorPrices,
+    onlineDiscounts: createOnlineDiscountService(prisma),
     supplierPhotos,
     archivePhotos: createArchivePhotos(new ArchiveReader()),
     ...("photos" in imageServer ? { imageServerPhotos: imageServer.photos } : {}),

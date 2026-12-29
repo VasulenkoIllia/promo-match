@@ -20,6 +20,12 @@ describe("codeTokens", () => {
     expect(codeTokens("ручки 002402 і 56-1101117, сумка 01029-02")).toEqual(["002402", "56-1101117", "01029-02"]);
   });
 
+  it("takes an article of three digits, a dot and 4 to 6 more, and no amount", () => {
+    expect(codeTokens("пляшка 500.124143, 100 шт")).toEqual(["500.124143"]);
+    expect(codeTokens("105.20841 і 130.2113")).toEqual(["105.20841", "130.2113"]);
+    expect(codeTokens("120.000 штук, 100.50 EUR, 1.234.567 шт")).toEqual([]);
+  });
+
   it("takes a number of 4 or 5 digits when the text is codes alone", () => {
     expect(codeTokens("12618")).toEqual(["12618"]);
     expect(codeTokens("0641, 5246; IT3787-09")).toEqual(["0641", "5246", "IT3787-09"]);

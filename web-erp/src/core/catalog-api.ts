@@ -1,7 +1,7 @@
 // The suppliers' catalogue (src/catalog/routes.ts, docs/integrations.md, «Каталог»): the shapes copied from
 // src/catalog/store.ts and request.ts rather than imported. No paid call: a page is a few reads of the database.
 import {
-  call, JSON_HEADERS, type OfferKind, type PriceTerms, type ResultVariant, type SearchFilters, type SourceKind, type SourceScope,
+  call, JSON_HEADERS, type OfferKind, type Price, type PriceTerms, type ResultVariant, type SearchFilters, type SourceKind, type SourceScope,
   type TextLanguage,
 } from "./api";
 
@@ -45,7 +45,7 @@ export interface CatalogItem {
   photo: CatalogPhoto | null;
   variants: number;
   // The lowest primary price of an active variant
-  price: { amount: string; currency: string; minQuantity: number } | null;
+  price: Price | null;
   // The fresh stock of the active variants together; null: none known
   stock: number | null;
   offers: OfferKind[];
@@ -112,7 +112,7 @@ export interface MatchedModel {
 
 export interface CompetitorOffer extends MatchedModel {
   pageUrl: string | null;
-  price: { amount: string; currency: string; minQuantity: number } | null;
+  price: Price | null;
   priceTerms: PriceTerms | null;
   // ISO: when the collection service last saw the competitor's page
   collectedAt: string | null;

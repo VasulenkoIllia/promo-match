@@ -118,6 +118,8 @@ export interface PrintTechniqueInput {
 export interface RawInput {
   feed: string;
   externalId: string;
+  // The record itself, or its JSON as bytes: a feed of hundreds of MB waits for its write outside the heap
+  // (src/competitors/normalize.ts, rawOf)
   payload: unknown;
 }
 

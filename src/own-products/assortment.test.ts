@@ -64,7 +64,7 @@ describe("assembleCard", () => {
   });
 
   it("gives a competitor this code does not know its date, without terms", () => {
-    const card = assembleCard(product, [link(10, "competitor-c")], [], new Map([[10, item(10, "competitor", "competitor-c")]]));
+    const card = assembleCard(product, [link(10, "competitor-z")], [], new Map([[10, item(10, "competitor", "competitor-c")]]));
     expect(card.links.map((each) => [each.priceTerms, each.collectedAt])).toEqual([[null, "2026-11-30T08:00:00Z"]]);
   });
 

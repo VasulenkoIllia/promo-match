@@ -30,11 +30,17 @@ function failedField(value: unknown, checks: readonly Check[]): string | null {
 const isPhoto = (value: unknown) => isObject(value) && isString(value.url) && isStringOrNull(value.urlLarge)
   && isStringOrNull(value.thumbUrl);
 
+// The price of an order placed online, only of a competitor that gives a discount on it
+const isOnlinePrice = (value: unknown) => value === undefined
+  || (isObject(value) && isString(value.amount) && isNumber(value.percent));
+
 const isPrice = (value: unknown) => value === null
-  || (isObject(value) && isString(value.amount) && isString(value.currency) && isNumber(value.minQuantity));
+  || (isObject(value) && isString(value.amount) && isString(value.currency) && isNumber(value.minQuantity)
+    && isOnlinePrice(value.online));
 
 // A further step of the price for a run size (core/quantity-price.ts)
-const isPriceStep = (value: unknown) => isObject(value) && isString(value.amount) && isNumber(value.minQuantity);
+const isPriceStep = (value: unknown) => isObject(value) && isString(value.amount) && isNumber(value.minQuantity)
+  && isOnlinePrice(value.online);
 
 const isVariant = (value: unknown) => isObject(value) && isString(value.sku) && isStringOrNull(value.color)
   && isListOf(value.colorGroups, isString) && isStringOrNull(value.size) && isNumberOrNull(value.inStock)

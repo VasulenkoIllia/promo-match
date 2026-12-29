@@ -152,7 +152,9 @@
     "fromPiecesRange": "від {{min, number}} до {{max, number}} шт.",
     "partlyMin": "у частини варіантів мін. до {{max, number}} шт.",
     "min": "мін. {{count, number}} шт.",
-    "minRange": "мін. від {{min, number}} до {{max, number}} шт."
+    "minRange": "мін. від {{min, number}} до {{max, number}} шт.",
+    "online": "{{price}} зі знижкою {{percent, number}}% за онлайн-замовлення",
+    "onlineSteps": "зі знижкою {{percent, number}}%:"
   },
   "results": {
     "heading": "Результати",

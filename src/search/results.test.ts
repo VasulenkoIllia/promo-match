@@ -8,7 +8,7 @@ import {
 import type { ModelRow, PhotoRow, VariantRow } from "./store.js";
 
 const model = (id: number, coverPhotoUrl: string | null = null, coverThumbSha256: string | null = null): ModelRow => ({
-  id, sourceCode: "axpol", sourceName: "Axpol", sourceKind: "supplier", ownPageUrl: null, seenAt: null, ownPriceTerms: null, code: `M${id}`,
+  id, sourceCode: "axpol", sourceName: "Axpol", sourceKind: "supplier", ownPageUrl: null, seenAt: null, ownPriceTerms: null, savedDiscount: null, code: `M${id}`,
   externalId: null, name: `Mug ${id}`, category: ["DRINKWARE", "mugs"], textLanguage: "en", categoryLanguage: "en",
   coverPhotoUrl, coverThumbSha256,
 });
@@ -86,6 +86,16 @@ describe("assembleResults", () => {
     });
     expect(found?.photos.map((photo) => [photo.url, photo.urlLarge])).toEqual([[`/api/photos/stored/${SHA}.webp`, null]]);
     expect(found?.confidence).toBeNull();
+    // The online price beside every step, for the screen's run size
+    const priced = (savedDiscount: number | null) => assembleResults([{ modelId: 5, score: 0.02, lists: {}, photos: [] }],
+      [{ ...competitor, savedDiscount }], [{ ...variant, modelId: 5 }], [], new Map(), query)[0]?.variants[0];
+    expect(priced(null)?.price).toEqual({ amount: "2.5000", currency: "PLN", minQuantity: 50, online: { percent: 3, amount: "2.43" } });
+    expect(priced(null)?.priceSteps).toEqual([
+      { minQuantity: 100, amount: "2.2000", online: { percent: 3, amount: "2.13" } },
+      { minQuantity: 250, amount: "2.0000", online: { percent: 3, amount: "1.94" } },
+    ]);
+    // The admin turned it off
+    expect(priced(0)?.price).toEqual({ amount: "2.5000", currency: "PLN", minQuantity: 50 });
     expect(shownPhotos("competitor", [{ id: 1, url: "https://shop.example/1.jpg", urlLarge: null, thumbUrl: null, similarity: 0.9, skus: [] }]))
       .toEqual([]);
   });
@@ -184,7 +194,7 @@ describe("colorVariants", () => {
 describe("a colour shown in German (owner's decision 2026-12-08)", () => {
   it("keeps to the English name for the colour groups, which the search's rule reads", () => {
     const rot = { ...variant, color: "rot", groupColor: "red" };
-    expect(variantOf(rot)).toMatchObject({ color: "rot", colorGroups: ["red"] });
+    expect(variantOf(rot, null)).toMatchObject({ color: "rot", colorGroups: ["red"] });
     expect(colorVariants([rot], ["red"])).toEqual([{ id: 105, modelId: 1, sku: "M1-05" }]);
     expect(groupVariants([rot])).toEqual([{ id: 105, modelId: 1, sku: "M1-05", group: "red" }]);
   });

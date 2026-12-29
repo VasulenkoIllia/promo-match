@@ -1,7 +1,8 @@
 import { beforeAll, describe, expect, it } from "vitest";
 import type { FeatureCheck } from "./api";
 import {
-  confidenceText, conditionText, featureCheckText, matchedCodeText, moreFiltersText, ownLinkedText, ownOptionText,
+  confidenceText, conditionText, featureCheckText, matchedCodeText, moreFiltersText, onlinePriceText, onlineSpansText,
+  ownLinkedText, ownOptionText,
   ownProductErrorText, priceSpanText, priceText, resultsSummaryText, searchErrorText, stockText, suggestedPriceText,
 } from "./text";
 import type { Words } from "./words";
@@ -49,6 +50,30 @@ describe("searchErrorText", () => {
     const error = searchErrorText({ kind: "timeout" });
     expect(error.message(uk)).toBe("Не дочекався відповіді сервера. Спробуйте ще раз.");
     expect(error.message(en)).toBe("The server took too long to answer. Try again.");
+  });
+});
+
+describe("onlinePriceText", () => {
+  const price = (amount: string, online: string | null) => ({
+    amount, currency: "EUR", minQuantity: 100, ...(online === null ? {} : { online: { percent: 3, amount: online } }),
+  });
+
+  it("says the price of an order placed online with its percent, without the quantity of the line above", () => {
+    expect(plain(onlinePriceText(uk, price("5.05", "4.90")) ?? "")).toBe("4,90 EUR зі знижкою 3% за онлайн-замовлення");
+    expect(plain(onlinePriceText(en, price("5.05", "4.90")) ?? "")).toBe("4.90 EUR with 3% off for ordering online");
+  });
+
+  it("says nothing of a price without the discount", () => {
+    expect(onlinePriceText(uk, price("5.05", null))).toBeNull();
+    expect(onlinePriceText(uk, null)).toBeNull();
+    expect(onlineSpansText(uk, [price("5.05", null), null])).toBeNull();
+  });
+
+  it("spans the variants' prices, as the line above does", () => {
+    expect(plain(onlineSpansText(uk, [price("5.00", "4.85"), price("6.00", "5.82"), null]) ?? ""))
+      .toContain("5,82 EUR зі знижкою 3% за онлайн-замовлення");
+    expect(plain(onlineSpansText(uk, [price("5.00", "4.85"), price("5.00", "4.85")]) ?? ""))
+      .toBe("4,85 EUR зі знижкою 3% за онлайн-замовлення");
   });
 });
 

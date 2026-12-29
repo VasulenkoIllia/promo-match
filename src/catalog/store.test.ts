@@ -9,7 +9,7 @@ describe("catalogItem", () => {
   const row = {
     modelId: 4, sourceCode: "axpol", sourceName: "Axpol", sourceKind: "supplier" as const, code: "V0001", name: "Pen", category: ["WRITING", "pens"],
     textLanguage: "de" as const, categoryLanguage: "en" as const, isActive: true, photoUrl: "https://cdn.example/1.jpg", thumbSha256: null, variants: 3, stock: 120, offers: ["sale", "promotion"],
-    priceAmount: "0.5500", priceCurrency: "EUR", priceMinQuantity: 1,
+    priceAmount: "0.5500", priceCurrency: "EUR", priceMinQuantity: 1, savedDiscount: 25,
   };
 
   it("gives the lowest price with its lot, the stock and the offers in order", () => {
@@ -18,6 +18,13 @@ describe("catalogItem", () => {
       textLanguage: "de", categoryLanguage: "en", isActive: true, photo: { url: "https://cdn.example/1.jpg", thumbUrl: null }, variants: 3,
       price: { amount: "0.5500", currency: "EUR", minQuantity: 1 }, stock: 120, offers: ["promotion", "sale"],
     });
+  });
+
+  it("sets the online price beside a competitor's own, never beside a supplier's", () => {
+    // 25 is our own discount of the supplier, which its price holds already
+    expect(catalogItem(row).price).not.toHaveProperty("online");
+    expect(catalogItem({ ...row, sourceCode: "competitor-c", sourceKind: "competitor", savedDiscount: null }).price)
+      .toMatchObject({ amount: "0.5500", online: { percent: 3, amount: "0.53" } });
   });
 
   it("shows no price, photo or offers where the model has none", () => {

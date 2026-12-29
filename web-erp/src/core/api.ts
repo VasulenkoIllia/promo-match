@@ -29,7 +29,8 @@ export const SCOPE_KINDS: Record<SourceScope, readonly SourceKind[]> = {
 
 // What a competitor's price holds, by product (src/competitors/supplier-codes.ts, PRICE_TERMS)
 export const PRICE_TERMS = [
-  "page-quantity", "unprinted-net", "print-unknown-net", "printed-plus-setup", "printed-no-setup", "printed-net", "all-in",
+  "page-quantity", "unprinted-net", "unprinted-print-required", "print-unknown-net", "printed-plus-setup", "printed-no-setup",
+  "printed-net", "all-in",
 ] as const;
 export type PriceTerms = (typeof PRICE_TERMS)[number];
 
@@ -163,6 +164,22 @@ interface ResultPhoto {
   thumbUrl: string | null;
 }
 
+// A price as the API gives it (src/search/results.ts, ShownPrice). amount: numeric(12,4) as text, in the source's
+// currency; minQuantity: from how many pieces it holds, over 1 where the price list starts at a larger lot (e.g. Macma)
+export interface Price {
+  amount: string;
+  currency: string;
+  minQuantity: number;
+  // Of a competitor that gives a discount on an order placed online: the price less it, rounded to a cent by the server
+  // (src/competitors/online-discount.ts); absent for any other
+  online?: OnlinePrice;
+}
+
+export interface OnlinePrice {
+  percent: number;
+  amount: string;
+}
+
 export interface ResultVariant {
   sku: string;
   color: string | null;
@@ -174,9 +191,8 @@ export interface ResultVariant {
   inStock: number | null;
   // date: YYYY-MM-DD
   nextArrival: { date: string | null; quantity: number | null } | null;
-  // amount: numeric(12,4) as text, in the supplier's currency (a purchase price); minQuantity: from how many pieces it
-  // holds, over 1 where the supplier's price list starts at a larger lot (e.g. Macma)
-  price: { amount: string; currency: string; minQuantity: number } | null;
+  // A supplier's is a purchase price
+  price: Price | null;
   // The price's further steps from larger lots, ascending, in its currency; empty where it does not depend on the
   // quantity (core/quantity-price.ts)
   priceSteps: PriceStep[];
@@ -190,10 +206,7 @@ export interface ResultVariant {
   searchPrice?: ResultVariant["price"];
 }
 
-export interface PriceStep {
-  minQuantity: number;
-  amount: string;
-}
+export type PriceStep = Pick<Price, "minQuantity" | "amount" | "online">;
 
 export type OfferKind = "promotion" | "sale";
 // In the screens' order: promotion first

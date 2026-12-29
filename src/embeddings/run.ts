@@ -1,7 +1,7 @@
 // The embeddings run of each source in turn (docs/integrations.md, «Ембедінги каталогу»): texts, then photos with their
 // reduced copies, under a lease and a spending limit, logged in sync_run (kind embed). A dry run reads the database and
 // a few photos for their size, prints what a run would send and what it would cost at list prices, and writes nothing.
-import { COMPETITOR_PHOTO_CONCURRENCY, hasPhotoHosts, photoHostsVariable } from "../competitors/photos.js";
+import { COMPETITOR_PHOTO_CONCURRENCY, hasPhotoHosts, photoHostsVariable, vectorPhotoLimit } from "../competitors/photos.js";
 import { isCompetitorCode } from "../competitors/supplier-codes.js";
 import type { RunCosts } from "../costs/ledger.js";
 import type { PrismaClient } from "../generated/prisma/client.js";
@@ -76,6 +76,10 @@ function photoLine(code: string, counts: PhotoCounts): string {
     + ` lost and made again ${counts.lost}; calls ${counts.calls}`;
 }
 
+const limitLine = (code: string, photosPerModel: number): string =>
+  `${code}: vectors of up to ${photosPerModel} photos per product, first of different colours;`
+  + " the rest keep their links only, with no picture on the screen";
+
 function totalsLine(totals: PhotoTotals): string {
   return `photos ${totals.inScope}: ready ${totals.ready}, failed ${totals.failed}, pending ${totals.pending};`
     + ` reduced copies ${totals.thumbs}, to make ${totals.thumbsPending}, failed ${totals.thumbsFailed}`;
@@ -83,9 +87,10 @@ function totalsLine(totals: PhotoTotals): string {
 
 // The mean size of a few photos still to embed (the first ones by id, of any provider); undefined when none was read.
 // The sample only learns sizes, so no provider's pixel bound applies to it
-async function meanPixels(db: PrismaClient, sourceId: number, model: string, options: EmbedOptions,
+async function meanPixels(db: PrismaClient, sourceId: number, model: string, options: EmbedOptions, photosPerModel: number | null,
   fetchPhoto: UrlFetch | undefined): Promise<number | undefined> {
-  const photos = await nextPhotos(db, sourceId, model, 0, SIZE_SAMPLE, { isRetryFailed: options.isRetryFailed, isThumbs: false });
+  const photos = await nextPhotos(db, sourceId, model, 0, SIZE_SAMPLE,
+    { isRetryFailed: options.isRetryFailed, isThumbs: false, photosPerModel });
   const sizes: number[] = [];
   for (const photo of photos) {
     const download = await downloadImage(photo.url, options.context.signal, fetchPhoto, Number.POSITIVE_INFINITY);
@@ -119,14 +124,20 @@ async function planSource(db: PrismaClient, code: string, sourceId: number, opti
   const photosOff = photosOffFor(code);
   if (photosOff) log(`${code}: photos left for later: ${photosOff} is not set`);
   const fetchPhoto = photosOff ? NO_PHOTO_FETCH : photoFetchFor(code, options.context.secrets);
+  const photosPerModel = vectorPhotoLimit(code);
+  if (photosPerModel !== null) log(limitLine(code, photosPerModel));
   let pixels: number | undefined;
   for (const provider of options.providers) {
-    const totals = await photoTotals(db, sourceId, provider.name);
+    const totals = await photoTotals(db, sourceId, provider.name, photosPerModel);
+    if (photosPerModel !== null) {
+      const { inScope } = await photoTotals(db, sourceId, provider.name, null);
+      log(`${code}: ${totals.inScope} of its ${inScope} photos are within the limit`);
+    }
     const plan = await readTextPlan({ db, sourceId }, provider.name);
     const texts = [...plan.created, ...plan.changed].slice(0, options.limit);
     const photos = photosOff ? 0 : Math.min(totals.pending + (options.isRetryFailed ? totals.failed : 0), options.limit ?? Infinity);
     if (pixels === undefined && photos) {
-      pixels = await meanPixels(db, sourceId, provider.name, options, fetchPhoto);
+      pixels = await meanPixels(db, sourceId, provider.name, options, photosPerModel, fetchPhoto);
       if (pixels === undefined) {
         log(`${code}: WARNING no photo of the size sample could be read; priced at ${UNKNOWN_PIXELS / MEGA} Mpx each`);
         pixels = UNKNOWN_PIXELS;
@@ -152,6 +163,8 @@ async function runSource(db: PrismaClient, code: string, sourceId: number, optio
   const runId = await startRun(db, sourceId, "embed", { provider: provider.name });
   const name = leaseName(code);
   const photosOff = photosOffFor(code);
+  const photosPerModel = vectorPhotoLimit(code);
+  if (photosPerModel !== null) log(limitLine(code, photosPerModel));
   const spentBefore = budget.spentUsd;
   const texts = emptyTextCounts();
   const photos = emptyPhotoCounts();
@@ -160,7 +173,7 @@ async function runSource(db: PrismaClient, code: string, sourceId: number, optio
     const holder = await takeWorkerLease(db, name, sourceId, runId);
     if (holder) throw new ImportStopped(`${code}: ${holder}`);
     const job: EmbedJob = {
-      db, provider, budget, sourceId, limit: options.limit, isRetryFailed: options.isRetryFailed, signal, secrets,
+      db, provider, budget, sourceId, limit: options.limit, isRetryFailed: options.isRetryFailed, photosPerModel, signal, secrets,
       fetchPhoto: photosOff ? NO_PHOTO_FETCH : photoFetchFor(code, secrets), storeDir: options.storeDir,
       downloadConcurrency: isCompetitorCode(code) ? COMPETITOR_PHOTO_CONCURRENCY : undefined,
       beforeBatch: async () => {
@@ -180,7 +193,7 @@ async function runSource(db: PrismaClient, code: string, sourceId: number, optio
         + ` of ${usd(budget.limitUsd)}); provider usage ${JSON.stringify({ texts: texts.usage, photos: photos.usage })}`);
       for (const example of [...texts.examples, ...photos.examples]) log(`${code}:   ${example}`);
     }
-    const totals = await photoTotals(db, sourceId, provider.name);
+    const totals = await photoTotals(db, sourceId, provider.name, photosPerModel);
     const plan = await readTextPlan(job, provider.name);
     counts.totals = { photos: totals, texts: { models: plan.total, ready: plan.unchanged } };
     log(`${code}: in the database (${provider.name}): ${totalsLine(totals)}; texts of ${plan.total} models:`

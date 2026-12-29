@@ -1,9 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { Checks } from "../checks.js";
-import { AXPOL_DISCOUNT_PERCENT } from "../discounts.js";
-import {
-  axpolOffer, axpolPrices, axpolStock, lessPercent, normalizeAxpol, splitCode,
-} from "./normalize.js";
+import { axpolOffer, axpolPrices, axpolStock, normalizeAxpol, splitCode } from "./normalize.js";
 
 // Records shaped like Product.List, Stock.List and Printing.List of the smoke test; prices made up
 function product(productId: string, codeErp: string, extra: Record<string, unknown> = {}): Record<string, unknown> {
@@ -50,16 +47,6 @@ describe("splitCode", () => {
     expect(splitCode("symbol")).toEqual({ model: "symbol", color: null, size: null });
     expect(splitCode("P322.A")).toEqual({ model: "P322.A", color: null, size: null });
     expect(splitCode("-5")).toEqual({ model: "-5", color: null, size: null });
-  });
-});
-
-describe("lessPercent", () => {
-  it("takes the percent off on the digits", () => {
-    expect(lessPercent("3.40", AXPOL_DISCOUNT_PERCENT)).toBe("2.55");
-    expect(lessPercent("0.03", AXPOL_DISCOUNT_PERCENT)).toBe("0.0225");
-    expect(lessPercent("162", AXPOL_DISCOUNT_PERCENT)).toBe("121.5");
-    expect(lessPercent("4", AXPOL_DISCOUNT_PERCENT)).toBe("3");
-    expect(lessPercent("0.1", 30)).toBe("0.07");
   });
 });
 

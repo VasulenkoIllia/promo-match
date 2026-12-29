@@ -5,6 +5,7 @@ import type { CatalogItem } from "@/core/catalog-api";
 import { useWords } from "@/core/words";
 import { ItemBadges, itemPriceText } from "./CatalogItemCard";
 import { FROM_LIST } from "./model-link";
+import { PriceWithOnline } from "./OnlinePriceLine";
 
 // The catalogue as a table: the same fields as its cards, the model's name opening its card. In a narrow table the
 // name, the code, the stock and the price stay in the row and the rest goes under it. The order is the page's own
@@ -34,7 +35,7 @@ export function useCatalogColumns(hrefOf: (modelId: number) => string): DataTabl
     },
     {
       id: "price", header: t("catalog.columns.price"), align: "end", minWidth: 12,
-      cell: (item) => itemPriceText(words, item, (price) => price),
+      cell: (item) => <PriceWithOnline price={item.price}>{itemPriceText(words, item, (price) => price)}</PriceWithOnline>,
     },
     { id: "offers", header: t("catalog.columns.offers"), card: "badge", overflow: "wrap", cell: (item) => <ItemBadges item={item} /> },
   ], [words, t, format, hrefOf]);

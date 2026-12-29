@@ -2,10 +2,11 @@
 // filters and a few of its own, and one model's card. A variant filter (stock, price, offer) holds on one variant: a
 // model passes when one of its active variants has the stock, the price and the offer asked for. Prices are purchase
 // prices in the supplier's currency (confidential: never in logs, git or dumps).
+import { onlineDiscountOf, withOnlinePrice } from "../competitors/online-discount.js";
 import { Prisma, type PrismaClient } from "../generated/prisma/client.js";
 import { thumbUrl } from "../photos/thumbs.js";
 import {
-  categoryOf, pagedVariant, resultPhoto, type ResultPhoto, type ResultVariant, shownPhotos, variantOf,
+  categoryOf, pagedVariant, resultPhoto, type ResultPhoto, type ResultVariant, shownPhotos, type ShownPrice, variantOf,
 } from "../search/results.js";
 import { scopeFilters } from "../search/scope.js";
 import { resolveFilters } from "../search/search.js";
@@ -52,8 +53,8 @@ export interface CatalogItem {
   photo: { url: string; thumbUrl: string | null } | null;
   // Active variants
   variants: number;
-  // The lowest primary price of an active variant, from how many pieces it holds
-  price: { amount: string; currency: string; minQuantity: number } | null;
+  // The lowest primary price of an active variant
+  price: ShownPrice | null;
   // The fresh stock of the active variants together; null: none known
   stock: number | null;
   offers: OfferKind[];
@@ -177,6 +178,8 @@ interface ItemRow {
   priceAmount: string | null;
   priceCurrency: string | null;
   priceMinQuantity: number | null;
+  // The source's source_settings.discount_percent (src/competitors/online-discount.ts, onlineDiscountOf)
+  savedDiscount: number | null;
 }
 
 const isOffer = (value: string): value is OfferKind => value === "promotion" || value === "sale";
@@ -204,7 +207,8 @@ export function catalogItem(row: ItemRow): CatalogItem {
     photo: coverOf(row),
     variants: row.variants,
     price: row.priceAmount !== null && row.priceCurrency !== null && row.priceMinQuantity !== null
-      ? { amount: row.priceAmount, currency: row.priceCurrency, minQuantity: row.priceMinQuantity } : null,
+      ? withOnlinePrice({ amount: row.priceAmount, currency: row.priceCurrency, minQuantity: row.priceMinQuantity },
+        onlineDiscountOf(row.sourceCode, row.savedDiscount)) : null,
     stock: row.stock,
     offers: (row.offers ?? []).filter(isOffer).sort(),
   };
@@ -262,8 +266,8 @@ function itemsSql(modelIds: number[], freshRuns: FreshRuns, words: string[]): Pr
       m.is_active AS "isActive", cover.url AS "photoUrl",
       cover.thumb_sha256 AS "thumbSha256",
       agg.variants, agg.stock, agg.offers, low.amount::text AS "priceAmount", low.currency AS "priceCurrency",
-      low.min_quantity AS "priceMinQuantity"
-    FROM product_model m JOIN source s ON s.id = m.source_id
+      low.min_quantity AS "priceMinQuantity", ss.discount_percent::integer AS "savedDiscount"
+    FROM product_model m JOIN source s ON s.id = m.source_id LEFT JOIN source_settings ss ON ss.source_id = s.id
     LEFT JOIN LATERAL (SELECT p.url, p.thumb_sha256 FROM photo p WHERE p.model_id = m.id AND (p.is_active OR NOT m.is_active)
         AND ${SHOWN_PHOTO}
       ORDER BY ${coverOrder(words)} LIMIT 1) cover ON true
@@ -285,6 +289,8 @@ interface ModelRow {
   // A competitor's page and when the collection service last saw it, as it gives them
   ownPageUrl: string | null;
   seenAt: string | null;
+  // The source's source_settings.discount_percent (src/competitors/online-discount.ts, onlineDiscountOf)
+  savedDiscount: number | null;
   code: string;
   // The feed's own id of the model, for its supplier page only (src/suppliers/page-url.ts)
   externalId: string | null;
@@ -313,9 +319,10 @@ async function readModel(db: PrismaClient, modelId: number): Promise<CatalogMode
         m.brand, m.dimensions,
         m.weight_grams::text AS "weightGrams", m.country_of_origin AS "countryOfOrigin", ${CATEGORY} AS category,
         m.attributes->>'pageUrl' AS "ownPageUrl", m.attributes->>'seenAt' AS "seenAt",
-        coalesce(m.print_techniques, '{}') AS "printTechniques", m.is_active AS "isActive", m.first_seen_at AS "firstSeenAt",
+        ss.discount_percent::integer AS "savedDiscount", coalesce(m.print_techniques, '{}') AS "printTechniques", m.is_active AS "isActive", m.first_seen_at AS "firstSeenAt",
         m.deactivated_at AS "deactivatedAt"
-      FROM product_model m JOIN source s ON s.id = m.source_id WHERE m.id = ${modelId}`,
+      FROM product_model m JOIN source s ON s.id = m.source_id LEFT JOIN source_settings ss ON ss.source_id = s.id
+      WHERE m.id = ${modelId}`,
     db.$queryRaw<PhotoRow[]>`
       SELECT p.id, p.url, p.url_large AS "urlLarge", p.thumb_sha256 AS "thumbSha256",
         array(SELECT v.sku FROM photo_variant pv JOIN variant v ON v.id = pv.variant_id
@@ -329,7 +336,10 @@ async function readModel(db: PrismaClient, modelId: number): Promise<CatalogMode
   if (!model) return null;
   const variants = await readVariants(db, [modelId], freshRuns);
   const paged = pagedVariant(variants, undefined);
-  const { sourceCode, sourceName, sourceKind, ownPageUrl, seenAt, externalId, category, firstSeenAt, deactivatedAt, ...rest } = model;
+  const {
+    sourceCode, sourceName, sourceKind, ownPageUrl, seenAt, savedDiscount, externalId, category, firstSeenAt, deactivatedAt, ...rest
+  } = model;
+  const onlinePercent = onlineDiscountOf(sourceCode, savedDiscount);
   return {
     ...rest,
     source: { code: sourceCode, name: sourceName, kind: sourceKind },
@@ -339,7 +349,7 @@ async function readModel(db: PrismaClient, modelId: number): Promise<CatalogMode
     pageUrl: sourceKind === "competitor" ? ownPageUrl : paged ? supplierPageUrl(sourceCode, { code: model.code, externalId }, paged) : null,
     collectedAt: sourceKind === "competitor" ? seenAt : null,
     photos: shownPhotos(sourceKind, photos.map((photo) => resultPhoto(photo, null))),
-    variants: variants.map(variantOf),
+    variants: variants.map((row) => variantOf(row, onlinePercent)),
   };
 }
 

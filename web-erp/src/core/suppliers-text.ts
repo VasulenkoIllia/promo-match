@@ -168,6 +168,12 @@ export function settingsSaveErrorText(failure: ApiFailure): ErrorText {
     : defaultStatusText(status)));
 }
 
+export function onlineDiscountSaveErrorText(failure: ApiFailure): ErrorText {
+  return statusErrorText(failure, (status) => (isOneOf(SAVE_STATUSES, status)
+    ? ({ t }) => t(`suppliers.online.saveErrors.${status}`)
+    : defaultStatusText(status)));
+}
+
 export function supplierCardErrorText(failure: ApiFailure): ErrorText {
   return statusErrorText(failure, (status) => (isOneOf(CARD_STATUSES, status)
     ? ({ t }) => t(`supplier.cardErrors.${status}`)

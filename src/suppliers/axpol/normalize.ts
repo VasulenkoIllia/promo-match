@@ -1,7 +1,7 @@
 // Axpol records in the shared model. One Product.List record is one variant (a colour or a size); splitCode reads
 // its model from CodeERP. Stock and printing join by CodeERP.
 import { Checks, compareCodes, hasLeftoverEntity, offerOf } from "../checks.js";
-import { AXPOL_DISCOUNT_PERCENT } from "../discounts.js";
+import { AXPOL_DISCOUNT_PERCENT, lessPercent } from "../discounts.js";
 import {
   cleanText, isBlank, localized, parseGrams, parseInteger, parseUrl, rawRecords, restOf,
 } from "../normalize.js";
@@ -18,9 +18,6 @@ const CURRENCY = "EUR";
 const LEFT_OUT = ["NetPriceGBP", "CatalogPriceGBP"];
 const FLAG_ON = 1;
 const FLAG_OFF = 0;
-const PERCENT = 100;
-// A percent of an amount has two decimal places more than the amount
-const PERCENT_PLACES = 2;
 const PLAIN_DECIMAL = /^\d+(?:\.\d+)?$/;
 // Fields that become columns or rows, or are left out; the rest of a record goes to the variant's attributes
 const MAPPED = new Set([
@@ -73,15 +70,6 @@ function categoryOf(record: Record<string, unknown>): Record<string, string[]> {
     if (path.length) category[language] = path;
   }
   return category;
-}
-
-// amount × (100 - percent) / 100 on the digits, so no float rounding creeps in: "3.40" less 25% is "2.55"
-export function lessPercent(amount: string, percent: number): string {
-  const [whole = "", fraction = ""] = amount.split(".");
-  const places = fraction.length + PERCENT_PLACES;
-  const digits = (BigInt(`${whole}${fraction}`) * BigInt(PERCENT - percent)).toString().padStart(places + 1, "0");
-  const rest = digits.slice(-places).replace(/0+$/, "");
-  return rest ? `${digits.slice(0, -places)}.${rest}` : digits.slice(0, -places);
 }
 
 // FinalNetPrice is no price but Axpol's mark 1: the net price is final, already a promotion or sale price. Checked on

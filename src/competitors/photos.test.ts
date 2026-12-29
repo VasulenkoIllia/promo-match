@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from "vitest";
 import { ConfigError } from "../config.js";
 import { downloadImage, RefusedLink } from "../embeddings/image.js";
 import type { HttpResult, UrlFetch } from "../suppliers/http.js";
-import { competitorPhotoFetch, hasPhotoHosts, isPhotoPlace, parsePhotoPlaces } from "./photos.js";
+import { competitorPhotoFetch, hasPhotoHosts, isPhotoPlace, parsePhotoPlaces, vectorPhotoLimit } from "./photos.js";
 
 // config.ts reads DATABASE_URL on import; the photo hosts need only its ConfigError
 vi.mock("../config.js", () => ({ ConfigError: class ConfigError extends Error {} }));
@@ -91,5 +91,13 @@ describe("competitorPhotoFetch", () => {
       competitorPhotoFetch("competitor-a", env, fetchUrl));
     expect(download).toEqual({ kind: "failed", error: `elsewhere.example.org is not a photo host ${VARIABLE} names` });
     expect(fetchUrl).not.toHaveBeenCalled();
+  });
+});
+
+describe("vectorPhotoLimit", () => {
+  it("limits every competitor but the first, and no supplier", () => {
+    expect(vectorPhotoLimit("competitor-a")).toBeNull();
+    for (const code of ["competitor-b", "competitor-c", "competitor-d", "competitor-e"]) expect(vectorPhotoLimit(code)).toBe(5);
+    expect(vectorPhotoLimit("axpol")).toBeNull();
   });
 });
