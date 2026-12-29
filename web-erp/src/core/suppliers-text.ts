@@ -158,8 +158,10 @@ export function runTimeText(words: Words, run: RunView): string {
   return duration ? `${at}, ${duration}` : at;
 }
 
-// The statuses the settings' save and the card name in words of their own (i18n supplier.saveErrors, cardErrors)
+// The statuses the settings' save and the card name in words of their own (i18n supplier.saveErrors, cardErrors,
+// suppliers.competitors.saveErrors)
 const SAVE_STATUSES = [400, 403, 404] as const;
+const COMPETITOR_SAVE_STATUSES = [400, 403, 404, 409] as const;
 const CARD_STATUSES = [404] as const;
 
 export function settingsSaveErrorText(failure: ApiFailure): ErrorText {
@@ -171,6 +173,12 @@ export function settingsSaveErrorText(failure: ApiFailure): ErrorText {
 export function onlineDiscountSaveErrorText(failure: ApiFailure): ErrorText {
   return statusErrorText(failure, (status) => (isOneOf(SAVE_STATUSES, status)
     ? ({ t }) => t(`suppliers.online.saveErrors.${status}`)
+    : defaultStatusText(status)));
+}
+
+export function competitorSaveErrorText(failure: ApiFailure): ErrorText {
+  return statusErrorText(failure, (status) => (isOneOf(COMPETITOR_SAVE_STATUSES, status)
+    ? ({ t }) => t(`suppliers.competitors.saveErrors.${status}`)
     : defaultStatusText(status)));
 }
 

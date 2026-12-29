@@ -13,7 +13,7 @@ export async function upsertSource(db: PrismaClient, source: SourceInfo): Promis
   const row = await db.source.upsert({
     where: { code: source.code },
     create: { code: source.code, name: source.name, kind: source.kind },
-    update: { name: source.name },
+    update: source.isNameKept ? {} : { name: source.name },
     select: { id: true },
   });
   return row.id;

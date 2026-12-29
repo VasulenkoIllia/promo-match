@@ -3,14 +3,17 @@
 // --dry-run reads the suppliers and the database and writes nothing; --probe only sends the small reads that find
 // the APIs' limits. Supplier APIs are read only. Without --only the run reads the suppliers whose settings on the card
 // say so for this day and hour (src/suppliers/settings.ts, nightlyPlan), then, from the night run's hour on, the
-// competitors from the collection service while SCRAPER_API_URL is set (src/competitors/adapter.ts); with none of them
-// due it exits with NOTHING_DUE_EXIT_CODE. --only reads that one, paused or not. A job stopped by its configuration
+// competitors whose nightly import is on (src/competitors/settings.ts) from the collection service while SCRAPER_API_URL
+// is set (src/competitors/adapter.ts); with none of them due it exits with NOTHING_DUE_EXIT_CODE. --only reads that one,
+// paused or not. A job stopped by its configuration
 // (ConfigError: a variable missing or wrong) exits with CONFIG_ERROR_EXIT_CODE.
 // WORKER=embed makes the vectors of photos and texts and the photos' reduced copies in PHOTO_STORE_DIR
 // (docs/integrations.md, «Ембедінги каталогу», «Сховище зменшених фото»):
 //   pnpm run embed:catalog [--dry-run] [--only axpol|...|anda|competitor-a|...|competitor-g] [--limit <n>] [--retry-failed]
 // --dry-run prints counts and the cost at list prices and calls no provider; --limit caps photos and texts per source.
-// Without --only: every supplier, then every competitor the database has whose COMPETITOR_<X>_NIGHTLY_EMBED is on.
+// Without --only: every supplier, then every competitor the database has whose nightly vectors are on.
+// WORKER=competitor-settings shows and sets how the competitors are read (src/competitors/settings-command.ts):
+//   pnpm run competitors:settings list | from-env [--dry-run] | set <competitor> [--source <s>] [--photo-hosts <h>] [--name <n>]
 // WORKER=categories writes the shared category list and the sources' mappings from git to the database
 // (docs/integrations.md, «Спільні категорії»): pnpm run categories:sync [--dry-run] [--allow-mass-removal]
 // WORKER=competitor-categories puts the competitors' models in the shared categories, by the supplier's model they are
@@ -31,9 +34,11 @@ import { config, ConfigError } from "./config.js";
 import { createPrisma, databasePassword } from "./db.js";
 import type { PrismaClient } from "./generated/prisma/client.js";
 import { runCategorySync } from "./categories/sync.js";
-import { competitorAdapter, nightlyCompetitors, nightlyEmbedCompetitors } from "./competitors/adapter.js";
+import { competitorAdapter, nightlyCompetitors } from "./competitors/adapter.js";
 import { runCompetitorCategories } from "./competitors/categories.js";
 import { runPhotoMatch } from "./competitors/photo-match.js";
+import { type CompetitorSettingsMap, nightlyEmbedCompetitors, readCompetitorSettings, settingsOf } from "./competitors/settings.js";
+import { runCompetitorSettings } from "./competitors/settings-command.js";
 import { COMPETITOR_CODES, type CompetitorCode, isCompetitorCode } from "./competitors/supplier-codes.js";
 import { translatorFromEnv } from "./competitors/translate.js";
 import { aiCostMarkup } from "./costs/markup.js";
@@ -61,7 +66,8 @@ const NOTHING_DUE_EXIT_CODE = 75;
 // - a job stopped by its configuration before it read anything: the hour's embeddings are left out too, or a variable
 //   missing from .env would make paid runs every hour, as no import run is written to count the day as done. EX_CONFIG
 const CONFIG_ERROR_EXIT_CODE = 78;
-// The competitors' import has no card: every day from the night run's hour on, by the suppliers' rule
+// Every competitor at the same hour, each with a switch of its own (decision 2026-12-29): every day from the night run's
+// hour on, by the suppliers' rule
 const COMPETITOR_SCHEDULE: SourceSchedule = {
   isPaused: false, weekdays: [...ISO_WEEKDAYS], importHour: DEFAULT_IMPORT_HOUR, discountPercent: null,
 };
@@ -84,9 +90,11 @@ function parseOptions(argv: string[]) {
   return { ...values, only };
 }
 
-// --only reads that source, a supplier paused or not, a competitor through the collection service
-function onlyAdapter(code: SupplierCode | CompetitorCode, schedules?: ReadonlyMap<string, SourceSchedule>): SupplierAdapter {
-  return isCompetitorCode(code) ? competitorAdapter(code) : adapterFor(code, schedules?.get(code));
+// --only reads that source whatever its card says of the night: a supplier, or a competitor through the collection service
+async function onlyAdapter(db: PrismaClient, code: SupplierCode | CompetitorCode, schedules: ReadonlyMap<string, SourceSchedule>):
+  Promise<SupplierAdapter> {
+  return isCompetitorCode(code) ? competitorAdapter(code, settingsOf(code, await readCompetitorSettings(db)))
+    : adapterFor(code, schedules.get(code));
 }
 
 // The sources of a run without --only, suppliers then competitors, with a line on those it leaves out and why. A probe
@@ -103,11 +111,11 @@ async function scheduledAdapters(db: PrismaClient, schedules: ReadonlyMap<string
   const skipped = [...suppliers.skipped, ...competitors.skipped].map(({ code, reason }) => `${code} (${reason})`).join(", ");
   const at = clock ? `day ${clock.weekday}, hour ${clock.hour}` : "any day and hour";
   log(`schedule: ${at} in ${SCHEDULE_TIME_ZONE}, due ${due.join(", ") || "none"}${skipped ? `; left out ${skipped}` : ""}`);
-  // A competitor the env does not name stays due all day: the lines on it once a day, at the night run's hour
+  // A competitor turned off stays due all day: the lines on it once a day, at the night run's hour
   const competitorLog = clock === null || clock.hour === DEFAULT_IMPORT_HOUR ? log : () => undefined;
   return [
     ...suppliers.due.filter(isSupplierCode).map((code) => adapterFor(code, schedules.get(code))),
-    ...nightlyCompetitors(competitorLog, (code) => competitors.due.includes(code)),
+    ...nightlyCompetitors(await readCompetitorSettings(db), competitorLog, (code) => competitors.due.includes(code)),
   ];
 }
 
@@ -154,12 +162,12 @@ function parseEmbedOptions(argv: string[]) {
 }
 
 // The sources of an embeddings run: the one --only names, or every supplier and then the competitors the database has
-// whose nightly vectors the env turns on (a server whose import reads no competitor has none, and the run asks for
-// none of their settings)
-async function embedCodes(db: PrismaClient, only: string | undefined, log: (line: string) => void): Promise<string[]> {
+// whose nightly vectors are on
+async function embedCodes(db: PrismaClient, only: string | undefined, competitors: CompetitorSettingsMap,
+  log: (line: string) => void): Promise<string[]> {
   if (only !== undefined) return [only];
   const rows = await db.$queryRaw<{ code: string }[]>`SELECT code FROM source WHERE kind = 'competitor' ORDER BY code`;
-  return [...SUPPLIER_CODES, ...nightlyEmbedCompetitors(rows.map((row) => row.code).filter(isCompetitorCode), log)];
+  return [...SUPPLIER_CODES, ...nightlyEmbedCompetitors(rows.map((row) => row.code), competitors, log)];
 }
 
 // A driver error may quote the connection string, so its password joins the secrets
@@ -185,9 +193,10 @@ async function runEmbedJob(argv: string[], context: FetchContext): Promise<numbe
   const markup = aiCostMarkup();
   const db = openDatabase(context);
   try {
+    const competitors = await readCompetitorSettings(db);
     const isOk = await runEmbeddings(db, {
-      codes: await embedCodes(db, options.only, context.log), isDryRun, limit: options.limit, isRetryFailed: options["retry-failed"], providers, budget,
-      context, storeDir: config.photoStoreDir, aiCostMarkup: markup,
+      codes: await embedCodes(db, options.only, competitors, context.log), competitors, isDryRun, limit: options.limit,
+      isRetryFailed: options["retry-failed"], providers, budget, context, storeDir: config.photoStoreDir, aiCostMarkup: markup,
     });
     return isOk ? 0 : 1;
   } finally {
@@ -195,11 +204,11 @@ async function runEmbedJob(argv: string[], context: FetchContext): Promise<numbe
   }
 }
 
-// A probe of one supplier needs no database: its reads take no discount
+// A probe of one supplier needs no database: its reads take no discount. A competitor's source is a setting there
 async function runImportJob(argv: string[], context: FetchContext): Promise<number> {
   const options = parseOptions(argv);
-  if (options.probe && options.only) {
-    await onlyAdapter(options.only).probe(context);
+  if (options.probe && options.only && isSupplierCode(options.only)) {
+    await adapterFor(options.only).probe(context);
     return 0;
   }
   const markup = aiCostMarkup();
@@ -208,7 +217,7 @@ async function runImportJob(argv: string[], context: FetchContext): Promise<numb
     const schedules = await readSchedules(db);
     // Competitors after the suppliers of the run: their matching pairs them with the suppliers' models just
     // written (a supplier of a later hour gets its new models paired at the competitors' next import)
-    const adapters = options.only ? [onlyAdapter(options.only, schedules)]
+    const adapters = options.only ? [await onlyAdapter(db, options.only, schedules)]
       : await scheduledAdapters(db, schedules, options.probe, context.log);
     if (options.probe) {
       for (const adapter of adapters) await adapter.probe(context);
@@ -288,6 +297,16 @@ async function runUsersJob(argv: string[], context: FetchContext): Promise<numbe
   }
 }
 
+async function runCompetitorSettingsJob(argv: string[], context: FetchContext): Promise<number> {
+  const db = openDatabase(context);
+  try {
+    await runCompetitorSettings(db, argv, context.log);
+    return 0;
+  } finally {
+    await db.$disconnect();
+  }
+}
+
 async function runCostsReportJob(argv: string[], context: FetchContext): Promise<number> {
   const db = openDatabase(context);
   try {
@@ -327,6 +346,7 @@ const JOBS: Record<string, (argv: string[], context: FetchContext) => Promise<nu
   import: runImportJob, embed: runEmbedJob, categories: runCategoriesJob, users: runUsersJob,
   "competitor-categories": runCompetitorCategoriesJob,
   "competitor-photo-match": runPhotoMatchJob,
+  "competitor-settings": runCompetitorSettingsJob,
   "costs-report": runCostsReportJob,
   "costs-payments": runCostsPaymentsJob,
 };

@@ -99,9 +99,44 @@
         "long": "Sunday"
       }
     },
+    "competitors": {
+      "title": "Competitors",
+      "hint": "The nightly import updates the site's products and prices and translates new texts. The nightly vectors let the search find the site's new products. Translation and vectors are paid. A site turned off stays in the catalogue and the search with what was collected before.",
+      "name": "Name",
+      "nameInvalid": "The name must be 1 to 80 characters.",
+      "import": "Nightly import",
+      "importHint": "Every day after 01:17 Kyiv time.",
+      "importNoSource": "The source must be set on the server first.",
+      "importOn": "Nightly import is on",
+      "importOff": "Nightly import is off",
+      "embed": "Nightly vectors",
+      "embedHint": "After each import, for new photos and texts.",
+      "embedOn": "Nightly vectors are on",
+      "embedOff": "Nightly vectors are off",
+      "source": "Source in the collection service",
+      "photoHosts": "Photo addresses",
+      "notSet": "not set",
+      "notConnected": "The site is not connected yet.",
+      "onServer": "This site's settings are still on the server and cannot be changed here.",
+      "saveOf": "Save the settings of {{name}}",
+      "paid": {
+        "import": "The import translates the site's new texts, which is paid: up to {{usd}} per run for all competitors together. If the site was not imported today, a run starts within an hour.",
+        "importOff": "Paid translation is off on the server now, so the import costs nothing. If the site was not imported today, a run starts within an hour.",
+        "embed": "Vectors are paid: up to {{usd}} per run for all suppliers and competitors together. All the site's photos and texts still without vectors are done first.",
+        "embedOff": "No spending limit for vectors is set on the server, so none will be made.",
+        "confirm": "Turn on and save",
+        "cancel": "Cancel"
+      },
+      "saveErrors": {
+        "400": "The server did not accept the settings. Check the name and the site's source.",
+        "403": "Only an administrator can change the settings. Reload the page.",
+        "404": "This site is not set up on the server yet. Reload the page.",
+        "409": "The settings were changed meanwhile. The new ones are shown: check them and save again."
+      }
+    },
     "online": {
-      "title": "Competitors: discount for ordering online",
-      "hint": "These sites give a discount on an order placed on the site. The collected prices do not include it, so a second price with the discount is shown under the site's own. 0 removes the second price. A new discount works at once and does not affect the search.",
+      "title": "Discount for ordering online",
+      "hint": "Some sites give a discount on an order placed on the site. The collected prices do not include it, so a second price with the discount is shown under the site's own. 0 removes the second price. A new discount works at once and does not affect the search.",
       "field": "{{name}}, discount, %",
       "saveOf": "Save the discount of {{name}}",
       "view": "{{percent, number}}% for ordering online",

@@ -15,6 +15,8 @@ import { join } from "node:path";
 import { parseArgs } from "node:util";
 import Anthropic from "@anthropic-ai/sdk";
 import { config, ConfigError } from "../src/config.js";
+import { readCompetitorSettings, settingsOf } from "../src/competitors/settings.js";
+import { isCompetitorCode } from "../src/competitors/supplier-codes.js";
 import { createPrisma, databasePassword } from "../src/db.js";
 import { Budget, BudgetReached, mapSettled } from "../src/embeddings/batch.js";
 import { downloadImage } from "../src/embeddings/image.js";
@@ -358,7 +360,9 @@ async function main(): Promise<void> {
     const apiKey = process.env.ANTHROPIC_API_KEY;
     if (!apiKey) throw new ConfigError("ANTHROPIC_API_KEY is not set");
     // Every source's fetch before the first paid call: a missing Makito key stops the run with nothing spent
-    const fetchers = new Map([...bySource.keys()].map((source) => [source, photoFetchFor(source, secrets)]));
+    const competitors = await readCompetitorSettings(db);
+    const photoHostsOf = (source: string) => (isCompetitorCode(source) ? settingsOf(source, competitors).photoHosts : null);
+    const fetchers = new Map([...bySource.keys()].map((source) => [source, photoFetchFor(source, secrets, photoHostsOf(source))]));
     // The address is set here, as for the parser: a proxy of the shell would get the key
     const client = new Anthropic({ apiKey, baseURL: API_URL, logLevel: "off", maxRetries: 2 });
     const drawn = new Map(DRAWN_KINDS.map((kind) => [kind, new Map<string, IndependentCase[]>()]));

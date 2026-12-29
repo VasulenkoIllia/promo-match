@@ -91,8 +91,9 @@ export function makitoCredentials(): Credentials {
 
 // How the embeddings fetch a source's photos: Makito's answer 401 without its token, those of Macma and Easy Gifts are
 // entries of a ZIP archive (Easy Gifts' others on its image server, with the login), a competitor's come from its own
-// photo hosts only, the others are public. Built for that source only, so a run of another one needs no Makito keys.
-export function photoFetchFor(code: string, secrets: string[]): UrlFetch | undefined {
+// photo hosts only (photoHosts, of its settings), the others are public. Built for that source only, so a run of another
+// one needs no Makito keys.
+export function photoFetchFor(code: string, secrets: string[], photoHosts: string | null = null): UrlFetch | undefined {
   if (code === "macma") return archivePhotoFetch(new ArchiveReader());
   if (code === "easygifts") {
     const archive = archivePhotoFetch(new ArchiveReader());
@@ -102,6 +103,6 @@ export function photoFetchFor(code: string, secrets: string[]): UrlFetch | undef
     secrets.push(...login.secrets);
     return imageServerPhotoFetch(login, archive);
   }
-  if (isCompetitorCode(code)) return competitorPhotoFetch(code);
+  if (isCompetitorCode(code)) return competitorPhotoFetch(code, photoHosts);
   return code === "makito" ? makitoPhotoFetch(new MakitoSession(makitoCredentials(), secrets)) : undefined;
 }

@@ -7,12 +7,14 @@ import { createAuthService } from "./auth/store.js";
 import { config, ConfigError } from "./config.js";
 import { createPrisma } from "./db.js";
 import { createCatalogService } from "./catalog/store.js";
-import { type PricesAccess, pricesAccess } from "./competitors/adapter.js";
+import { pricesAccess } from "./competitors/adapter.js";
 import { CollectionsClient } from "./competitors/collections-api.js";
 import { createOnlineDiscountService } from "./competitors/online-discount.js";
-import { type PriceCollector, type PriceLog, PriceOrders } from "./competitors/price-orders.js";
+import { type CollectedSources, type PriceCollector, type PriceLog, PriceOrders } from "./competitors/price-orders.js";
 import { startPriceTimer } from "./competitors/price-timer.js";
 import { ScraperError } from "./competitors/scraper-api.js";
+import { namedSources, readCompetitorSettings } from "./competitors/settings.js";
+import { createCompetitorSettingsService, runLimitsFromEnv } from "./competitors/settings-service.js";
 import { createCostLedger } from "./costs/ledger.js";
 import { aiCostMarkup } from "./costs/markup.js";
 import { createCostsService } from "./costs/store.js";
@@ -64,13 +66,26 @@ function imageServerPhotos(): { photos: SupplierPhotos } | { offReason: string; 
 
 // The competitors' prices on request; without the collection service's address or key, or with a broken address, the cards
 // show the prices collected before and offer no new collection, and so does a competitor without its source
-function priceCollector(signal: AbortSignal): { collector: PriceCollector; access: PricesAccess } | { offReason: string } {
+function priceCollector(signal: AbortSignal, sources: () => Promise<CollectedSources>): { collector: PriceCollector } | { offReason: string } {
   try {
     const access = pricesAccess();
-    return { collector: { client: new CollectionsClient(access.baseUrl, access.apiKey, signal), sources: access.sources }, access };
+    return { collector: { client: new CollectionsClient(access.baseUrl, access.apiKey, signal), sources } };
   } catch (error) {
     if (error instanceof ConfigError || error instanceof ScraperError) return { offReason: error.message };
     throw error;
+  }
+}
+
+// Which competitors' prices can be asked for, once at the start; their settings may change while the app runs
+async function logCollectedSources(prisma: ReturnType<typeof createPrisma>, log: PriceLog): Promise<void> {
+  try {
+    const { sources, broken } = namedSources(await readCompetitorSettings(prisma));
+    const codes = Object.keys(sources).join(", ");
+    if (codes) log.info({}, `competitor prices on request: ${codes}`);
+    else log.warn({}, "competitor prices on request off: no competitor has a source of the collection service");
+    if (broken.length) log.error({}, `competitor prices on request off for ${broken.join(", ")}: not a source name of the collection service`);
+  } catch (error) {
+    log.error({ err: error }, "competitor prices on request: the competitors' settings were not read");
   }
 }
 
@@ -99,7 +114,7 @@ export async function startServer(): Promise<void> {
   const searchJournal = createSearchJournal(journalWriter(prisma));
   const supplierSettings = createSupplierSettingsService(prisma);
   const closing = new AbortController();
-  const collections = priceCollector(closing.signal);
+  const collections = priceCollector(closing.signal, async () => namedSources(await readCompetitorSettings(prisma)).sources);
   const priceLog: PriceLog = {
     info: (fields, message) => app.log.info(fields, message),
     warn: (fields, message) => app.log.warn(fields, message),
@@ -127,6 +142,7 @@ export async function startServer(): Promise<void> {
     catalog: createCatalogService(prisma),
     competitorPrices,
     onlineDiscounts: createOnlineDiscountService(prisma),
+    competitorSettings: createCompetitorSettingsService(prisma, runLimitsFromEnv(markup)),
     supplierPhotos,
     archivePhotos: createArchivePhotos(new ArchiveReader()),
     ...("photos" in imageServer ? { imageServerPhotos: imageServer.photos } : {}),
@@ -142,13 +158,7 @@ export async function startServer(): Promise<void> {
     app.log.warn("query parse off: ANTHROPIC_API_KEY is not set, the search embeds a text not read before as it is");
   }
   if ("offReason" in collections) app.log.warn(`competitor prices on request off: ${collections.offReason}`);
-  else {
-    const { sources, broken } = collections.access;
-    const codes = Object.keys(sources).join(", ");
-    if (codes) app.log.info(`competitor prices on request: ${codes}`);
-    else app.log.warn("competitor prices on request off: no COMPETITOR_<X>_SOURCE is set");
-    if (broken.length) app.log.error(`competitor prices on request off for ${broken.join(", ")}: not a source name of the collection service`);
-  }
+  else void logCollectedSources(prisma, priceLog);
   const priceTimer = startPriceTimer(competitorPrices, priceLog);
   // Before the requests under way are waited for: a call to a collection service that hangs would outlast the shutdown.
   // The order goes on there, and the next start reads it

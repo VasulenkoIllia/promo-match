@@ -3,7 +3,7 @@ import { type CompetitorPriceOrder, type CompetitorPriceSnapshot, Prisma, type P
 import { type Collection, collectionOf, CollectionRefused, type CollectionsClient, CollectionUnavailable, snapshotOf } from "./collections-api.js";
 import { choicesAnswer, collectionAnswer, doneAnswer, gridAnswer, snapshotAnswer, SOURCE } from "./price-fixture.js";
 import { GridTooLarge } from "./price-grid.js";
-import { type PriceCollector, PriceOrders } from "./price-orders.js";
+import { type CollectedSources, PriceOrders } from "./price-orders.js";
 import { PriceRequestError } from "./price-request.js";
 import { ScraperError } from "./scraper-api.js";
 
@@ -16,7 +16,7 @@ const PRODUCT = {
 };
 // What the service knows the product by
 const ORDERED = { code: "1000001", externalId: null, source: { code: "competitor-a" } };
-const SOURCES: PriceCollector["sources"] = { "competitor-a": SOURCE, "competitor-c": "source-c", "competitor-d": "source-d" };
+const SOURCES: CollectedSources = { "competitor-a": SOURCE, "competitor-c": "source-c", "competitor-d": "source-d" };
 
 // The two tables in memory, with the rules the migration puts on them: one open order a product, one snapshot a moment
 function fakeDb(clock: { ms: number }, product: object | null = PRODUCT, ordered: object = ORDERED) {
@@ -70,20 +70,23 @@ const log = { info: vi.fn(), warn: vi.fn(), error: vi.fn() };
 beforeEach(() => vi.clearAllMocks());
 
 function setUp({ product, ordered, sources = SOURCES, hasClient = true }: {
-  product?: object | null; ordered?: object; sources?: PriceCollector["sources"]; hasClient?: boolean;
+  product?: object | null; ordered?: object; sources?: CollectedSources; hasClient?: boolean;
 } = {}) {
   const clock = { ms: START_MS };
   const tables = fakeDb(clock, product, ordered);
+  // The competitors' settings, which may change while the app runs
+  let named = sources;
+  const setSources = (changed: CollectedSources) => { named = changed; };
   const client = {
     onDemandSources: vi.fn(() => Promise.resolve(new Set(Object.values(sources)))),
     order: vi.fn<CollectionsClient["order"]>(() => Promise.resolve(collectionOf(collectionAnswer()))),
     collection: vi.fn<CollectionsClient["collection"]>(() => Promise.resolve(collectionOf(collectionAnswer()))),
     snapshot: vi.fn<CollectionsClient["snapshot"]>(() => Promise.resolve(snapshotOf(snapshotAnswer()))),
   };
-  const service = new PriceOrders(tables.db, hasClient ? { client: client as unknown as CollectionsClient, sources } : undefined, log, () => clock.ms);
+  const service = new PriceOrders(tables.db, hasClient ? { client: client as unknown as CollectionsClient, sources: () => Promise.resolve(named) } : undefined, log, () => clock.ms);
   // Past the seconds the tabs share a read of the service for
   const later = (ms = 5_000) => { clock.ms += ms; };
-  return { ...tables, client, service, later };
+  return { ...tables, client, service, later, setSources };
 }
 
 const done = (target: object = {}): Collection => collectionOf(doneAnswer({ ...target }));
@@ -340,7 +343,7 @@ describe("the service", () => {
     }));
     vi.spyOn(db.competitorPriceOrder, "findMany").mockResolvedValue(open);
     const client = { collection: vi.fn(() => Promise.resolve(done())), snapshot: vi.fn(() => Promise.resolve(snapshotOf(snapshotAnswer()))) };
-    const orders = new PriceOrders(db, { client: client as unknown as CollectionsClient, sources: SOURCES }, log, () => START_MS);
+    const orders = new PriceOrders(db, { client: client as unknown as CollectionsClient, sources: () => Promise.resolve(SOURCES) }, log, () => START_MS);
     vi.spyOn(db, "$transaction").mockRejectedValueOnce(new Error("database is gone"));
     await orders.advanceAll();
     expect(client.collection).toHaveBeenCalledTimes(2);
@@ -425,16 +428,27 @@ describe("another competitor", () => {
     expect(client.onDemandSources).not.toHaveBeenCalled();
   });
 
-  it("waits with an order the service took while its source is gone from the env, and says so in the log", async () => {
+  it("collects for a competitor as soon as its settings name a source, without a restart", async () => {
+    const { service, client, setSources } = setUp({ sources: {} });
+    expect(await service.read(7)).toMatchObject({ canCollect: false });
+    await expect(service.order(7, BODY)).rejects.toThrow(PriceRequestError);
+    setSources(SOURCES);
+    client.onDemandSources.mockResolvedValue(new Set([SOURCE]));
+    expect(await service.read(7)).toMatchObject({ canCollect: true });
+    await service.order(7, BODY);
+    expect(client.order).toHaveBeenCalledTimes(1);
+  });
+
+  it("waits with an order the service took while its source is gone from the settings, and says so in the log", async () => {
     const { service, client, later, db } = setUp();
     await service.order(7, BODY);
     let nowMs = START_MS;
-    const without = new PriceOrders(db, { client: client as unknown as CollectionsClient, sources: {} }, log, () => nowMs);
+    const without = new PriceOrders(db, { client: client as unknown as CollectionsClient, sources: () => Promise.resolve({}) }, log, () => nowMs);
     later();
     expect(await without.read(7)).toMatchObject({ canCollect: false, order: { phase: "silent" }, failure: null });
     nowMs += MINUTE_MS;
     await without.read(7);
-    expect(log.error).toHaveBeenCalledExactlyOnceWith({ orderId: 1, serviceOrderId: 41 }, "competitor prices: the env names no source for an open order");
+    expect(log.error).toHaveBeenCalledExactlyOnceWith({ orderId: 1, serviceOrderId: 41 }, "competitor prices: the settings name no source for an open order");
     nowMs += 72 * 60 * MINUTE_MS;
     expect((await without.read(7))?.failure?.code).toBe("source_disabled");
     expect(client.collection).not.toHaveBeenCalled();

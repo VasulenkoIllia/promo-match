@@ -2,13 +2,13 @@ import { describe, expect, it, vi } from "vitest";
 import { ConfigError } from "../config.js";
 import { downloadImage, RefusedLink } from "../embeddings/image.js";
 import type { HttpResult, UrlFetch } from "../suppliers/http.js";
-import { competitorPhotoFetch, hasPhotoHosts, isPhotoPlace, parsePhotoPlaces, vectorPhotoLimit } from "./photos.js";
+import { competitorPhotoFetch, isPhotoPlace, parsePhotoPlaces, vectorPhotoLimit } from "./photos.js";
 
 // config.ts reads DATABASE_URL on import; the photo hosts need only its ConfigError
 vi.mock("../config.js", () => ({ ConfigError: class ConfigError extends Error {} }));
 
-const VARIABLE = "COMPETITOR_A_PHOTO_HOSTS";
-const PLACES = parsePhotoPlaces("img.example.com,www.example.de/media/catalog/product/", VARIABLE);
+const CODE = "competitor-a";
+const PLACES = parsePhotoPlaces("img.example.com,www.example.de/media/catalog/product/", CODE);
 
 function answer(): HttpResult {
   return { status: 404, headers: {}, omittedHeaders: [], body: Buffer.alloc(0), durationMs: 1, attempts: 1, retries: [] };
@@ -23,24 +23,24 @@ describe("parsePhotoPlaces", () => {
   });
 
   it("reads a path with a dollar sign, and takes the photos under it only", () => {
-    const places = parsePhotoPlaces("www.example.de/$SHOP/shop/media/", VARIABLE);
+    const places = parsePhotoPlaces("www.example.de/$SHOP/shop/media/", CODE);
     expect(places).toEqual([{ host: "www.example.de", pathPrefix: "/$SHOP/shop/media/" }]);
     expect(isPhotoPlace(new URL("https://www.example.de/$SHOP/shop/media/a.jpg"), places)).toBe(true);
     expect(isPhotoPlace(new URL("https://www.example.de/$SHOP/shop/cart/"), places)).toBe(false);
     // What Docker Compose leaves of it without single quotes (.env.example)
-    expect(() => parsePhotoPlaces("www.example.de//shop/media/", VARIABLE)).toThrow("is no photo host");
+    expect(() => parsePhotoPlaces("www.example.de//shop/media/", CODE)).toThrow("is no photo host");
   });
 
   it("refuses an empty list", () => {
-    expect(() => parsePhotoPlaces(undefined, VARIABLE)).toThrow(ConfigError);
-    expect(() => parsePhotoPlaces(" , ", VARIABLE)).toThrow(`${VARIABLE} is not set`);
+    expect(() => parsePhotoPlaces(null, CODE)).toThrow(ConfigError);
+    expect(() => parsePhotoPlaces(" , ", CODE)).toThrow(`the photo hosts of ${CODE} are not set`);
   });
 
   it.each([
     "https://img.example.com", "img.example.com:443", "IMG.example.com", "*.example.com", "localhost", "10.0.0.1",
     "www.example.de/media", "www.example.de/media/../", "user@img.example.com", "www.example.de/media//",
   ])("refuses %s", (entry) => {
-    expect(() => parsePhotoPlaces(entry, VARIABLE)).toThrow("is no photo host");
+    expect(() => parsePhotoPlaces(entry, CODE)).toThrow("is no photo host");
   });
 });
 
@@ -70,20 +70,12 @@ describe("isPhotoPlace", () => {
   });
 });
 
-describe("hasPhotoHosts", () => {
-  it("tells a competitor with no hosts set, whose run then leaves its photos for later", () => {
-    expect(hasPhotoHosts("competitor-a", {})).toBe(false);
-    expect(hasPhotoHosts("competitor-a", { COMPETITOR_A_PHOTO_HOSTS: "  " })).toBe(false);
-    expect(hasPhotoHosts("competitor-a", { COMPETITOR_A_PHOTO_HOSTS: "img.example.com" })).toBe(true);
-  });
-});
-
 describe("competitorPhotoFetch", () => {
-  const env = { [VARIABLE]: "img.example.com" };
+  const HOSTS = "img.example.com";
 
   it("fetches a photo of the named hosts only", async () => {
     const fetchUrl = vi.fn<UrlFetch>(() => Promise.resolve(answer()));
-    const fetchPhoto = competitorPhotoFetch("competitor-a", env, fetchUrl);
+    const fetchPhoto = competitorPhotoFetch(CODE, HOSTS, fetchUrl);
     await fetchPhoto(new URL("https://img.example.com/a.jpg"), { method: "GET", timeoutMs: 1, maxBytes: 1 });
     await expect(fetchPhoto(new URL("https://elsewhere.example.org/a.jpg"), { method: "GET", timeoutMs: 1, maxBytes: 1 }))
       .rejects.toBeInstanceOf(RefusedLink);
@@ -91,14 +83,14 @@ describe("competitorPhotoFetch", () => {
   });
 
   it("stops the competitor without its host list", () => {
-    expect(() => competitorPhotoFetch("competitor-b", {})).toThrow("COMPETITOR_B_PHOTO_HOSTS is not set");
+    expect(() => competitorPhotoFetch("competitor-b", null)).toThrow("the photo hosts of competitor-b are not set");
   });
 
   it("marks a photo elsewhere failed, with no request", async () => {
     const fetchUrl = vi.fn<UrlFetch>(() => Promise.resolve(answer()));
     const download = await downloadImage("https://elsewhere.example.org/a.jpg", new AbortController().signal,
-      competitorPhotoFetch("competitor-a", env, fetchUrl));
-    expect(download).toEqual({ kind: "failed", error: `elsewhere.example.org is not a photo host ${VARIABLE} names` });
+      competitorPhotoFetch(CODE, HOSTS, fetchUrl));
+    expect(download).toEqual({ kind: "failed", error: `elsewhere.example.org is not a photo host of ${CODE}` });
     expect(fetchUrl).not.toHaveBeenCalled();
   });
 });

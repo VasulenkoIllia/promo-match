@@ -4,13 +4,11 @@ import { Button } from "@/components/ui/button";
 import { Field, FieldDescription, FieldError, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { type OnlineDiscount, parsePercent } from "@/core/online-discounts-api";
-import { onlineDiscountSaveErrorText, suppliersErrorText } from "@/core/suppliers-text";
+import { onlineDiscountSaveErrorText } from "@/core/suppliers-text";
 import { type ErrorText, errorTextFor } from "@/core/text";
 import { momentText, useWords } from "@/core/words";
-import { fetchOnlineDiscounts, saveOnlineDiscount } from "@/app/api";
+import { saveOnlineDiscount } from "@/app/api";
 import { ErrorNote } from "@/app/ErrorNote";
-import { useSignedInUser } from "@/app/session";
-import { useLoad } from "@/app/use-load";
 
 type SaveState = { kind: "idle" } | { kind: "saving" } | { kind: "saved" } | { kind: "error"; error: ErrorText };
 
@@ -20,10 +18,11 @@ function useSavedNote(): (discount: OnlineDiscount) => string {
     ? words.t("supplier.updatedAt", { at: momentText(words, updatedAt), login: updatedBy }) : words.t("supplier.neverSaved"));
 }
 
-// The admin's percent of one competitor, saved on its own. The field shows the server's percent until it is typed in,
+// The discount a competitor gives on an order placed on its site (decision 2026-12-28), behind the second price beside its
+// own, on the competitor's card (Competitors.tsx). The admin's percent, saved on its own. The field shows the server's percent until it is typed in,
 // and stays open while a save goes: a change made meanwhile is kept, and "saved" is then not said of it. A percent
 // refused is said beside it and not sent.
-function DiscountForm({ discount, onSaved }: { discount: OnlineDiscount; onSaved: () => Promise<void> }) {
+export function OnlineDiscountForm({ discount, onSaved }: { discount: OnlineDiscount; onSaved: () => Promise<void> }) {
   const { t } = useTranslation();
   const id = useId();
   const savedNote = useSavedNote();
@@ -89,39 +88,14 @@ function DiscountForm({ discount, onSaved }: { discount: OnlineDiscount; onSaved
   );
 }
 
-function DiscountView({ discount }: { discount: OnlineDiscount }) {
+export function OnlineDiscountView({ discount }: { discount: OnlineDiscount }) {
   const { t } = useTranslation();
   const savedNote = useSavedNote();
   return (
     <div className="text-sm">
-      <p className="font-medium">{discount.name}</p>
+      <p className="font-medium">{t("suppliers.online.title")}</p>
       <p>{discount.percent ? t("suppliers.online.view", { percent: discount.percent }) : t("suppliers.online.off")}</p>
       <p className="text-muted-foreground">{savedNote(discount)}</p>
     </div>
-  );
-}
-
-// The competitors that give a discount on an order placed on their site (decision 2026-12-28): the percent behind the
-// second price beside theirs. The admin changes it, the others see it. Nothing is drawn while none of them is imported.
-export function OnlineDiscounts() {
-  const { t } = useTranslation();
-  const id = useId();
-  const user = useSignedInUser();
-  const { state, refresh } = useLoad(fetchOnlineDiscounts);
-  if (state.kind === "loading" || (state.kind === "ok" && !state.value.competitors.length)) return null;
-  return (
-    <section aria-labelledby={`${id}-title`} className="max-w-prose space-y-4">
-      <div className="space-y-1">
-        <h2 id={`${id}-title`} className="text-lg font-semibold">{t("suppliers.online.title")}</h2>
-        <p className="text-sm text-muted-foreground">{t("suppliers.online.hint")}</p>
-      </div>
-      {state.kind === "error" ? (
-        <ErrorNote error={errorTextFor(state.error, suppliersErrorText)}>
-          <Button variant="outline" size="sm" className="relative touch-target" onClick={() => void refresh()}>{t("common.retry")}</Button>
-        </ErrorNote>
-      ) : state.value.competitors.map((discount) => (user.role === "admin"
-        ? <DiscountForm key={discount.code} discount={discount} onSaved={refresh} />
-        : <DiscountView key={discount.code} discount={discount} />))}
-    </section>
   );
 }

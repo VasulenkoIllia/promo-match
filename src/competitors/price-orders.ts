@@ -95,10 +95,12 @@ export interface PriceOrdersService {
   advanceAll(signal?: AbortSignal): Promise<void>;
 }
 
-// The collection service and the source of each competitor in it
+export type CollectedSources = Partial<Record<CompetitorCode, string>>;
+
 export interface PriceCollector {
   client: CollectionsClient;
-  sources: Partial<Record<CompetitorCode, string>>;
+  // The source of each competitor in the service, read on each use: one set or changed needs no restart
+  sources: () => Promise<CollectedSources>;
 }
 
 // What names a product in the service: the number of its record, which is the model's code unless the site has a number of
@@ -133,7 +135,7 @@ export class PriceOrders implements PriceOrdersService {
   #troubles = new Map<number, string>();
   // The sources the service collects on request, as it last said; null: it has not yet
   #availability: { atMs: number; sources: Set<string> | null } = { atMs: 0, sources: null };
-  // The competitors the env names and the service does not collect, as last logged
+  // The competitors whose settings name a source the service does not collect, as last logged
   #uncollected = "";
 
   // collector: undefined while the server's env names no collection service; the prices collected before are shown all the same
@@ -158,7 +160,7 @@ export class PriceOrders implements PriceOrdersService {
       }),
     ]);
     return {
-      canCollect: product.isActive && this.#canCollect(product.code),
+      canCollect: product.isActive && await this.#canCollect(product.code),
       form: product.form,
       order,
       failure: last?.finishedAt && last.errorCode !== null ? { code: last.errorCode, finishedAt: last.finishedAt.toISOString() } : null,
@@ -169,7 +171,7 @@ export class PriceOrders implements PriceOrdersService {
   async order(modelId: number, body: PriceRequestBody): Promise<ProductPrices | null> {
     const product = await this.#product(modelId);
     if (!product) return null;
-    if (!product.isActive || !this.collector?.sources[product.code]) {
+    if (!product.isActive || !(await this.collector?.sources())?.[product.code]) {
       throw new PriceRequestError("the prices of this product cannot be collected now");
     }
     const { isRenewed, ...asked } = priceRequest(body, product.form, product.code);
@@ -230,15 +232,16 @@ export class PriceOrders implements PriceOrdersService {
 
   // As the service last said it, asked again behind the answer: a card never waits for it. Unknown counts as yes, since
   // an order the service will not take comes back with its reason
-  #canCollect(code: CompetitorCode): boolean {
+  async #canCollect(code: CompetitorCode): Promise<boolean> {
     const { collector, now } = this;
-    const source = collector?.sources[code];
-    if (!collector || !source) return false;
+    const named = await collector?.sources();
+    const source = named?.[code];
+    if (!collector || !named || !source) return false;
     if (now() - this.#availability.atMs > AVAILABILITY_MS) {
       this.#availability.atMs = now();
       collector.client.onDemandSources().then((sources) => {
         this.#availability.sources = sources;
-        this.#logUncollected(collector.sources, sources);
+        this.#logUncollected(named, sources);
       }, (error: unknown) => {
         this.log.warn({ error: messageOf(error) }, "competitor prices: the service did not say whether it collects on request");
       });
@@ -246,8 +249,8 @@ export class PriceOrders implements PriceOrdersService {
     return this.#availability.sources?.has(source) ?? true;
   }
 
-  // A name mistyped in the env, or a source off in the service: the card has no button then, and only this says why
-  #logUncollected(named: PriceCollector["sources"], collected: Set<string>): void {
+  // A name mistyped in the settings, or a source off in the service: the card has no button then, and only this says why
+  #logUncollected(named: CollectedSources, collected: Set<string>): void {
     const uncollected = Object.entries(named).filter(([, source]) => !collected.has(source)).map(([code]) => code).join(", ");
     if (uncollected && uncollected !== this.#uncollected) {
       this.log.warn({ uncollected }, "competitor prices: the service has no such source or does not collect it on request");
@@ -255,10 +258,10 @@ export class PriceOrders implements PriceOrdersService {
     this.#uncollected = uncollected;
   }
 
-  // null: the env names no service, or no source of this competitor any more
-  #collectorOf({ model }: OpenOrder): { client: CollectionsClient; source: string } | null {
+  // null: the env names no service, or the settings no source of this competitor any more
+  async #collectorOf({ model }: OpenOrder): Promise<{ client: CollectionsClient; source: string } | null> {
     const { code } = model.source;
-    const source = isCompetitorCode(code) ? this.collector?.sources[code] : undefined;
+    const source = isCompetitorCode(code) ? (await this.collector?.sources())?.[code] : undefined;
     return this.collector && source ? { client: this.collector.client, source } : null;
   }
 
@@ -278,11 +281,11 @@ export class PriceOrders implements PriceOrdersService {
   async #advance(order: OpenOrder): Promise<OrderProgress | null> {
     const isSent = order.serviceOrderId !== null;
     const isExpired = this.now() - order.createdAt.getTime() > (isSent ? ORDER_LIMIT_MS : SEND_LIMIT_MS);
-    const collector = this.#collectorOf(order);
+    const collector = await this.#collectorOf(order);
     // One never taken is not sent late; one taken is read first, as its prices may be there
     if (isExpired && (!isSent || !collector)) return this.#fail(order, collector ? TIMED_OUT : SOURCE_DISABLED);
     if (!collector) {
-      this.#logTrouble(order, "error", "the env names no source for an open order");
+      this.#logTrouble(order, "error", "the settings name no source for an open order");
       return waitingFor(isSent ? "silent" : "sending");
     }
     const { client, source } = collector;

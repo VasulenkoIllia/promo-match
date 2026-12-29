@@ -51,12 +51,13 @@ left_out_sql="select format(E'photo_vectors_left_out\t%s', count(*)) from photo_
     + (select count(*) from source where sync_lease_until is not null));"
 
 # No CASCADE: a table that references the users and is not cleared here stops the export instead of losing its rows.
-# The suppliers' settings stay, only without who saved them; a truncate of app_user would refuse any table that
+# The suppliers' and the competitors' settings stay, only without who saved them; a truncate of app_user would refuse any table that
 # references it, even emptied of the links, so the users go by delete
 clean_sql="begin;
   delete from photo_embedding where embedding_model in ($DROPPED_MODELS);
   delete from text_embedding where embedding_model in ($DROPPED_MODELS);
   update source_settings set updated_by_id = null where updated_by_id is not null;
+  update competitor_settings set updated_by_id = null where updated_by_id is not null;
   truncate search_journal, search_settings, result_grade, user_session, user_invite;
   delete from app_user;
   update photo set thumb_sha256 = null where thumb_sha256 is not null;

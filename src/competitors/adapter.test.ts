@@ -1,7 +1,9 @@
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import type { NormalizedCatalog } from "../suppliers/types.js";
-import { competitorEnv, feedSnapshot, nightlyEmbedCompetitors, pricesAccess, sourceWarnings } from "./adapter.js";
+import { competitorAdapter, feedSnapshot, nightlyCompetitors, pricesAccess, sourceWarnings } from "./adapter.js";
 import { matchWarning } from "./match.js";
+import type { CompetitorSettings } from "./settings.js";
+import type { CompetitorCode } from "./supplier-codes.js";
 
 // config.ts reads DATABASE_URL on import; the adapter needs only required() (as src/suppliers/registry.test.ts)
 vi.mock("../config.js", () => ({ ConfigError: class extends Error {}, required: () => "" }));
@@ -9,45 +11,56 @@ vi.mock("../config.js", () => ({ ConfigError: class extends Error {}, required: 
 const NOW = new Date("2026-11-30T12:00:00Z");
 const run = (status: string, finishedAt: string | null) => ({ status, isComplete: true, finishedAt });
 
-describe("competitorEnv", () => {
-  it("reads a competitor's source and name from the env, the code when it gives no name", () => {
-    expect(competitorEnv("competitor-a", { COMPETITOR_A_SOURCE: "source-a", COMPETITOR_A_NAME: "Shop A" }))
-      .toEqual({ serviceSource: "source-a", name: "Shop A" });
-    expect(competitorEnv("competitor-b", { COMPETITOR_B_SOURCE: "" })).toEqual({ serviceSource: undefined, name: "competitor-b" });
-  });
-});
+const settings = (patch: Partial<CompetitorSettings>): CompetitorSettings =>
+  ({ serviceSource: "source-a", photoHosts: null, isImportOn: true, isNightlyEmbedOn: false, isInDatabase: true, ...patch });
+
+afterEach(() => vi.unstubAllEnvs());
 
 describe("pricesAccess", () => {
   const SERVICE = { SCRAPER_API_URL: "https://scraper.example", SCRAPER_API_KEY: "key" };
 
-  it("gives the sources the env names, and a broken one costs only its competitor the prices", () => {
-    expect(pricesAccess({ ...SERVICE, COMPETITOR_A_SOURCE: "source-a", COMPETITOR_B_SOURCE: "", COMPETITOR_C_SOURCE: "Shop C!", COMPETITOR_G_SOURCE: "source_g" }))
-      .toEqual({
-        baseUrl: "https://scraper.example", apiKey: "key", sources: { "competitor-a": "source-a", "competitor-g": "source_g" },
-        broken: ["COMPETITOR_C_SOURCE"],
-      });
-  });
-
-  it("stops without the service's address or key", () => {
+  it("gives the service's address and key, and stops without either", () => {
+    expect(pricesAccess(SERVICE)).toEqual({ baseUrl: "https://scraper.example", apiKey: "key" });
     expect(() => pricesAccess({ ...SERVICE, SCRAPER_API_URL: "" })).toThrow("SCRAPER_API_URL");
     expect(() => pricesAccess({ ...SERVICE, SCRAPER_API_KEY: undefined })).toThrow("SCRAPER_API_KEY");
   });
 });
 
-describe("nightlyEmbedCompetitors", () => {
-  const both = ["competitor-a", "competitor-b"] as const;
+describe("competitorAdapter", () => {
+  it("leaves the name of a competitor set up in the database to it, and names one of the env", () => {
+    vi.stubEnv("COMPETITOR_A_NAME", "Shop A");
+    expect(competitorAdapter("competitor-a", settings({})).source).toMatchObject({ code: "competitor-a", isNameKept: true });
+    expect(competitorAdapter("competitor-a", settings({ isInDatabase: false })).source)
+      .toEqual({ code: "competitor-a", name: "Shop A", kind: "competitor", isNameKept: false });
+  });
+});
 
-  it("takes a competitor only while its variable is on, with a line on each left out", () => {
+describe("nightlyCompetitors", () => {
+  const all = new Map<CompetitorCode, CompetitorSettings>([
+    ["competitor-a", settings({})],
+    ["competitor-b", settings({ isImportOn: false })],
+    ["competitor-c", settings({ serviceSource: null, isImportOn: false })],
+  ]);
+  const isDue = (code: CompetitorCode) => ["competitor-a", "competitor-b", "competitor-c"].includes(code);
+
+  it("reads a competitor with a source and its nightly import on, with a line on each left out", () => {
+    vi.stubEnv("SCRAPER_API_URL", "https://scraper.example");
     const lines: string[] = [];
-    const log = (line: string) => lines.push(line);
-    expect(nightlyEmbedCompetitors([...both], log, { COMPETITOR_A_NIGHTLY_EMBED: " On ", COMPETITOR_B_NIGHTLY_EMBED: "yes" }))
-      .toEqual(["competitor-a"]);
-    expect(nightlyEmbedCompetitors([...both], log, { COMPETITOR_A_NIGHTLY_EMBED: "" })).toEqual([]);
+    const read = nightlyCompetitors(all, (line) => lines.push(line), isDue);
+    expect(read.map((adapter) => adapter.source.code)).toEqual(["competitor-a"]);
     expect(lines).toEqual([
-      "competitor-b: COMPETITOR_B_NIGHTLY_EMBED is not on, no vectors without --only competitor-b",
-      "competitor-a: COMPETITOR_A_NIGHTLY_EMBED is not on, no vectors without --only competitor-a",
-      "competitor-b: COMPETITOR_B_NIGHTLY_EMBED is not on, no vectors without --only competitor-b",
+      "competitor-b: its nightly import is off, not read without --only competitor-b",
+      "competitor-c: no source of the collection service is set, not read",
+      "competitors: competitor-a",
     ]);
+  });
+
+  it("reads none without the service's address, and says nothing in an hour with none due", () => {
+    vi.stubEnv("SCRAPER_API_URL", "");
+    const lines: string[] = [];
+    expect(nightlyCompetitors(all, (line) => lines.push(line), isDue)).toEqual([]);
+    expect(nightlyCompetitors(all, (line) => lines.push(line), () => false)).toEqual([]);
+    expect(lines).toEqual(["competitors: SCRAPER_API_URL is not set, none read"]);
   });
 });
 

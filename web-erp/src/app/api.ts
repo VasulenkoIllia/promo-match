@@ -22,8 +22,9 @@ import {
 } from "@/core/suppliers-api";
 import { fetchAiCosts as fetchAiCostsCall } from "@/core/costs-api";
 import {
-  fetchOnlineDiscounts as fetchOnlineDiscountsCall, saveOnlineDiscount as saveOnlineDiscountCall,
-} from "@/core/online-discounts-api";
+  type CompetitorCard, type CompetitorInput, fetchCompetitorSettings, saveCompetitorSettings as saveCompetitorSettingsCall,
+} from "@/core/competitor-settings-api";
+import { fetchOnlineDiscounts, saveOnlineDiscount as saveOnlineDiscountCall } from "@/core/online-discounts-api";
 import {
   fetchProductPrices as fetchProductPricesCall, orderPrices as orderPricesCall, type PriceRequest, type ProductPrices,
 } from "@/core/prices-api";
@@ -160,7 +161,13 @@ export const fetchAiCosts = (month: string, signal: AbortSignal) => guarded(() =
 export const fetchSupplierCard = (code: string, signal: AbortSignal) => guarded(() => fetchSupplierCardCall(code, signal));
 export const saveSupplierSettings = (code: string, input: SettingsInput) =>
   guarded(() => saveSupplierSettingsCall(code, input));
-export const fetchOnlineDiscounts = (signal: AbortSignal) => guarded(() => fetchOnlineDiscountsCall(signal));
+// The competitors' cards on «Постачальники»: how each is read, and the online discount of those that give one
+export const fetchCompetitors = (signal: AbortSignal) => guarded(async () => {
+  const [settings, discounts] = await Promise.all([fetchCompetitorSettings(signal), fetchOnlineDiscounts(signal)]);
+  return { ...settings, discounts: discounts.competitors };
+});
+export const saveCompetitorSettings = (code: string, input: CompetitorInput, seen: CompetitorCard) =>
+  guarded(() => saveCompetitorSettingsCall(code, input, seen));
 export const saveOnlineDiscount = (code: string, percent: number) => guarded(() => saveOnlineDiscountCall(code, percent));
 export const fetchCatalogPage = (body: CatalogBody, signal: AbortSignal) => guarded(() => fetchCatalogPageCall(body, signal));
 export const fetchCatalogModel = (modelId: number, signal: AbortSignal) =>

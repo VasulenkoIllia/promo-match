@@ -92,6 +92,7 @@ model Source {
   syncRuns        SyncRun[]
   categories      SourceCategory[]
   settings        SourceSettings?
+  competitor      CompetitorSettings?
 
   @@map("source")
 }
@@ -122,6 +123,33 @@ model SourceSettings {
 
   @@index([updatedById])
   @@map("source_settings")
+}
+
+// How a competitor is read and paid for (src/competitors/settings.ts, decision 2026-12-29). A row says all of it: the
+// server's env (COMPETITOR_<X>_*) is read only for a competitor without one, never field by field, so what is turned
+// off here stays off. Its name is source.name. The admin turns the two switches on its card; the source and the photo
+// hosts are set on the server (WORKER=competitor-settings). Its row of source_settings holds its online discount only.
+model CompetitorSettings {
+  sourceId         Int      @id @map("source_id")
+  // Its source's name in the collection service (CHECK: the service's form); null: not read, no prices on request. Of one
+  // competitor only: two of the same would have the same texts translated twice
+  serviceSource    String?  @unique @map("service_source")
+  // Where its photos may come from, as src/competitors/photos.ts reads them: "img.example.com,www.example.com/media/";
+  // null: text vectors only
+  photoHosts       String?  @map("photo_hosts")
+  // The nightly import, which translates its new texts for money. CHECK: only with a source
+  isImportOn       Boolean  @default(false) @map("is_import_on")
+  // The nightly vectors, paid
+  isNightlyEmbedOn Boolean  @default(false) @map("is_nightly_embed_on")
+  updatedAt        DateTime @default(now()) @map("updated_at") @db.Timestamptz
+  // Of the last save on the screen; null: none yet, only the server's command
+  updatedById      Int?     @map("updated_by_id")
+
+  source    Source   @relation(fields: [sourceId], references: [id], onDelete: Restrict)
+  updatedBy AppUser? @relation(fields: [updatedById], references: [id], onDelete: Restrict)
+
+  @@index([updatedById])
+  @@map("competitor_settings")
 }
 
 // The shared category list, the same for every source (decision 2026-10-30): groups and their categories. The list
@@ -633,6 +661,8 @@ model AppUser {
   sourceSettings SourceSettings[]
   createdInvites UserInvite[]     @relation("InviteCreatedBy")
   invites        UserInvite[]     @relation("InviteUser")
+  // The competitors whose settings the admin saved last
+  competitorSettings CompetitorSettings[]
 
   @@map("app_user")
 }

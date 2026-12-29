@@ -16,6 +16,8 @@ export interface SourceInfo {
   code: string;
   name: string;
   kind: SourceKind;
+  // true: the import names the source only when it makes it, and leaves a name saved since alone
+  isNameKept?: boolean;
 }
 
 // A photo of a model, shown for the variants that list it (Midocean: one picture for all sizes of a colour)
