@@ -11,6 +11,7 @@ import { conditionText, confidenceText, matchedCodeText, offerText, stockText } 
 import { useWords } from "@/core/words";
 import { CompetitorBadge } from "@/catalog/CatalogItemCard";
 import { ModelMatches } from "@/catalog/ModelMatches";
+import { AddToComparison } from "@/comparisons/AddToComparison";
 import { ModelLinks } from "./ModelLinks";
 import { CardPrices } from "./PriceLadder";
 import { ResultGrade } from "./ResultGrade";
@@ -213,6 +214,7 @@ export const ResultCard = memo(function ResultCard({ result, grade, links, quant
         <>
           <ResultGrade modelName={name} grade={grade} onChange={(next) => onGrade(result, next)} />
           <ModelLinks modelId={result.modelId} modelName={name} links={links} />
+          <AddToComparison modelId={result.modelId} modelName={name} />
         </>
       }
     />

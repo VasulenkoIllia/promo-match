@@ -11,6 +11,7 @@ import { photoSrc } from "@/core/format";
 import { capitalized } from "@/core/suppliers-text";
 import { offerName, priceText, stockText } from "@/core/text";
 import { useWords, type Words } from "@/core/words";
+import { AddToComparison } from "@/comparisons/AddToComparison";
 import { FROM_LIST } from "./model-link";
 import { OnlinePriceLine } from "./OnlinePriceLine";
 
@@ -80,9 +81,12 @@ export const CatalogItemCard = memo(function CatalogItemCard({ item, href }: Cat
       }
       badges={<ItemBadges item={item} />}
       actions={
-        <Link to={href} state={FROM_LIST} className={buttonVariants({ variant: "outline" })} aria-label={t("catalog.openOf", { name })}>
-          {t("catalog.open")}
-        </Link>
+        <>
+          <Link to={href} state={FROM_LIST} className={buttonVariants({ variant: "outline" })} aria-label={t("catalog.openOf", { name })}>
+            {t("catalog.open")}
+          </Link>
+          <AddToComparison modelId={item.modelId} modelName={name} />
+        </>
       }
     />
   );

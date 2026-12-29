@@ -221,6 +221,7 @@ model ProductModel {
   // As a competitor's product: the prices collected on request
   priceOrders       CompetitorPriceOrder[]
   priceSnapshots    CompetitorPriceSnapshot[]
+  comparisonItems   PriceComparisonItem[]
 
   // The search's index of active models by source and English path (migration search_index_product_model_category)
   // and the code search's lower(code) (migration code_index_model) are on expressions, which Prisma does not model
@@ -594,6 +595,44 @@ model OwnProductLink {
   @@id([ownProductId, modelId])
   @@index([modelId])
   @@map("own_product_link")
+}
+
+// A comparison of prices a user put together (docs/integrations.md, «Порівняння цін»; owner's decisions 2026-12-29):
+// up to 25 products (src/price-comparisons/store.ts), our purchase price beside the competitors' for the same quantity.
+// Every price is read when the comparison is opened, none is kept here. Who made it is not kept: a login here would be a
+// new kind of personal data. CHECK constraints of migration price_comparisons, which Prisma does not model: 1 to 5
+// quantities, each from a piece up.
+model PriceComparison {
+  id          Int      @id @default(autoincrement())
+  name        String
+  // The run sizes the prices are compared for, ascending
+  quantities  Int[]
+  // The codes of the competitors shown (src/competitors/supplier-codes.ts); empty: every one
+  competitors String[] @default([])
+  // Off the list, back by a change; a comparison is never deleted: the orders of stage 10 start from one
+  isArchived  Boolean  @default(false) @map("is_archived")
+  createdAt   DateTime @default(now()) @map("created_at") @db.Timestamptz
+  // Its settings or its products last changed
+  updatedAt   DateTime @default(now()) @updatedAt @map("updated_at") @db.Timestamptz
+
+  items PriceComparisonItem[]
+
+  @@map("price_comparison")
+}
+
+// A product of a comparison: a supplier's model, or a competitor's product no supplier's model is paired with. Which
+// competitors sell it is read from competitor_match each time, so a new pair shows without a change here.
+model PriceComparisonItem {
+  comparisonId Int      @map("comparison_id")
+  modelId      Int      @map("model_id")
+  createdAt    DateTime @default(now()) @map("created_at") @db.Timestamptz
+
+  comparison PriceComparison @relation(fields: [comparisonId], references: [id], onDelete: Restrict)
+  model      ProductModel    @relation(fields: [modelId], references: [id], onDelete: Restrict)
+
+  @@id([comparisonId, modelId])
+  @@index([modelId])
+  @@map("price_comparison_item")
 }
 
 // admin invites, disables and resets passwords on the «Користувачі» screen; manager searches, grades and links own

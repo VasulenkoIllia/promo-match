@@ -21,6 +21,7 @@ import { createOwnProductsService } from "./own-products/store.js";
 import { createArchivePhotos } from "./photos/archive.js";
 import { createImageServerPhotos } from "./photos/image-server.js";
 import { createMakitoPhotos, type SupplierPhotos } from "./photos/proxy.js";
+import { createPriceComparisonsService } from "./price-comparisons/store.js";
 import { createSearchJournal } from "./search/journal.js";
 import { journalWriter, pruneSearchJournal, scheduleJournalPrune } from "./search/journal-store.js";
 import { FeatureChecker } from "./search/feature-check.js";
@@ -121,6 +122,7 @@ export async function startServer(): Promise<void> {
     costs: createCostsService(prisma, SCHEDULE_TIME_ZONE),
     searchSettings: createSearchSettingsService(prisma),
     ownProducts: createOwnProductsService(prisma),
+    priceComparisons: createPriceComparisonsService(prisma),
     grades: createGradesService(prisma),
     suppliers: createSuppliersService(prisma, supplierSettings),
     supplierSettings,

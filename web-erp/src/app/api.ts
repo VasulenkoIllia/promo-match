@@ -32,6 +32,11 @@ import {
   fetchOwnProductsPage as fetchOwnProductsPageCall, type OwnProductChange, type OwnProductsQuery,
 } from "@/core/assortment-api";
 import {
+  addToComparison as addToComparisonCall, changeComparison as changeComparisonCall, type ComparisonChange,
+  createComparison as createComparisonCall, fetchComparison as fetchComparisonCall, fetchComparisons as fetchComparisonsCall,
+  removeFromComparison as removeFromComparisonCall,
+} from "@/core/comparisons-api";
+import {
   type CreatedLink, createInvite as createInviteCall, createReset as createResetCall, fetchUsers as fetchUsersCall,
   type LinkKind, setUserActive as setUserActiveCall,
 } from "@/core/users-api";
@@ -185,6 +190,13 @@ export const fetchOwnProductsPage = (query: OwnProductsQuery, signal: AbortSigna
   guarded(() => fetchOwnProductsPageCall(query, signal));
 export const fetchOwnProductCard = (id: number, signal: AbortSignal) => guarded(() => fetchOwnProductCardCall(id, signal));
 export const changeOwnProduct = (id: number, change: OwnProductChange) => guarded(() => changeOwnProductCall(id, change));
+export const fetchComparisons = (signal: AbortSignal) => guarded(() => fetchComparisonsCall(false, signal));
+export const fetchAllComparisons = (signal: AbortSignal) => guarded(() => fetchComparisonsCall(true, signal));
+export const createComparison = (name: string) => guarded(() => createComparisonCall(name));
+export const fetchComparison = (id: number, signal: AbortSignal) => guarded(() => fetchComparisonCall(id, signal));
+export const changeComparison = (id: number, change: ComparisonChange) => guarded(() => changeComparisonCall(id, change));
+export const addToComparison = (id: number, modelId: number) => guarded(() => addToComparisonCall(id, modelId));
+export const removeFromComparison = (id: number, modelId: number) => guarded(() => removeFromComparisonCall(id, modelId));
 export const fetchSearchOptions = (signal: AbortSignal) => guarded(() => fetchOptionsCall(signal));
 // Each search is paid: the screen sends it once and never retries it
 export const search = (body: SearchBody) => guarded(() => checkedSearch(searchCall(body)));

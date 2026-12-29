@@ -3,6 +3,7 @@ import { useTranslation } from "react-i18next";
 import { Link } from "react-router";
 import { Button } from "@/components/ui/button";
 import type { CompetitorOffer, MatchedModel } from "@/core/catalog-api";
+import { catalogHrefOf } from "@/core/assortment-query";
 import { catalogModelErrorText } from "@/core/catalog-text";
 import { errorTextFor, priceText } from "@/core/text";
 import { useWords } from "@/core/words";
@@ -17,7 +18,25 @@ interface ModelMatchesProps {
   hrefOf?: (modelId: number) => string;
 }
 
-function OfferItem({ offer }: { offer: CompetitorOffer }) {
+const LINK = "inline-flex min-h-touch items-center text-primary underline-offset-4 hover:underline";
+
+// The competitor's product in our catalogue: in the catalogue its card opens in place; the search's panel takes no
+// router link (search/ResultCard.tsx), so there it opens in a tab of its own
+function CardLink({ offer, name, hrefOf }: { offer: CompetitorOffer; name: string; hrefOf?: (modelId: number) => string }) {
+  const { t } = useTranslation();
+  const label = t("catalog.matches.cardOf", { name, source: offer.source.name });
+  if (hrefOf) return <Link to={hrefOf(offer.modelId)} className={LINK} aria-label={label}>{t("catalog.matches.card")}</Link>;
+  return (
+    <a
+      className={LINK} href={`${import.meta.env.BASE_URL.replace(/\/$/, "")}${catalogHrefOf(offer.modelId)}`} target="_blank"
+      rel="noreferrer" aria-label={label}
+    >
+      {t("catalog.matches.card")}
+    </a>
+  );
+}
+
+function OfferItem({ offer, hrefOf }: { offer: CompetitorOffer; hrefOf?: (modelId: number) => string }) {
   const words = useWords();
   const { t, format } = words;
   const name = offer.name ?? offer.code;
@@ -38,18 +57,21 @@ function OfferItem({ offer }: { offer: CompetitorOffer }) {
         {details.join(" · ")}
         <OnlinePriceLine price={offer.price} />
       </p>
-      {offer.pageUrl ? (
-        <a
-          className="relative touch-target text-primary underline-offset-4 hover:underline"
-          href={offer.pageUrl}
-          target="_blank"
-          rel="noreferrer"
-          referrerPolicy="no-referrer"
-          aria-label={t("catalog.matches.pageOf", { name, source: offer.source.name })}
-        >
-          {t("catalog.matches.page")}
-        </a>
-      ) : null}
+      <p className="flex flex-wrap gap-x-4">
+        <CardLink offer={offer} name={name} hrefOf={hrefOf} />
+        {offer.pageUrl ? (
+          <a
+            className={LINK}
+            href={offer.pageUrl}
+            target="_blank"
+            rel="noreferrer"
+            referrerPolicy="no-referrer"
+            aria-label={t("catalog.matches.pageOf", { name, source: offer.source.name })}
+          >
+            {t("catalog.matches.page")}
+          </a>
+        ) : null}
+      </p>
     </li>
   );
 }
@@ -59,7 +81,7 @@ function SupplierItem({ model, hrefOf }: { model: MatchedModel; hrefOf?: (modelI
   return (
     <li className="break-words">
       {hrefOf ? (
-        <Link to={hrefOf(model.modelId)} className="inline-flex min-h-touch items-center text-primary underline-offset-4 hover:underline">
+        <Link to={hrefOf(model.modelId)} className={LINK}>
           {label}
         </Link>
       ) : label}
@@ -91,7 +113,7 @@ export function ModelMatches({ modelId, hrefOf }: ModelMatchesProps) {
           <h3 className="font-medium">{t("catalog.matches.competitors")}</h3>
           <p className="text-sm text-muted-foreground">{t("catalog.matches.competitorsHint")}</p>
           <ul className="space-y-3 text-sm">
-            {competitors.map((offer) => <OfferItem key={offer.modelId} offer={offer} />)}
+            {competitors.map((offer) => <OfferItem key={offer.modelId} offer={offer} hrefOf={hrefOf} />)}
           </ul>
         </section>
       ) : null}

@@ -105,7 +105,9 @@
         "all-in": "with printing, setup and delivery, without VAT"
       },
       "collectedAt": "collected {{date}}",
-      "page": "Product page",
+      "card": "Product card",
+      "cardOf": "Product card: {{name}}, {{source}}",
+      "page": "On the competitor's site",
       "pageOf": "Open {{name}} on the {{source}} site"
     },
     "prices": {

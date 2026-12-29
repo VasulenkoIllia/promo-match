@@ -23,6 +23,8 @@ select line from (
     ('source_category', (select count(*) from source_category)),
     ('own_product', (select count(*) from own_product)),
     ('own_product_link', (select count(*) from own_product_link)),
+    ('price_comparison', (select count(*) from price_comparison)),
+    ('price_comparison_item', (select count(*) from price_comparison_item)),
     ('query_reading', (select count(*) from query_reading)),
     ('app_user', (select count(*) from app_user)),
     ('user_session', (select count(*) from user_session)),

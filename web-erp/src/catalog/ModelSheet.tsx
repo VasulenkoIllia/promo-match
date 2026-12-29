@@ -14,6 +14,7 @@ import { useWords, type Words } from "@/core/words";
 import { fetchCatalogModel } from "@/app/api";
 import { ErrorNote } from "@/app/ErrorNote";
 import { useLoad } from "@/app/use-load";
+import { AddToComparison } from "@/comparisons/AddToComparison";
 import { variantColumns } from "@/search/variant-columns";
 import { CatalogModelLinks } from "./CatalogModelLinks";
 import { CompetitorBadge, galleryPhoto } from "./CatalogItemCard";
@@ -58,7 +59,14 @@ function Facts({ model }: { model: CatalogModel }) {
   );
 }
 
-function ModelCard({ model, hrefOf }: { model: CatalogModel; hrefOf?: (modelId: number) => string }) {
+interface CardProps {
+  // The address of the page with another model's card open, for the matched models' links
+  hrefOf?: (modelId: number) => string;
+  // The product, or its supplier's model, was added to this comparison
+  onAdded?: (comparisonId: number) => void;
+}
+
+function ModelCard({ model, hrefOf, onAdded }: CardProps & { model: CatalogModel }) {
   const words = useWords();
   const { t } = words;
   const columns = useMemo(() => variantColumns(words), [words]);
@@ -94,6 +102,7 @@ function ModelCard({ model, hrefOf }: { model: CatalogModel; hrefOf?: (modelId: 
             </a>
           ) : null}
         </div>
+        <AddToComparison modelId={model.modelId} modelName={name} onAdded={onAdded} />
         <CatalogModelLinks modelId={model.modelId} modelName={name} />
         {isCompetitor ? <CollectedPrices modelId={model.modelId} name={name} /> : null}
         <ModelMatches modelId={model.modelId} hrefOf={hrefOf} />
@@ -122,11 +131,11 @@ function ModelCard({ model, hrefOf }: { model: CatalogModel; hrefOf?: (modelId: 
   );
 }
 
-function ModelBody({ modelId, hrefOf }: { modelId: number; hrefOf?: (modelId: number) => string }) {
+function ModelBody({ modelId, ...card }: CardProps & { modelId: number }) {
   const { t } = useTranslation();
   const load = useCallback((signal: AbortSignal) => fetchCatalogModel(modelId, signal), [modelId]);
   const { state, reload } = useLoad(load);
-  if (state.kind === "ok") return <ModelCard model={state.value} hrefOf={hrefOf} />;
+  if (state.kind === "ok") return <ModelCard model={state.value} {...card} />;
   return (
     <>
       <SheetHeader className="pr-12">
@@ -145,19 +154,14 @@ function ModelBody({ modelId, hrefOf }: { modelId: number; hrefOf?: (modelId: nu
 }
 
 // The card of the model the address names (decision 2026-11-29): a link opens it, Back and the close button close it
-export function ModelSheet({ modelId, onClose, hrefOf }: {
-  modelId: number | null;
-  onClose: () => void;
-  // The address of the catalogue with another model's card open, for the matched models' links
-  hrefOf?: (modelId: number) => string;
-}) {
+export function ModelSheet({ modelId, onClose, ...card }: CardProps & { modelId: number | null; onClose: () => void }) {
   // The card stays drawn while the panel slides away
   const [shownId, setShownId] = useState(modelId);
   if (modelId !== null && modelId !== shownId) setShownId(modelId);
   return (
     <Sheet open={modelId !== null} onOpenChange={(isOpen) => { if (!isOpen) onClose(); }}>
       <SheetContent className="data-[side=right]:w-full data-[side=right]:sm:max-w-2xl">
-        {shownId === null ? null : <ModelBody key={shownId} modelId={shownId} hrefOf={hrefOf} />}
+        {shownId === null ? null : <ModelBody key={shownId} modelId={shownId} {...card} />}
       </SheetContent>
     </Sheet>
   );
