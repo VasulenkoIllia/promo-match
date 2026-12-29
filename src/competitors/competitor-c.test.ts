@@ -79,6 +79,9 @@ describe("competitorCModel", () => {
     expect(checks.counts).toMatchObject({ "articles without a minimum quantity": 1, "products without a price": 1 });
     expect(pricesFor({ price_tiers: null }, checks)).toEqual([]);
     expect(checks.counts).toMatchObject({ "articles without a list of price tiers": 1 });
+    // The next step stays the primary price then
+    expect(pricesFor({ min_quantity: 10, base_price: null }, checks)?.[0]).toEqual([25, "4.94", true]);
+    expect(checks.counts).toMatchObject({ "articles without a price for their smallest order": 1 });
   });
 
   it("says that a product is sold with printing only when every article is", () => {
@@ -125,6 +128,8 @@ describe("competitorCModel", () => {
     expect(model?.photos.map((each) => each.variantLinks.map((link) => link.sku)))
       .toEqual([["900.100001", "900.100002"], ["900.100003"]]);
     expect(checks.counts).toMatchObject({ "articles without a photo of their own": 1 });
+    competitorCModel(page({ variants: [article({ image_url: photo("black?w=300") })] }), checks);
+    expect(checks.counts).toMatchObject({ "articles whose photo is not in the gallery": 1 });
   });
 
   it("leaves out a product with nothing to order, and one without a name", () => {

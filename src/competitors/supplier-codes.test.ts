@@ -20,6 +20,7 @@ describe("priceTermsOf", () => {
     expect(priceTermsOf("competitor-d", "unprinted-net")).toBe("unprinted-net");
     expect(priceTermsOf("competitor-c", "unprinted-print-required")).toBe("unprinted-print-required");
     expect(priceTermsOf("competitor-c", null)).toBe("unprinted-net");
+    expect(priceTermsOf("competitor-g", null)).toBe("unprinted-net");
     // An import before the terms were kept, or a value this code does not know
     expect(priceTermsOf("competitor-b", null)).toBe("print-unknown-net");
     expect(priceTermsOf("competitor-e", "something-new")).toBe("all-in");

@@ -30,7 +30,7 @@ function propertyOf(properties: Map<string, string>, names: string[]): string | 
   return names.flatMap((name) => properties.get(name) ?? [])[0] ?? null;
 }
 
-// competitor-c's articles too
+// competitor-c's and competitor-g's articles too
 export function optionsOf(article: Row, checks: Checks, example: string): Option[] {
   return checks.records(article.options, "article options", example).flatMap((option) => {
     const label = cleanText(option.label);
@@ -82,8 +82,8 @@ function variantsOf(data: Row, properties: Map<string, string>, checks: Checks, 
   });
 }
 
-// One weight or country for all articles, or none that is true of the product
-function onlyOne(value: unknown): unknown {
+// One weight or country for all articles, or none that is true of the product. competitor-g's weights too
+export function onlyOne(value: unknown): unknown {
   return Array.isArray(value) && value.length === 1 ? value[0] : null;
 }
 

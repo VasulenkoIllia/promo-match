@@ -1,14 +1,15 @@
 // The supplier's code a competitor writes on its product page, read as our supplier and its code (docs/integrations.md,
-// «Конкуренти», decisions 2026-11-30). Two competitors name a supplier by a prefix of their own: competitor-a
-// "MID::AR1253", competitor-b "036-MO6150"; competitor-d writes the supplier's article alone (partnerRef), competitor-c
-// and competitor-e name no code. Only the prefixes of our suppliers are here; the rest (Toppoint, Giving Europe and others we do not
-// import) are counted by the import, never guessed. The share of codes found as one of our model codes or SKUs is in the
-// comment: checked against the local catalogue on 2026-11-30, PF Concept's and Stricker's on 2026-12-28.
+// «Конкуренти», decisions 2026-11-30). Three competitors name a supplier by a prefix of their own: competitor-a
+// "MID::AR1253", competitor-b "036-MO6150", competitor-g "44-MO2099-40"; competitor-d writes the supplier's article alone
+// (partnerRef), competitor-c and competitor-e name no code. Only the prefixes of our suppliers are here; the rest
+// (Toppoint, Giving Europe and others we do not import) are counted by the import, never guessed. The share of codes
+// found as one of our model codes or SKUs is in the comment: checked against the local catalogue on 2026-11-30, PF
+// Concept's and Stricker's on 2026-12-28, competitor-g's on 2026-12-29.
 // The competitors have neutral codes here: the repository is public, their names are on the server only (decision
 // 2026-11-12, src/competitors/adapter.ts).
 import type { SupplierCode } from "../suppliers/registry.js";
 
-export const COMPETITOR_CODES = ["competitor-a", "competitor-b", "competitor-c", "competitor-d", "competitor-e"] as const;
+export const COMPETITOR_CODES = ["competitor-a", "competitor-b", "competitor-c", "competitor-d", "competitor-e", "competitor-g"] as const;
 export type CompetitorCode = (typeof COMPETITOR_CODES)[number];
 
 export function isCompetitorCode(value: string): value is CompetitorCode {
@@ -37,13 +38,14 @@ export const PRICE_TERMS = [
 export type PriceTerms = (typeof PRICE_TERMS)[number];
 
 // The terms of a product whose record says nothing of its own (attributes.priceTerms, which the adapters of
-// competitor-b, -c and -d write: the terms differ from product to product there)
+// competitor-b, -c, -d and -g write: the terms differ from product to product there)
 const DEFAULT_PRICE_TERMS: Record<CompetitorCode, PriceTerms> = {
   "competitor-a": "page-quantity",
   "competitor-b": "print-unknown-net",
   "competitor-c": "unprinted-net",
   "competitor-d": "printed-plus-setup",
   "competitor-e": "all-in",
+  "competitor-g": "unprinted-net",
 };
 
 // stored: the product's attributes.priceTerms. null: a supplier's product, or a competitor this code does not know
@@ -53,7 +55,7 @@ export function priceTermsOf(sourceCode: string, stored: string | null): PriceTe
 }
 
 // The competitors that write a supplier's code with a prefix
-export type PrefixedCompetitor = "competitor-a" | "competitor-b";
+export type PrefixedCompetitor = "competitor-a" | "competitor-b" | "competitor-g";
 
 const PREFIXES: Record<PrefixedCompetitor, { separator: string; suppliers: Record<string, SupplierCode> }> = {
   "competitor-a": {
@@ -84,10 +86,20 @@ const PREFIXES: Record<PrefixedCompetitor, { separator: string; suppliers: Recor
       "064": "axpol",
     },
   },
+  // On the articles, a colour or a size each
+  "competitor-g": {
+    separator: "-",
+    suppliers: {
+      "44": "midocean", // 14 399 of 14 399
+      "42": "macma", // 2645 of 2650
+      // Xindao, as competitor-a's XIN: 4128 of 6123, nearly all of models Axpol no longer sells
+      "51": "axpol",
+    },
+  },
 };
 
 export interface SupplierRef {
-  // As the competitor writes it: "MID", "036"
+  // As the competitor writes it: "MID", "036", "44"
   prefix: string;
   // Our supplier, null for a prefix of a supplier we do not import
   source: SupplierCode | null;

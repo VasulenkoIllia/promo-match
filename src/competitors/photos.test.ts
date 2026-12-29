@@ -97,7 +97,7 @@ describe("competitorPhotoFetch", () => {
 describe("vectorPhotoLimit", () => {
   it("limits every competitor but the first, and no supplier", () => {
     expect(vectorPhotoLimit("competitor-a")).toBeNull();
-    for (const code of ["competitor-b", "competitor-c", "competitor-d", "competitor-e"]) expect(vectorPhotoLimit(code)).toBe(5);
+    for (const code of ["competitor-b", "competitor-c", "competitor-d", "competitor-e", "competitor-g"]) expect(vectorPhotoLimit(code)).toBe(5);
     expect(vectorPhotoLimit("axpol")).toBeNull();
   });
 });

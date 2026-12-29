@@ -22,8 +22,8 @@ const PRINT_CHARGE = "print";
 // The article's scale from its smallest order on, for pricesOf. A step holds from its quantity up, and base_price below
 // the first one, even where it is lower: the shop's own calculator asks 1.06 a piece for 48 and 1.59 for 55 (2026-12-28).
 // The smallest order takes the highest step it reaches; the steps under it, which the shop's page lists and its form
-// refuses, are left out
-function orderedSteps(article: Row, sku: string, checks: Checks): unknown[] {
+// refuses, are left out. competitor-g's articles too
+export function orderedSteps(article: Row, sku: string, checks: Checks): unknown[] {
   if (!Array.isArray(article.price_tiers)) {
     checks.add("articles without a list of price tiers", sku);
     return [];
@@ -39,7 +39,10 @@ function orderedSteps(article: Row, sku: string, checks: Checks): unknown[] {
     .toSorted((left, right) => (right.quantity ?? 0) - (left.quantity ?? 0))[0];
   // A step whose quantity cannot be read stays for pricesOf to count
   const further = tiers.filter(({ quantity }) => quantity === null || quantity > minimum).map(({ tier }) => tier);
-  return [{ quantity: minimum, price: reached ? reached.tier.price : article.base_price }, ...further];
+  const price = reached ? reached.tier.price : article.base_price;
+  // The next step would pass for the smallest order then
+  if (isBlank(price)) checks.add("articles without a price for their smallest order", sku);
+  return [{ quantity: minimum, price }, ...further];
 }
 
 // None where the shop says only that the article is there now ("SOFORT"), without a number
@@ -51,20 +54,24 @@ function articleStock(row: Row | undefined, sku: string, checks: Checks): StockI
   return stockOf({ stock_quantity: row?.quantity }, checks, sku);
 }
 
-interface Article {
+// competitor-g's too
+export interface Article {
   sku: string;
   // Its first photo of the gallery; the site leaves it out of most further sizes of a colour
   imageUrl: string | null;
   // The colour and every other choice but the size: articles that look the same
   look: string;
-  isPrintOnly: boolean;
   variant: VariantInput;
 }
 
-function articlesOf(data: Row, checks: Checks, example: string): Article[] {
+interface PrintedArticle extends Article {
+  isPrintOnly: boolean;
+}
+
+function articlesOf(data: Row, checks: Checks, example: string): PrintedArticle[] {
   if (!Array.isArray(data.variants)) checks.add("products without a list of articles", example);
   const stock = new Map(checks.records(data.stock, "stock rows", example).map((row) => [cleanText(row.article_number), row]));
-  return checks.records(data.variants, "articles", example).flatMap((article): Article[] => {
+  return checks.records(data.variants, "articles", example).flatMap((article): PrintedArticle[] => {
     const sku = cleanText(article.article_number);
     if (!sku) {
       checks.add("articles without a number", example);
@@ -90,8 +97,9 @@ function articlesOf(data: Row, checks: Checks, example: string): Article[] {
 
 // The gallery goes article by article: an article's image_url is the first of its photos, and those after it are its own
 // up to the next article's (checked on the photos whose file names an article, 2026-12-28: 205 thousand agree, 404 name
-// another). Photos of an article the shop does not sell are tied to none
-function galleryOf(data: Row, articles: Article[], openingSku: string | null, checks: Checks, example: string): PhotoInput[] {
+// another). Photos of an article the shop does not sell are tied to none. competitor-g's gallery is made the same way:
+// the service puts the photos of one article after another's
+export function galleryOf(data: Row, articles: Article[], openingSku: string | null, checks: Checks, example: string): PhotoInput[] {
   const images = Array.isArray(data.images) ? data.images : [];
   const urls = [...new Set(images.map(parseUrl).filter((url) => url !== null))];
   if (urls.length < images.length) checks.add("photo links that are not https or repeat", example);
@@ -102,6 +110,7 @@ function galleryOf(data: Row, articles: Article[], openingSku: string | null, ch
     const first = imageUrl ?? imageOfLook.get(look);
     if (first) owners.set(first, [...owners.get(first) ?? [], sku]);
     else if (urls.length) checks.add("articles without a photo of their own", sku);
+    if (first && !urls.includes(first)) checks.add("articles whose photo is not in the gallery", sku);
   }
   for (const article of checks.records(data.unavailable_articles, "unavailable articles", example)) {
     const imageUrl = parseUrl(article.image_url);
@@ -140,7 +149,7 @@ function printingOf(data: Row, checks: Checks, example: string): { techniques: s
 }
 
 // One word for the product: where only some of its articles need printing, the price of each is still without it
-function scaleTermsOf(articles: Article[], checks: Checks, example: string): PriceTerms {
+function scaleTermsOf(articles: PrintedArticle[], checks: Checks, example: string): PriceTerms {
   const printOnly = articles.filter((article) => article.isPrintOnly).length;
   if (!printOnly) return "unprinted-net";
   if (printOnly === articles.length) {

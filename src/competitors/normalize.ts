@@ -106,6 +106,22 @@ export function modelBase(item: ScrapedItem, data: Row, checks: Checks): Pick<Mo
   };
 }
 
+// The code of competitor-d's and competitor-g's models is the shop's number, and a code is one model's in a source: of a
+// page made again, whose old record is live until the service's next whole run, the one with the first number keeps it
+function withOwnCodes(models: ModelInput[], checks: Checks): ModelInput[] {
+  const idOf = (model: ModelInput): string => model.externalId ?? model.code;
+  const owners = new Map<string, string>();
+  for (const model of models.toSorted((left, right) => compareCodes(idOf(left), idOf(right)))) {
+    if (!owners.has(model.code)) owners.set(model.code, idOf(model));
+  }
+  return models.map((model) => {
+    if (owners.get(model.code) === idOf(model)) return model;
+    const code = `${model.code}#${idOf(model)}`;
+    checks.add("pages with another page's number, kept with the service's number", code);
+    return { ...model, code };
+  });
+}
+
 // Two pages of a site may open with one article (competitor-b's configurator page and the plain page of one choice in it,
 // 2026-12-28), and a SKU is one variant's in a source. The page with the first number keeps the article, so every run
 // gives the same answer whatever the order of the feed; another page writes its own number after it.
@@ -139,7 +155,7 @@ export function normalizeItems(items: ScrapedItem[], modelOf: (item: ScrapedItem
     return item.missingSince === null;
   });
   return {
-    models: withOwnSkus(live.flatMap((item) => modelOf(item, checks) ?? []), checks),
+    models: withOwnSkus(withOwnCodes(live.flatMap((item) => modelOf(item, checks) ?? []), checks), checks),
     techniques: [],
     raw: live.map(rawOf),
     fetched: { items: items.length },
