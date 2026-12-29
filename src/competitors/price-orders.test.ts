@@ -1,8 +1,9 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { type CompetitorPriceOrder, type CompetitorPriceSnapshot, Prisma, type PrismaClient } from "../generated/prisma/client.js";
 import { type Collection, collectionOf, CollectionRefused, type CollectionsClient, CollectionUnavailable, snapshotOf } from "./collections-api.js";
-import { collectionAnswer, doneAnswer, gridAnswer, snapshotAnswer } from "./price-fixture.js";
-import { PriceOrders } from "./price-orders.js";
+import { choicesAnswer, collectionAnswer, doneAnswer, gridAnswer, snapshotAnswer, SOURCE } from "./price-fixture.js";
+import { GridTooLarge } from "./price-grid.js";
+import { type PriceCollector, PriceOrders } from "./price-orders.js";
 import { PriceRequestError } from "./price-request.js";
 import { ScraperError } from "./scraper-api.js";
 
@@ -11,16 +12,20 @@ const MINUTE_MS = 60_000;
 const BODY = { quantities: [250], isSiteQuantities: false, printOptions: ["1 Farbe"] };
 const PRODUCT = {
   isActive: true, printing: { colorOptions: ["Unbedruckt", "1 Farbe"] }, attributes: { quantitySteps: [{ quantity: 25 }], minQuantity: 25 },
-  source: { code: "competitor-a" },
+  source: { code: "competitor-a", settings: null },
 };
+// What the service knows the product by
+const ORDERED = { code: "1000001", externalId: null, source: { code: "competitor-a" } };
+const SOURCES: PriceCollector["sources"] = { "competitor-a": SOURCE, "competitor-c": "source-c", "competitor-d": "source-d" };
 
 // The two tables in memory, with the rules the migration puts on them: one open order a product, one snapshot a moment
-function fakeDb(clock: { ms: number }, product: object | null = PRODUCT) {
+function fakeDb(clock: { ms: number }, product: object | null = PRODUCT, ordered: object = ORDERED) {
   const orders: CompetitorPriceOrder[] = [];
   const snapshots: CompetitorPriceSnapshot[] = [];
-  const withModel = (order: CompetitorPriceOrder) => ({ ...order, model: { code: "1000001" } });
+  const withModel = (order: CompetitorPriceOrder) => ({ ...order, model: ordered });
   const tables = {
     productModel: { findUnique: () => Promise.resolve(product) },
+    price: { groupBy: () => Promise.resolve([{ minQuantity: 250 }, { minQuantity: 50 }]) },
     competitorPriceOrder: {
       create: ({ data }: { data: Partial<CompetitorPriceOrder> }) => {
         if (orders.some((order) => order.finishedAt === null)) {
@@ -64,16 +69,18 @@ function fakeDb(clock: { ms: number }, product: object | null = PRODUCT) {
 const log = { info: vi.fn(), warn: vi.fn(), error: vi.fn() };
 beforeEach(() => vi.clearAllMocks());
 
-function setUp({ product, hasClient = true }: { product?: object | null; hasClient?: boolean } = {}) {
+function setUp({ product, ordered, sources = SOURCES, hasClient = true }: {
+  product?: object | null; ordered?: object; sources?: PriceCollector["sources"]; hasClient?: boolean;
+} = {}) {
   const clock = { ms: START_MS };
-  const tables = fakeDb(clock, product);
+  const tables = fakeDb(clock, product, ordered);
   const client = {
-    isOnDemand: vi.fn(() => Promise.resolve(true)),
+    onDemandSources: vi.fn(() => Promise.resolve(new Set(Object.values(sources)))),
     order: vi.fn<CollectionsClient["order"]>(() => Promise.resolve(collectionOf(collectionAnswer()))),
     collection: vi.fn<CollectionsClient["collection"]>(() => Promise.resolve(collectionOf(collectionAnswer()))),
     snapshot: vi.fn<CollectionsClient["snapshot"]>(() => Promise.resolve(snapshotOf(snapshotAnswer()))),
   };
-  const service = new PriceOrders(tables.db, hasClient ? client as unknown as CollectionsClient : undefined, log, () => clock.ms);
+  const service = new PriceOrders(tables.db, hasClient ? { client: client as unknown as CollectionsClient, sources } : undefined, log, () => clock.ms);
   // Past the seconds the tabs share a read of the service for
   const later = (ms = 5_000) => { clock.ms += ms; };
   return { ...tables, client, service, later };
@@ -244,7 +251,7 @@ describe("the prices shown", () => {
   });
 
   it("are never another product's, nor a grid that cannot be read", async () => {
-    for (const answer of [snapshotAnswer({ external_id: "2" }), snapshotAnswer({ price_grid: gridAnswer({ cells: "none" }) })]) {
+    for (const answer of [snapshotAnswer({ external_id: "2" }), snapshotAnswer({ source: "source-c" }), snapshotAnswer({ price_grid: gridAnswer({ cells: "none" }) })]) {
       const { service, client, snapshots } = setUp();
       client.order.mockResolvedValue(done());
       client.snapshot.mockResolvedValue(snapshotOf(answer));
@@ -255,6 +262,26 @@ describe("the prices shown", () => {
     client.order.mockResolvedValue(done());
     client.snapshot.mockRejectedValue(new ScraperError("the snapshot is not a price grid"));
     expect((await service.order(7, BODY))?.failure?.code).toBe("unreadable");
+    // It would come again as it is: the order ends, and the log says so louder than of the site's own refusals
+    client.snapshot.mockRejectedValue(new GridTooLarge("response is over 33554432 bytes"));
+    expect((await service.order(7, BODY))?.failure?.code).toBe("too_large");
+    expect(log.error).toHaveBeenLastCalledWith(expect.objectContaining({ code: "too_large" }), "competitor prices: ended without prices");
+  });
+
+  it("are left out for a screen that follows the order going on, and come with its end", async () => {
+    const { service, client, later } = setUp();
+    client.order.mockResolvedValueOnce(done());
+    await service.order(7, BODY);
+    later(5 * MINUTE_MS);
+    const going = await service.order(7, { ...BODY, isRenewed: true });
+    expect(going).toMatchObject({ order: { phase: "collecting" }, prices: { isReused: false } });
+    const following = going?.order?.createdAt;
+    later();
+    expect(await service.read(7, following)).not.toHaveProperty("prices");
+    expect((await service.read(7, "2026-12-23T09:00:00.000Z"))?.prices).not.toBeNull();
+    client.collection.mockResolvedValue(done({ state: "fresh" }));
+    later();
+    expect(await service.read(7, following)).toMatchObject({ order: null, prices: { isReused: true } });
   });
 
   it("wait when their snapshot cannot be fetched now", async () => {
@@ -277,6 +304,19 @@ describe("the service", () => {
     later();
     await Promise.all([service.read(7), service.read(7), service.read(7)]);
     expect(client.collection).toHaveBeenCalledOnce();
+    // One slower than the tabs' next read is waited for, not made beside itself
+    let answer: (collection: Collection) => void = () => undefined;
+    client.collection.mockReturnValueOnce(new Promise((resolve) => { answer = resolve; }));
+    later();
+    const slow = service.read(7);
+    await vi.waitFor(() => expect(client.collection).toHaveBeenCalledTimes(2));
+    later();
+    const next = service.read(7);
+    // Until it has come to the step
+    await new Promise((resolve) => { setImmediate(resolve); });
+    answer(collectionOf(collectionAnswer()));
+    await Promise.all([slow, next]);
+    expect(client.collection).toHaveBeenCalledTimes(2);
   });
 
   it("brings the prices with no page open", async () => {
@@ -296,11 +336,11 @@ describe("the service", () => {
     const { service, db } = setUp();
     const open = [1, 2].map((id) => ({
       ...BODY, id, modelId: id, idempotencyKey: String(id), maxAgeSeconds: 0, serviceOrderId: id, snapshotId: null, errorCode: null,
-      createdAt: new Date(START_MS), finishedAt: null, model: { code: "1000001" },
+      createdAt: new Date(START_MS), finishedAt: null, model: ORDERED,
     }));
     vi.spyOn(db.competitorPriceOrder, "findMany").mockResolvedValue(open);
     const client = { collection: vi.fn(() => Promise.resolve(done())), snapshot: vi.fn(() => Promise.resolve(snapshotOf(snapshotAnswer()))) };
-    const orders = new PriceOrders(db, client as unknown as CollectionsClient, log, () => START_MS);
+    const orders = new PriceOrders(db, { client: client as unknown as CollectionsClient, sources: SOURCES }, log, () => START_MS);
     vi.spyOn(db, "$transaction").mockRejectedValueOnce(new Error("database is gone"));
     await orders.advanceAll();
     expect(client.collection).toHaveBeenCalledTimes(2);
@@ -309,8 +349,8 @@ describe("the service", () => {
     expect(await service.read(7)).not.toBeNull();
   });
 
-  it("knows only the products of the competitor collected on request", async () => {
-    for (const product of [null, { ...PRODUCT, source: { code: "competitor-b" } }, { ...PRODUCT, source: { code: "axpol" } }]) {
+  it("knows only the competitors' products", async () => {
+    for (const product of [null, { ...PRODUCT, source: { code: "axpol", settings: null } }]) {
       const { service, client } = setUp({ product });
       expect(await service.read(7)).toBeNull();
       expect(await service.order(7, BODY)).toBeNull();
@@ -328,10 +368,75 @@ describe("the service", () => {
   });
 
   it("offers no collection once the service says the source gives none", async () => {
-    const { service, client } = setUp();
-    client.isOnDemand.mockResolvedValue(false);
+    const { service, client, later } = setUp();
+    client.onDemandSources.mockResolvedValue(new Set(["source-c"]));
     await service.read(7);
     expect((await service.read(7))?.canCollect).toBe(false);
-    expect(client.isOnDemand).toHaveBeenCalledOnce();
+    expect(client.onDemandSources).toHaveBeenCalledOnce();
+    // A name mistyped in the env looks the same on the card, so the log names them, once
+    later(6 * MINUTE_MS);
+    await service.read(7);
+    await service.read(7);
+    expect(client.onDemandSources).toHaveBeenCalledTimes(2);
+    expect(log.warn).toHaveBeenCalledExactlyOnceWith(
+      { uncollected: "competitor-a, competitor-d" }, "competitor prices: the service has no such source or does not collect it on request");
+  });
+});
+
+describe("another competitor", () => {
+  const of = (code: string, fields: object = {}) => ({ isActive: true, printing: null, attributes: {}, source: { code, settings: null }, ...fields });
+  const ORDER = { quantities: [250], isSiteQuantities: false, printOptions: [] };
+
+  it("is ordered by the service's own number where the code is the shop's, and its snapshot is known by it", async () => {
+    const ordered = { code: "SHOP-7", externalId: "prd-7", source: { code: "competitor-d" } };
+    const { service, client, later } = setUp({ product: of("competitor-d"), ordered });
+    await service.order(7, ORDER);
+    expect(client.order).toHaveBeenCalledWith(expect.objectContaining({ source: "source-d", externalId: "prd-7" }));
+    client.collection.mockResolvedValue(done());
+    client.snapshot.mockResolvedValue(snapshotOf(snapshotAnswer({ source: "source-d", external_id: "prd-7" })));
+    later();
+    expect(await service.read(7)).toMatchObject({ failure: null, prices: { terms: "no-delivery", onlinePercent: null } });
+  });
+
+  it("offers the steps of its prices, and shows them with the discount of an order placed online", async () => {
+    const ordered = { ...ORDERED, source: { code: "competitor-c" } };
+    const { service, client } = setUp({ product: of("competitor-c"), ordered });
+    client.order.mockResolvedValue(done());
+    client.snapshot.mockResolvedValue(snapshotOf(snapshotAnswer({ source: "source-c", price_grid: choicesAnswer() })));
+    const read = await service.order(7, ORDER);
+    expect(read?.form).toEqual({ quantitySteps: [50, 250], minQuantity: 50, printOptions: [], pace: "quick" });
+    expect(read?.prices).toMatchObject({ terms: "no-delivery", onlinePercent: 3 });
+    expect(read?.prices?.table.rows[0]?.cells).toEqual([{ unitPrice: "2.90", total: "725.00", online: { unitPrice: "2.81", total: "703.25" } }]);
+    // The admin turned the discount off: the same snapshot has one price
+    const off = setUp({ product: of("competitor-c", { source: { code: "competitor-c", settings: { discountPercent: 0 } } }), ordered });
+    off.client.order.mockResolvedValue(done());
+    off.client.snapshot.mockResolvedValue(snapshotOf(snapshotAnswer({ source: "source-c", price_grid: choicesAnswer() })));
+    const plain = await off.service.order(7, ORDER);
+    expect(plain?.prices?.onlinePercent).toBeNull();
+    expect(plain?.prices?.table.rows[0]?.cells).toEqual([{ unitPrice: "2.90", total: "725.00" }]);
+  });
+
+  it("without its source in the env keeps the prices it has and asks the service nothing", async () => {
+    const product = of("competitor-g");
+    const { service, client, orders } = setUp({ product });
+    expect(await service.read(7)).toMatchObject({ canCollect: false, order: null, prices: null });
+    await expect(service.order(7, ORDER)).rejects.toThrow(PriceRequestError);
+    expect(orders).toHaveLength(0);
+    expect(client.onDemandSources).not.toHaveBeenCalled();
+  });
+
+  it("waits with an order the service took while its source is gone from the env, and says so in the log", async () => {
+    const { service, client, later, db } = setUp();
+    await service.order(7, BODY);
+    let nowMs = START_MS;
+    const without = new PriceOrders(db, { client: client as unknown as CollectionsClient, sources: {} }, log, () => nowMs);
+    later();
+    expect(await without.read(7)).toMatchObject({ canCollect: false, order: { phase: "silent" }, failure: null });
+    nowMs += MINUTE_MS;
+    await without.read(7);
+    expect(log.error).toHaveBeenCalledExactlyOnceWith({ orderId: 1, serviceOrderId: 41 }, "competitor prices: the env names no source for an open order");
+    nowMs += 72 * 60 * MINUTE_MS;
+    expect((await without.read(7))?.failure?.code).toBe("source_disabled");
+    expect(client.collection).not.toHaveBeenCalled();
   });
 });

@@ -4,7 +4,7 @@ import { Progress } from "@/components/ui/progress";
 import { announce } from "@/lib/announce";
 import type { CollectedPrices as Prices, PriceOrder, PriceRequest } from "@/core/prices-api";
 import {
-  askedText, collectedText, failureText, incompleteText, pricesErrorText, progressPercent, progressText,
+  askedText, collectedText, failureText, incompleteText, legendText, pricesErrorText, progressPercent, progressText,
 } from "@/core/prices-text";
 import { errorTextFor } from "@/core/text";
 import { useWords } from "@/core/words";
@@ -53,15 +53,14 @@ function PricesShown({ prices, name }: { prices: Prices; name: string }) {
       <p>{collectedText(words, prices)}</p>
       {prices.isReused ? <p className="text-muted-foreground">{t("catalog.prices.reused")}</p> : null}
       {incomplete ? <p>{incomplete}</p> : null}
-      <p className="text-muted-foreground">{t(prices.isVatIncluded ? "catalog.prices.legendGross" : "catalog.prices.legendNet")}</p>
-      <PriceGridTable prices={prices} name={name} />
+      <p className="text-muted-foreground">{legendText(words, prices)}</p>
+      <PriceGridTable key={prices.collectedAt} prices={prices} name={name} />
     </div>
   );
 }
 
-// A competitor's prices by printing and quantity, collected on request (owner's decision 2026-12-23): the last ones with
-// their date, the collection going on, whoever started it, and the form of a new one. Drawn for no product whose prices
-// are not collected on request.
+// A competitor's prices by the site's choices and quantity, collected on request (owner's decisions 2026-12-23 and
+// 2026-12-28): the last ones with their date, the collection going on, whoever started it, and the form of a new one.
 export function CollectedPrices({ modelId, name }: { modelId: number; name: string }) {
   const words = useWords();
   const { t } = words;

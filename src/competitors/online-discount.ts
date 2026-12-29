@@ -5,6 +5,7 @@
 import type { PrismaClient } from "../generated/prisma/client.js";
 import { lessPercent } from "../suppliers/discounts.js";
 import { DEFAULT_IMPORT_HOUR, ISO_WEEKDAYS } from "../suppliers/settings.js";
+import { perPiece } from "./competitor-f.js";
 import { type CompetitorCode, isCompetitorCode } from "./supplier-codes.js";
 
 // The percent the sites promise, until the admin saves another; a competitor not here gives no such discount
@@ -27,6 +28,8 @@ export interface OnlinePrice {
   amount: string;
 }
 
+const CENT_PLACES = 2;
+
 // Half a cent up, on the digits
 function toCents(amount: string): string {
   const [whole = "", fraction = ""] = amount.split(".");
@@ -38,6 +41,12 @@ function toCents(amount: string): string {
 // piece: 500 × 1.01 = 505.00 is 489.85 less 3%, not 500 × 0.98
 export function onlinePrice(amount: string, percent: number): OnlinePrice {
   return { percent, amount: toCents(lessPercent(amount, percent)) };
+}
+
+// A run of so many pieces ordered online: its sum, and the price per piece out of that sum, before it is rounded
+export function onlineRun(total: string, quantity: number, percent: number): { unitPrice: string; total: string } {
+  const sum = lessPercent(total, percent);
+  return { unitPrice: perPiece(sum, quantity, CENT_PLACES), total: toCents(sum) };
 }
 
 // A price or a step of its scale with the online one beside it; as it was without a discount

@@ -1,9 +1,9 @@
 import { describe, expect, it } from "vitest";
-import { cell, gridAnswer } from "./price-fixture.js";
-import { priceGrid, priceTable } from "./price-grid.js";
+import { cell, choicesAnswer, gridAnswer } from "./price-fixture.js";
+import { GridTooLarge, priceGrid, priceTable } from "./price-grid.js";
 import { ScraperError } from "./scraper-api.js";
 
-const table = (overrides: Record<string, unknown> = {}) => priceTable(priceGrid(gridAnswer(overrides)));
+const table = (overrides: Record<string, unknown> = {}) => priceTable(priceGrid(gridAnswer(overrides)), null);
 
 describe("priceTable", () => {
   it("puts the kinds of printing down in the site's order and the quantities across, ascending", () => {
@@ -26,7 +26,63 @@ describe("priceTable", () => {
       axes: [...gridAnswer().axes as unknown[], { key: "finish", type: "new_type", label: "Finish", variants: [{ key: "m", label: "Matt" }] }],
       cells: [cell({ print_option: "3 Farben", finish: "m" }, 25, null, "sold_out")],
     });
-    expect(rows).toEqual([{ labels: ["3 Farben", "Matt"], repeat: 1, cells: [{ reason: "sold_out" }, null] }]);
+    expect(rows).toEqual([{ names: ["3 Farben", null, "Matt"], labels: ["3 Farben", "Matt"], repeat: 1, cells: [{ reason: "sold_out" }, null] }]);
+  });
+
+  it("names every axis of a site beside the row's choice on it", () => {
+    const { axes, rows } = priceTable(priceGrid(choicesAnswer()), null);
+    expect(axes).toEqual([{ type: "article", label: "Artikel" }, { type: "product_option", label: "Veredelung" }]);
+    expect(rows.map((row) => row.names)).toEqual([["rot, M (+3)", "ohne"], ["rot, M (+3)", "matt"], ["blau", null]]);
+    expect(rows[2]?.cells).toEqual([{ reason: "not_offered" }]);
+  });
+
+  describe("a reason the site gives for a choice as a whole", () => {
+    const run = "1.00";
+    const axes = [
+      { key: "article", type: "article", label: "Artikel", variants: [{ key: "1", label: "blau" }, { key: "2", label: "blau" }] },
+      { key: "check", type: "product_option", label: "Datencheck", variants: [{ key: "n", label: "ohne" }, { key: "y", label: "mit" }] },
+    ];
+    const rowsOf = (...cells: unknown[]) =>
+      priceTable(priceGrid(gridAnswer({ quantities: [{ quantity: 50 }, { quantity: 100 }], axes, cells })), null).rows.map((row) => [row.names, row.cells]);
+    const priced = { unitPrice: "1.00", total: "100.00" };
+
+    it("stands in the rows of the choice, only where they say nothing, and not in those of another by the same name", () => {
+      expect(rowsOf(
+        cell({ article: "1" }, 50, null, "below_minimum"), cell({ article: "1" }, 100, null, "above_maximum"),
+        cell({ article: "1", check: "n" }, 100, run), cell({ article: "1", check: "y" }, 50, null, "not_at_quantity"),
+        cell({ article: "2", check: "n" }, 100, run),
+      )).toEqual([
+        [["blau", "ohne"], [{ reason: "below_minimum" }, priced]],
+        [["blau", "mit"], [{ reason: "not_at_quantity" }, { reason: "above_maximum" }]],
+        [["blau", "ohne"], [null, priced]],
+      ]);
+    });
+
+    it("keeps its own row with no price beside it, and where every row of the choice has a price", () => {
+      expect(rowsOf(cell({ article: "1" }, 50, null, "on_request"), cell({ article: "2", check: "n" }, 100, run))).toEqual([
+        [["blau", null], [{ reason: "on_request" }, null]], [["blau", "ohne"], [null, priced]],
+      ]);
+      expect(rowsOf(cell({ article: "1" }, 100, null, "failed"), cell({ article: "1", check: "n" }, 100, run))).toEqual([
+        [["blau", null], [null, { reason: "failed" }]], [["blau", "ohne"], [null, priced]],
+      ]);
+    });
+
+    it("is not taken from a cell of no choice, which would stand for the whole product", () => {
+      expect(rowsOf(cell({}, 50, null, "failed"), cell({ article: "1", check: "n" }, 100, run))).toEqual([
+        [[null, null], [{ reason: "failed" }, null]], [["blau", "ohne"], [null, priced]],
+      ]);
+    });
+  });
+
+  it("puts the price of an order placed online beside the site's, out of the sum of the run", () => {
+    // 104.50 less 3% is 101.365 for 100 pieces: 1.01 each, where the rounded 1.05 would give 1.02
+    const price = { unit_price: "1.05", total: "104.50" };
+    const { rows } = priceTable(priceGrid(gridAnswer({
+      quantities: [{ quantity: 100 }], cells: [{ variant: {}, quantity: 100, price }, { variant: { print_option: "1 Farbe" }, quantity: 100, price: null }],
+    })), 3);
+    expect(rows.map((row) => row.cells[0])).toEqual([
+      { unitPrice: "1.05", total: "104.50", online: { unitPrice: "1.01", total: "101.37" } }, { reason: "unknown" },
+    ]);
   });
 });
 
@@ -38,6 +94,11 @@ describe("priceGrid", () => {
 
   it("gives a cell with neither a price nor a reason no price", () => {
     expect(priceGrid(gridAnswer({ cells: [{ variant: {}, quantity: 25, price: null }] })).cells[0]).toMatchObject({ price: null, reason: "unknown" });
+  });
+
+  it("tells a grid of more cells than a card can show from one it cannot read", () => {
+    const one = cell({}, 25, "2.60");
+    expect(() => priceGrid(gridAnswer({ cells: Array.from({ length: 30_001 }, () => one) }))).toThrow(GridTooLarge);
   });
 
   it("stops on a grid of another shape rather than show a part of it", () => {

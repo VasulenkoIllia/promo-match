@@ -36,14 +36,15 @@ const NESTED_FIELDS: Record<string, string[]> = {
 };
 const PICK_FIELDS = ["name", "option"];
 
-// The price of one piece of a run, half up to the last place, on the digits, so no float rounding creeps in
-export function perPiece(total: string, quantity: number): string {
+// The price of one piece of a run, half up to the last place, on the digits, so no float rounding creeps in. Also of a
+// run ordered online (src/competitors/online-discount.ts), to the cent
+export function perPiece(total: string, quantity: number, places = AMOUNT_PLACES): string {
   const [whole = "", fraction = ""] = total.split(".");
-  const sum = BigInt(`${whole}${fraction}`) * 10n ** BigInt(AMOUNT_PLACES);
+  const sum = BigInt(`${whole}${fraction}`) * 10n ** BigInt(places);
   const pieces = BigInt(quantity) * 10n ** BigInt(fraction.length);
-  const digits = ((2n * sum + pieces) / (2n * pieces)).toString().padStart(AMOUNT_PLACES + 1, "0");
-  const rest = digits.slice(-AMOUNT_PLACES).replace(/0+$/, "");
-  return `${digits.slice(0, -AMOUNT_PLACES)}${rest ? `.${rest}` : ""}`;
+  const digits = ((2n * sum + pieces) / (2n * pieces)).toString().padStart(places + 1, "0");
+  const rest = digits.slice(-places).replace(/0+$/, "");
+  return `${digits.slice(0, -places)}${rest ? `.${rest}` : ""}`;
 }
 
 // The scale per piece, for pricesOf, which counts a step whose quantity cannot be read

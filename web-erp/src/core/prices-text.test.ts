@@ -1,7 +1,8 @@
 import { beforeAll, describe, expect, it } from "vitest";
 import type { CollectedPrices, PriceOrder } from "./prices-api";
 import {
-  askedText, collectedText, failureText, incompleteText, priceFailureText, progressPercent, progressText, reasonText, siteAmountText,
+  askedText, collectedText, failureText, incompleteText, legendText, priceFailureText, progressPercent, progressText, reasonText, siteAmountText,
+  unofferedNames,
 } from "./prices-text";
 import type { Words } from "./words";
 import { wordsIn } from "./words-fixture";
@@ -52,8 +53,8 @@ describe("progressText", () => {
 describe("the scope", () => {
   it("names what was asked for", () => {
     expect(plain(askedText(uk, ORDER.asked))).toBe("тиражі 300, 1 500 шт; друк 1 Farbe");
-    expect(askedText(uk, { quantities: [], isSiteQuantities: true, printOptions: [] })).toBe("усі тиражі сайту; усі види друку");
-    expect(askedText(uk, { quantities: [300], isSiteQuantities: true, printOptions: [] })).toBe("усі тиражі сайту і 300 шт; усі види друку");
+    expect(askedText(uk, { quantities: [], isSiteQuantities: true, printOptions: [] })).toBe("усі тиражі сайту; усі варіанти");
+    expect(askedText(uk, { quantities: [300], isSiteQuantities: true, printOptions: [] })).toBe("усі тиражі сайту і 300 шт; усі варіанти");
   });
 
   it("names one quantity as one", () => {
@@ -64,7 +65,7 @@ describe("the scope", () => {
     const prices = {
       collectedAt: "2026-12-23T12:05:00Z", scope: { quantities: [], isSiteQuantities: true, variants: [] },
     } as unknown as CollectedPrices;
-    expect(collectedText(uk, prices)).toBe("Зібрано 23.12.2026, 14:05: усі тиражі сайту; усі види друку.");
+    expect(collectedText(uk, prices)).toBe("Зібрано 23.12.2026, 14:05: усі тиражі сайту; усі варіанти.");
   });
 });
 
@@ -75,19 +76,30 @@ describe("the words of a price", () => {
     expect(plain(siteAmountText(uk, "12345678901234567.89", "EUR"))).toBe("12 345 678 901 234 567,89 EUR");
   });
 
-  it("says cells are marked only when some are", () => {
-    const table = (...cells: CollectedPrices["table"]["rows"][number]["cells"]) => ({ quantities: [66], rows: [{ labels: ["2 Farben"], repeat: 1, cells }] });
-    const price = { unitPrice: "5.74", total: "378.84" };
-    expect(incompleteText(uk, { isComplete: true, table: table(price) })).toBeNull();
-    expect(incompleteText(uk, { isComplete: false, table: table(price, { reason: "failed" }) })).toMatch(/клітинки позначено/);
-    for (const cells of [[price], [price, null, { reason: "not_at_quantity" }]]) {
-      expect(incompleteText(uk, { isComplete: false, table: table(...cells) })).toMatch(/Кінцева перевірка збору не пройшла/);
-    }
+  it("says why a collection is not whole", () => {
+    expect(incompleteText(uk, { gap: null })).toBeNull();
+    expect(incompleteText(uk, { gap: "unread" })).toMatch(/клітинки позначено/);
+    expect(incompleteText(uk, { gap: "unconfirmed" })).toMatch(/Кінцева перевірка збору не пройшла/);
+    expect(incompleteText(uk, { gap: "left-out" })).toMatch(/тут не всі ціни/);
+  });
+
+  it("says what a price holds, and what the second one is where the site gives it", () => {
+    expect(legendText(uk, { terms: "no-delivery", isVatIncluded: false, onlinePercent: 3 })).toBe(
+      "У ціні товар з друком, указаним у таблиці, підготовка й інші збори сайту. Доставка окремо. "
+      + "Угорі ціна за штуку, під нею за весь тираж. Без ПДВ. «Онлайн» це ті самі ціни зі знижкою 3% за замовлення на сайті.");
+    expect(legendText(uk, { terms: null, isVatIncluded: true, onlinePercent: null })).toBe("Чи входить друк у ціну, сайт не каже. Угорі ціна за штуку, під нею за весь тираж. З ПДВ.");
+  });
+
+  it("names the first choices not offered now and counts the rest", () => {
+    expect(unofferedNames(uk, ["rot", "blau"])).toEqual({ listed: "rot; blau", more: null });
+    const many = unofferedNames(uk, Array.from({ length: 12 }, (_each, index) => `Farbe ${index}`));
+    expect([many.listed.endsWith("; Farbe 9"), many.more]).toEqual([true, "і ще 2"]);
   });
 
   it("has general words for a reason or a failure it does not know", () => {
     expect(reasonText(uk, "not_at_quantity")).toBe("немає на цьому тиражі");
     expect(reasonText(uk, "sold_out")).toBe("без ціни");
+    expect(reasonText(uk, "not_offered")).toBe("зараз не пропонують");
     expect(priceFailureText(uk, "product_gone")).toBe("Цього товару на сайті конкурента вже немає.");
     expect(priceFailureText(uk, "a_newer_code")).toBe("Зібрати ціни не вдалося.");
   });

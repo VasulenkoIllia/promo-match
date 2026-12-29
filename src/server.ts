@@ -7,10 +7,10 @@ import { createAuthService } from "./auth/store.js";
 import { config, ConfigError } from "./config.js";
 import { createPrisma } from "./db.js";
 import { createCatalogService } from "./catalog/store.js";
-import { scraperAccess } from "./competitors/adapter.js";
+import { type PricesAccess, pricesAccess } from "./competitors/adapter.js";
 import { CollectionsClient } from "./competitors/collections-api.js";
 import { createOnlineDiscountService } from "./competitors/online-discount.js";
-import { type PriceLog, PriceOrders, PRICES_ON_REQUEST } from "./competitors/price-orders.js";
+import { type PriceCollector, type PriceLog, PriceOrders } from "./competitors/price-orders.js";
 import { startPriceTimer } from "./competitors/price-timer.js";
 import { ScraperError } from "./competitors/scraper-api.js";
 import { createCostLedger } from "./costs/ledger.js";
@@ -62,12 +62,12 @@ function imageServerPhotos(): { photos: SupplierPhotos } | { offReason: string; 
   }
 }
 
-// The competitor's prices on request; without the collection service's address, key or source, or with a broken address, the
-// card shows the prices collected before and offers no new collection
-function collectionsClient(signal: AbortSignal): { client: CollectionsClient } | { offReason: string } {
+// The competitors' prices on request; without the collection service's address or key, or with a broken address, the cards
+// show the prices collected before and offer no new collection, and so does a competitor without its source
+function priceCollector(signal: AbortSignal): { collector: PriceCollector; access: PricesAccess } | { offReason: string } {
   try {
-    const { baseUrl, apiKey, serviceSource } = scraperAccess(PRICES_ON_REQUEST);
-    return { client: new CollectionsClient(baseUrl, apiKey, serviceSource, signal) };
+    const access = pricesAccess();
+    return { collector: { client: new CollectionsClient(access.baseUrl, access.apiKey, signal), sources: access.sources }, access };
   } catch (error) {
     if (error instanceof ConfigError || error instanceof ScraperError) return { offReason: error.message };
     throw error;
@@ -99,13 +99,13 @@ export async function startServer(): Promise<void> {
   const searchJournal = createSearchJournal(journalWriter(prisma));
   const supplierSettings = createSupplierSettingsService(prisma);
   const closing = new AbortController();
-  const collections = collectionsClient(closing.signal);
+  const collections = priceCollector(closing.signal);
   const priceLog: PriceLog = {
     info: (fields, message) => app.log.info(fields, message),
     warn: (fields, message) => app.log.warn(fields, message),
     error: (fields, message) => app.log.error(fields, message),
   };
-  const competitorPrices = new PriceOrders(prisma, "client" in collections ? collections.client : undefined, priceLog);
+  const competitorPrices = new PriceOrders(prisma, "collector" in collections ? collections.collector : undefined, priceLog);
   // Read once: a broken AI_COST_MARKUP stops the start, before any search is paid for
   const markup = aiCostMarkup();
   const app = buildApp({
@@ -142,6 +142,13 @@ export async function startServer(): Promise<void> {
     app.log.warn("query parse off: ANTHROPIC_API_KEY is not set, the search embeds a text not read before as it is");
   }
   if ("offReason" in collections) app.log.warn(`competitor prices on request off: ${collections.offReason}`);
+  else {
+    const { sources, broken } = collections.access;
+    const codes = Object.keys(sources).join(", ");
+    if (codes) app.log.info(`competitor prices on request: ${codes}`);
+    else app.log.warn("competitor prices on request off: no COMPETITOR_<X>_SOURCE is set");
+    if (broken.length) app.log.error(`competitor prices on request off for ${broken.join(", ")}: not a source name of the collection service`);
+  }
   const priceTimer = startPriceTimer(competitorPrices, priceLog);
   // Before the requests under way are waited for: a call to a collection service that hangs would outlast the shutdown.
   // The order goes on there, and the next start reads it

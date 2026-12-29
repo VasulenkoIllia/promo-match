@@ -3,9 +3,9 @@
 const EXTERNAL_ID = "1000001";
 export const SOURCE = "source-a";
 
-const axis = (key: string, label: string, variants: [string, string][]) => ({
-  key, type: key, group: "print_1", label,
-  variants: variants.map(([variantKey, variantLabel]) => ({ key: variantKey, label: variantLabel, normalized: {} })),
+export const axis = (key: string, label: string, variants: [string, string][], type = key, normalized: object = {}) => ({
+  key, type, group: "print_1", label,
+  variants: variants.map(([variantKey, variantLabel]) => ({ key: variantKey, label: variantLabel, normalized })),
 });
 
 export const cell = (variant: Record<string, string>, quantity: number, unitPrice: string | null, reason = "not_at_quantity") => ({
@@ -38,6 +38,23 @@ export function gridAnswer(overrides: Record<string, unknown> = {}): Record<stri
     summary: { cells: 5, priced: 4, unpriced: { not_at_quantity: 1 } },
     ...overrides,
   };
+}
+
+// A grid of the axes other sites have: a group of articles, a surcharge of the site's own and no printing
+export function choicesAnswer(overrides: Record<string, unknown> = {}): Record<string, unknown> {
+  return gridAnswer({
+    axes: [
+      axis("article", "Artikel", [["10.1", "rot, M (+3)"], ["10.9", "blau"]]),
+      axis("surcharge.finishing", "Veredelung", [["ohne", "ohne"], ["matt", "matt"]], "product_option"),
+    ],
+    cells: [
+      cell({ article: "10.1", "surcharge.finishing": "matt" }, 250, "3.10"),
+      cell({ article: "10.1", "surcharge.finishing": "ohne" }, 250, "2.90"),
+      cell({ article: "10.9" }, 250, null, "not_offered"),
+    ],
+    quantities: [{ quantity: 250, is_site_step: true, is_requested: false }],
+    ...overrides,
+  });
 }
 
 export function snapshotAnswer(overrides: Record<string, unknown> = {}): Record<string, unknown> {

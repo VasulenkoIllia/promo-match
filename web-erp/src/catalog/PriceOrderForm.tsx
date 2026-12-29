@@ -30,8 +30,8 @@ function Tick({ id, label, lang, isTicked, isPartial = false, box, onTick }: Tic
 
 const TICKS = "flex flex-wrap gap-x-5 gap-y-1";
 
-// What to collect: the site's quantities by ticks or a user's own, and the kinds of printing, all of them to begin with
-// (owner's decision 2026-12-23). A collection cannot be called back, so nothing starts before «Почати збір».
+// What to collect: the site's quantities by ticks or a user's own, and the kinds of printing where they can be picked, all
+// of them to begin with (owner's decision 2026-12-23). A collection cannot be called back, so nothing starts before «Почати збір».
 export function PriceOrderForm({ form, isSending, onStart, onClose }: {
   form: PriceForm;
   isSending: boolean;
@@ -125,7 +125,7 @@ export function PriceOrderForm({ form, isSending, onStart, onClose }: {
           </FieldError>
         </FieldSet>
       ) : null}
-      <p className="text-muted-foreground">{t("catalog.prices.form.time")}</p>
+      <p className="text-muted-foreground">{t(`catalog.prices.form.time.${form.pace}`)} {t("catalog.prices.form.noCancel")}</p>
       <div className="flex flex-wrap gap-2">
         <Button type="submit" size="sm" className="relative touch-target" disabled={isSending} focusableWhenDisabled>{t("catalog.prices.form.start")}</Button>
         <Button type="button" variant="outline" size="sm" className="relative touch-target" disabled={isSending} focusableWhenDisabled onClick={onClose}>

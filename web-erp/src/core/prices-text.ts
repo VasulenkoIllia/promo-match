@@ -13,14 +13,13 @@ const REASONS = [
   "not_at_quantity", "not_offered", "below_minimum", "above_maximum", "on_request", "ambiguous", "failed",
 ] as const;
 const FAILURES = [
-  "product_gone", "product_unreadable", "site_refused", "run_failed", "source_disabled", "item_not_found",
-  "too_many_active_targets", "timed_out", "unauthorized",
+  "product_gone", "product_unreadable", "site_refused", "run_failed", "source_disabled", "kind_not_supported", "item_not_found",
+  "source_not_found", "too_many_active_targets", "timed_out", "unauthorized", "too_large", "unreadable",
 ] as const;
-// The reason of a cell the service could not read
-const UNREAD = "failed" satisfies (typeof REASONS)[number];
 // Until the collection says it is over
 const LAST_PERCENT = 99;
 const BAD_REQUEST = 400;
+const MAX_UNOFFERED = 10;
 
 export function quantityText({ t, format }: Words, quantity: number): string {
   return t("catalog.prices.form.pieces", { formatted: format.number(quantity) });
@@ -56,7 +55,7 @@ function scopeText({ t, format }: Words, { quantities, isSiteQuantities }: Asked
   const quantityPart = !isSiteQuantities ? t("catalog.prices.scope.quantities", { count: quantities.length, quantities: listed })
     : listed ? t("catalog.prices.scope.allQuantitiesAnd", { quantities: listed }) : t("catalog.prices.scope.allQuantities");
   return [
-    quantityPart, prints.length ? t("catalog.prices.scope.prints", { prints: prints.join(", ") }) : t("catalog.prices.scope.allPrints"),
+    quantityPart, prints.length ? t("catalog.prices.scope.prints", { prints: prints.join(", ") }) : t("catalog.prices.scope.allOptions"),
   ].join("; ");
 }
 
@@ -67,12 +66,28 @@ export function collectedText(words: Words, { collectedAt, scope }: CollectedPri
   return words.t("catalog.prices.collectedAt", { date: words.format.date(collectedAt, "dateTime"), scope: text });
 }
 
-// null: a complete collection. One can be incomplete with no cell failed: the service prices the page once more at the
-// end, and that may be no cell of the table (site trial 2026-12-23, an order of the user's own quantity)
-export function incompleteText({ t }: Words, { isComplete, table }: Pick<CollectedPrices, "isComplete" | "table">): string | null {
-  if (isComplete) return null;
-  const hasUnread = table.rows.some(({ cells }) => cells.some((cell) => cell !== null && "reason" in cell && cell.reason === UNREAD));
-  return t(hasUnread ? "catalog.prices.incomplete" : "catalog.prices.unconfirmed");
+// null: a complete collection
+export function incompleteText({ t }: Words, { gap }: Pick<CollectedPrices, "gap">): string | null {
+  return gap === null ? null : t(`catalog.prices.gaps.${gap}`);
+}
+
+// What the prices of the table are: what each holds, the two sums of a cell and the ones of an order placed online
+export function legendText({ t }: Words, { terms, isVatIncluded, onlinePercent }: Pick<CollectedPrices, "terms" | "isVatIncluded" | "onlinePercent">):
+  string {
+  return [
+    t(`catalog.prices.terms.${terms ?? "unknown"}`),
+    t(isVatIncluded ? "catalog.prices.legendGross" : "catalog.prices.legendNet"),
+    onlinePercent === null ? null : t("catalog.prices.legendOnline", { percent: onlinePercent }),
+  ].filter(Boolean).join(" ");
+}
+
+// The first names, the site's own, and the words for how many more there are; more: null with all of them named
+export function unofferedNames({ t, format }: Words, names: string[]): { listed: string; more: string | null } {
+  const rest = names.length - MAX_UNOFFERED;
+  return {
+    listed: names.slice(0, MAX_UNOFFERED).join("; "),
+    more: rest > 0 ? t("catalog.prices.unofferedMore", { rest: format.number(rest) }) : null,
+  };
 }
 
 // null: nothing to measure by yet

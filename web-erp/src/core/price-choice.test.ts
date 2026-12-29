@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { choiceIssues, initialChoice, requestOf, withPrint, withStep } from "./price-choice";
 import type { PriceForm } from "./prices-api";
 
-const FORM: PriceForm = { quantitySteps: [25, 50, 100], minQuantity: 25, printOptions: ["Unbedruckt", "1 Farbe", "Gravur"] };
+const FORM: PriceForm = { quantitySteps: [25, 50, 100], minQuantity: 25, printOptions: ["Unbedruckt", "1 Farbe", "Gravur"], pace: "minutes" };
 const START = initialChoice(FORM);
 const NONE = { quantities: null, hasNoPrints: false };
 

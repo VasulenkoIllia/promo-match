@@ -25,7 +25,7 @@ import {
   fetchOnlineDiscounts as fetchOnlineDiscountsCall, saveOnlineDiscount as saveOnlineDiscountCall,
 } from "@/core/online-discounts-api";
 import {
-  fetchProductPrices as fetchProductPricesCall, orderPrices as orderPricesCall, type PriceRequest,
+  fetchProductPrices as fetchProductPricesCall, orderPrices as orderPricesCall, type PriceRequest, type ProductPrices,
 } from "@/core/prices-api";
 import {
   changeOwnProduct as changeOwnProductCall, fetchOwnProductCard as fetchOwnProductCardCall,
@@ -167,8 +167,8 @@ export const fetchCatalogModel = (modelId: number, signal: AbortSignal) =>
   guarded(() => fetchCatalogModelCall(modelId, signal));
 export const fetchModelMatches = (modelId: number, signal: AbortSignal) =>
   guarded(() => fetchModelMatchesCall(modelId, signal));
-export const fetchProductPrices = (modelId: number, signal: AbortSignal) =>
-  guarded(() => fetchProductPricesCall(modelId, signal));
+export const fetchProductPrices = (modelId: number, signal: AbortSignal, shown?: ProductPrices | null) =>
+  guarded(() => fetchProductPricesCall(modelId, signal, shown));
 // Each new collection visits the competitor's site: the screen sends it once and never retries it
 export const orderPrices = (modelId: number, request: PriceRequest) => guarded(() => orderPricesCall(modelId, request));
 export const fetchSearchSettings = (signal: AbortSignal) => guarded(() => fetchSearchSettingsCall(signal));

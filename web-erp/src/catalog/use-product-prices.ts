@@ -26,14 +26,15 @@ export function useProductPrices(modelId: number): ProductPricesState {
   const [failedPolls, setFailedPolls] = useState(0);
   const [isOrdering, setIsOrdering] = useState(false);
   const [orderError, setOrderError] = useState<unknown>(null);
-  const isGoing = state.kind === "ok" && state.value?.order != null;
+  const shown = state.kind === "ok" ? state.value : null;
+  const isGoing = shown?.order != null;
   const readAt = state.kind === "ok" ? state.readAt : 0;
 
   useEffect(() => {
     if (!isGoing || isOrdering) return;
     const controller = new AbortController();
     const timer = setTimeout(() => {
-      load(controller.signal).then((value) => {
+      fetchProductPrices(modelId, controller.signal, shown).then((value) => {
         if (controller.signal.aborted) return;
         setFailedPolls(0);
         replace(value);
@@ -46,7 +47,7 @@ export function useProductPrices(modelId: number): ProductPricesState {
       controller.abort();
     };
     // readAt and failedPolls: every answer, good or not, sets the next read
-  }, [isGoing, isOrdering, readAt, failedPolls, load, replace]);
+  }, [isGoing, isOrdering, readAt, failedPolls, modelId, shown, replace]);
 
   const order = useCallback(async (request: PriceRequest) => {
     setIsOrdering(true);

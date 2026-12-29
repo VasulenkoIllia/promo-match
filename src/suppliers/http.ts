@@ -70,6 +70,8 @@ export class HttpError extends Error {
     readonly retries: string[],
     // Set when the answer came but could not be read (a body over the cap)
     readonly response?: ResponseHeaders,
+    // The body is over the cap, so the same request would end the same way
+    readonly isTooLarge = false,
   ) {
     super(message);
   }
@@ -177,7 +179,7 @@ export async function request(url: URL, options: RequestOptions): Promise<HttpRe
       if (options.signal?.aborted) throw options.signal.reason;
       const message = reason(error, options.timeoutMs);
       if (!isNetworkError(error) || attempt >= maxAttempts) {
-        throw new HttpError(message, attempt, retries, response ? headersOf(response, url) : undefined);
+        throw new HttpError(message, attempt, retries, response ? headersOf(response, url) : undefined, error instanceof BodyTooLargeError);
       }
       retries.push(message);
       await pause(backoffMs, options.signal);

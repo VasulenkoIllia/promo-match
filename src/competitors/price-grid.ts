@@ -1,20 +1,29 @@
 // A competitor's price grid as the collection service gives it (a snapshot of kind price_grid, docs/integrations.md,
 // «Збір цін на запит»): read by hand, as the rest of the service's answers (src/competitors/scraper-api.ts), and laid
-// out as the card's table, the kinds of printing down and the quantities across. Pure. Prices stay decimals as text.
+// out as the card's table, the site's choices down and the quantities across. Pure. Prices stay decimals as text. Each
+// site has axes of its own (the article, the colour, the paper, a surcharge each), so the table names every one of them.
 // The names are a foreign site's: shown as text, never as markup, and their keys are never taken apart.
 import { isRecord } from "../suppliers/normalize.js";
+import { onlineRun } from "./online-discount.js";
 import { isText, ScraperError } from "./scraper-api.js";
 
 const DECIMAL = /^-?\d+(\.\d+)?$/;
 // The screen formats the prices by it, and a browser takes no other
 const CURRENCY_CODE = /^[A-Z]{3}$/;
-// A full grid is up to 224 cells (the service's trial, 2026-12-08); past this it is another thing than a price grid
-const MAX_CELLS = 5000;
+// Most grids have up to some hundred cells. The largest are competitor-f's: at most 600 orders a collection, each with a
+// cell for every option of its surcharges, 26 400 cells by the records of 2026-12-29; past this it is another thing
+const MAX_CELLS = 30_000;
+
+// More than one card can show: the same grid would come again, so it is not worth another read
+export class GridTooLarge extends ScraperError {}
 
 interface GridAxis {
   key: string;
+  // What it is a choice of (print_option, article, material); one of a newer service is shown by its label all the same
+  type: string;
   label: string;
-  variants: { key: string; label: string }[];
+  // isUnprinted: null where the site's word does not tell, and on an axis of another kind
+  variants: { key: string; label: string; isUnprinted: boolean | null }[];
 }
 
 interface GridCell {
@@ -43,14 +52,24 @@ export interface PriceGridScope {
   variants: string[];
 }
 
-export type PriceTableCell = { unitPrice: string; total: string } | { reason: string };
+interface RunPrice {
+  unitPrice: string;
+  total: string;
+}
+
+// online: the same run ordered online, of a competitor that gives a discount for it
+export type PriceTableCell = (RunPrice & { online?: RunPrice }) | { reason: string };
 
 export interface PriceTable {
   quantities: number[];
+  // The site's choices, in its order
+  axes: { type: string; label: string }[];
   rows: {
-    // By axis, in the site's order: the kind of printing, then its position
+    // The site's name of the row's choice on each of the axes; null: the axis does not apply to it
+    names: (string | null)[];
+    // The names alone, for a page opened before the names came with their axes
     labels: string[];
-    // Over 1 for a row whose labels repeat an earlier one's: two techniques at one position
+    // Over 1 for a row whose names repeat an earlier one's: two techniques at one position
     repeat: number;
     // By quantity; null: the grid says nothing of it
     cells: (PriceTableCell | null)[];
@@ -70,9 +89,10 @@ function gridAxis(value: unknown): GridAxis {
   }
   const variants = value.variants.map((variant: unknown) => {
     if (!isRecord(variant) || !isText(variant.key) || !isText(variant.label)) return fail("a variant without its key or label");
-    return { key: variant.key, label: variant.label };
+    const isUnprinted = isRecord(variant.normalized) ? variant.normalized.is_unprinted : null;
+    return { key: variant.key, label: variant.label, isUnprinted: typeof isUnprinted === "boolean" ? isUnprinted : null };
   });
-  return { key: value.key, label: value.label, variants };
+  return { key: value.key, type: isText(value.type) ? value.type : value.key, label: value.label, variants };
 }
 
 function gridCell(value: unknown): GridCell {
@@ -108,7 +128,7 @@ export function priceGrid(value: unknown): PriceGrid {
   }
   const { quantities, axes, cells } = value;
   if (!Array.isArray(quantities) || !Array.isArray(axes) || !Array.isArray(cells)) return fail("no quantities, axes or cells");
-  if (cells.length > MAX_CELLS) return fail(`${cells.length} cells, over ${MAX_CELLS}`);
+  if (cells.length > MAX_CELLS) throw new GridTooLarge(`the price grid has ${cells.length} cells, over ${MAX_CELLS}`);
   return {
     currency: value.currency,
     isVatIncluded: value.vat_included,
@@ -130,11 +150,10 @@ function placesOf(cell: GridCell, axes: GridAxis[]): number[] {
   });
 }
 
-function labelsOf(cell: GridCell, axes: GridAxis[]): string[] {
-  return axes.flatMap((axis) => {
+function namesOf(cell: GridCell, axes: GridAxis[]): (string | null)[] {
+  return axes.map((axis) => {
     const key = cell.variant[axis.key];
-    if (key === undefined) return [];
-    return [axis.variants.find((variant) => variant.key === key)?.label ?? key];
+    return key === undefined ? null : axis.variants.find((variant) => variant.key === key)?.label ?? key;
   });
 }
 
@@ -146,26 +165,71 @@ function byPlaces(left: number[], right: number[]): number {
   return 0;
 }
 
-export function priceTable(grid: PriceGrid): PriceTable {
+function tableCell({ price, quantity, reason }: GridCell, onlinePercent: number | null): PriceTableCell {
+  if (price === null) return { reason: reason ?? "unknown" };
+  return onlinePercent === null ? price : { ...price, online: onlineRun(price.total, quantity, onlinePercent) };
+}
+
+interface GridRow {
+  variant: Record<string, string>;
+  places: number[];
+  names: (string | null)[];
+  cells: (PriceTableCell | null)[];
+}
+
+const reasonOf = (cell: PriceTableCell | null): string | null => (cell !== null && "reason" in cell ? cell.reason : null);
+
+const hasPrice = ({ cells }: GridRow): boolean => cells.some((cell) => cell !== null && reasonOf(cell) === null);
+
+// Every row without a price that names a choice, with the rows that choose the same and more beside it. Looked up by the
+// axes a row names, a few sets a grid: comparing the rows of a large grid one by one would hold the app for seconds
+function rowsOfChoices(rows: GridRow[]): { general: GridRow; own: GridRow[] }[] {
+  const byAxes = [...Map.groupBy(rows, ({ variant }) => JSON.stringify(Object.keys(variant).sort()))]
+    .map(([axes, group]) => ({ axes: JSON.parse(axes) as string[], group }));
+  return byAxes.filter(({ axes }) => axes.length).flatMap(({ axes, group }) => {
+    const choiceOf = ({ variant }: GridRow) => JSON.stringify(axes.map((axis) => variant[axis]));
+    const narrower = byAxes.filter((each) => each.axes.length > axes.length && axes.every((axis) => each.axes.includes(axis)));
+    const byChoice = Map.groupBy(narrower.flatMap((each) => each.group), choiceOf);
+    return group.filter((row) => !hasPrice(row)).map((general) => ({ general, own: byChoice.get(choiceOf(general)) ?? [] }));
+  });
+}
+
+// A site that does not take a quantity of a choice says so once, without the surcharges beside the choice: the reason
+// stands in every row of the choice rather than in a row of its own. By the keys, as two articles may go by one name. A
+// row of no choice at all is left as it is, and so is one whose reason would find no place among the rows of its choice
+function withReasonsOfChoice(rows: GridRow[]): GridRow[] {
+  const placed = rowsOfChoices(rows).filter(({ general, own }) => own.some(hasPrice) && general.cells.every((cell, column) => cell === null
+    || own.some(({ cells }) => cells[column] === null || reasonOf(cells[column] ?? null) === reasonOf(cell))));
+  const generals = new Set(placed.map(({ general }) => general));
+  const filled = new Map<GridRow, GridRow["cells"]>();
+  for (const { general, own } of placed) {
+    for (const row of own) filled.set(row, (filled.get(row) ?? row.cells).map((cell, column) => cell ?? general.cells[column] ?? null));
+  }
+  return rows.filter((row) => !generals.has(row)).map((row) => ({ ...row, cells: filled.get(row) ?? row.cells }));
+}
+
+// onlinePercent: of the competitor's discount on an order placed online (src/competitors/online-discount.ts); null: none
+export function priceTable(grid: PriceGrid, onlinePercent: number | null): PriceTable {
   const quantities = [...new Set(grid.quantities)].sort((left, right) => left - right);
-  const rows = new Map<string, { places: number[]; labels: string[]; cells: (PriceTableCell | null)[] }>();
+  const rows = new Map<string, GridRow>();
   for (const cell of grid.cells) {
     // Every axis by name, so two variants with one label stay two rows
     const id = JSON.stringify(Object.entries(cell.variant).sort(([left], [right]) => (left < right ? -1 : 1)));
     const row = rows.get(id)
-      ?? { places: placesOf(cell, grid.axes), labels: labelsOf(cell, grid.axes), cells: quantities.map(() => null) };
+      ?? { variant: cell.variant, places: placesOf(cell, grid.axes), names: namesOf(cell, grid.axes), cells: quantities.map(() => null) };
     rows.set(id, row);
     const column = quantities.indexOf(cell.quantity);
-    if (column !== -1) row.cells[column] = cell.price ?? { reason: cell.reason ?? "unknown" };
+    if (column !== -1) row.cells[column] = tableCell(cell, onlinePercent);
   }
   const seen = new Map<string, number>();
   return {
     quantities,
-    rows: [...rows.values()].sort((left, right) => byPlaces(left.places, right.places)).map(({ labels, cells }) => {
-      const name = JSON.stringify(labels);
-      const repeat = (seen.get(name) ?? 0) + 1;
-      seen.set(name, repeat);
-      return { labels, repeat, cells };
+    axes: grid.axes.map(({ type, label }) => ({ type, label })),
+    rows: withReasonsOfChoice([...rows.values()]).sort((left, right) => byPlaces(left.places, right.places)).map(({ names, cells }) => {
+      const id = JSON.stringify(names);
+      const repeat = (seen.get(id) ?? 0) + 1;
+      seen.set(id, repeat);
+      return { names, labels: names.filter((name) => name !== null), repeat, cells };
     }),
   };
 }

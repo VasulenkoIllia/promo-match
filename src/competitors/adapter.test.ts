@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import type { NormalizedCatalog } from "../suppliers/types.js";
-import { competitorEnv, feedSnapshot, nightlyEmbedCompetitors, sourceWarnings } from "./adapter.js";
+import { competitorEnv, feedSnapshot, nightlyEmbedCompetitors, pricesAccess, sourceWarnings } from "./adapter.js";
 import { matchWarning } from "./match.js";
 
 // config.ts reads DATABASE_URL on import; the adapter needs only required() (as src/suppliers/registry.test.ts)
@@ -14,6 +14,23 @@ describe("competitorEnv", () => {
     expect(competitorEnv("competitor-a", { COMPETITOR_A_SOURCE: "source-a", COMPETITOR_A_NAME: "Shop A" }))
       .toEqual({ serviceSource: "source-a", name: "Shop A" });
     expect(competitorEnv("competitor-b", { COMPETITOR_B_SOURCE: "" })).toEqual({ serviceSource: undefined, name: "competitor-b" });
+  });
+});
+
+describe("pricesAccess", () => {
+  const SERVICE = { SCRAPER_API_URL: "https://scraper.example", SCRAPER_API_KEY: "key" };
+
+  it("gives the sources the env names, and a broken one costs only its competitor the prices", () => {
+    expect(pricesAccess({ ...SERVICE, COMPETITOR_A_SOURCE: "source-a", COMPETITOR_B_SOURCE: "", COMPETITOR_C_SOURCE: "Shop C!", COMPETITOR_G_SOURCE: "source_g" }))
+      .toEqual({
+        baseUrl: "https://scraper.example", apiKey: "key", sources: { "competitor-a": "source-a", "competitor-g": "source_g" },
+        broken: ["COMPETITOR_C_SOURCE"],
+      });
+  });
+
+  it("stops without the service's address or key", () => {
+    expect(() => pricesAccess({ ...SERVICE, SCRAPER_API_URL: "" })).toThrow("SCRAPER_API_URL");
+    expect(() => pricesAccess({ ...SERVICE, SCRAPER_API_KEY: undefined })).toThrow("SCRAPER_API_KEY");
   });
 });
 

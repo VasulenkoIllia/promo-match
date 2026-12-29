@@ -6,7 +6,7 @@ import { PriceRequestError } from "./price-request.js";
 import { startPriceTimer } from "./price-timer.js";
 
 const PRICES: ProductPrices = {
-  canCollect: true, form: { quantitySteps: [25], minQuantity: 25, printOptions: ["1 Farbe"] }, order: null, failure: null, prices: null,
+  canCollect: true, form: { quantitySteps: [25], minQuantity: 25, printOptions: ["1 Farbe"], pace: "minutes" }, order: null, failure: null, prices: null,
 };
 const BODY = { quantities: [300], isSiteQuantities: false, printOptions: ["1 Farbe"] };
 const URL = "/api/catalog/models/7/prices";
@@ -40,6 +40,8 @@ describe("/api/catalog/models/:modelId/prices", () => {
     const { app, service } = setUp();
     const read = await app.inject({ method: "GET", url: URL, headers: SIGNED_IN });
     expect([read.statusCode, read.json()]).toEqual([200, PRICES]);
+    await app.inject({ method: "GET", url: `${URL}?following=2026-12-23T10%3A00%3A00.000Z`, headers: SIGNED_IN });
+    expect(service.read).toHaveBeenLastCalledWith(7, "2026-12-23T10:00:00.000Z");
     expect((await app.inject({ method: "POST", url: URL, headers: SIGNED_IN, payload: BODY })).statusCode).toBe(200);
     expect(service.order).toHaveBeenCalledWith(7, BODY);
   });

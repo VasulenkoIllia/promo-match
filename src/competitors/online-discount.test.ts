@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { onlineDiscountOf, onlineDiscountView, onlinePrice, withOnlinePrice } from "./online-discount.js";
+import { onlineDiscountOf, onlineDiscountView, onlinePrice, onlineRun, withOnlinePrice } from "./online-discount.js";
 
 describe("onlineDiscountOf", () => {
   it("takes the admin's percent, else the site's own, and none once it is turned off", () => {
@@ -31,6 +31,14 @@ describe("onlinePrice", () => {
   it("makes a run's sum from the sum, not from the rounded price per piece", () => {
     // 500 × 1.01; 500 × 0.98 would be 490.00
     expect(onlinePrice("505.00", 3).amount).toBe("489.85");
+  });
+});
+
+describe("onlineRun", () => {
+  it("makes the price per piece from the sum before it is rounded", () => {
+    expect(onlineRun("505.00", 500, 3)).toEqual({ unitPrice: "0.98", total: "489.85" });
+    // 104.50 for 100 is shown as 1.05 a piece, and 1.05 less 3% would be 1.02
+    expect(onlineRun("104.50", 100, 3)).toEqual({ unitPrice: "1.01", total: "101.37" });
   });
 });
 

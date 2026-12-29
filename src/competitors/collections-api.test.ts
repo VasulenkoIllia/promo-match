@@ -1,13 +1,14 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import {
-  CollectionRefused, CollectionsClient, CollectionUnavailable, collectionOf, errorCodeOf, isOnDemand, type PriceOrderRequest, snapshotOf,
+  CollectionRefused, CollectionsClient, CollectionUnavailable, collectionOf, errorCodeOf, onDemandSources, type PriceOrderRequest, snapshotOf,
 } from "./collections-api.js";
 import { collectionAnswer, doneAnswer, errorAnswer, snapshotAnswer, SOURCE } from "./price-fixture.js";
+import { GridTooLarge } from "./price-grid.js";
 import { ScraperError } from "./scraper-api.js";
 
 const API_KEY = "scraper-api-key-of-promo-match";
 const ORDER: PriceOrderRequest = {
-  idempotencyKey: "00000000-0000-4000-8000-000000000001", modelId: 7, externalId: "1000001", quantities: [300],
+  idempotencyKey: "00000000-0000-4000-8000-000000000001", modelId: 7, source: SOURCE, externalId: "1000001", quantities: [300],
   isSiteQuantities: false, printOptions: ["1 Farbe"], maxAgeSeconds: 21_600,
 };
 let calls: { url: string; init: RequestInit }[] = [];
@@ -21,7 +22,7 @@ function serve(answer: () => Response | Error): void {
 }
 
 const json = (body: unknown, status = 200) => () => new Response(JSON.stringify(body), { status });
-const client = () => new CollectionsClient("https://scraper.example", API_KEY, SOURCE);
+const client = () => new CollectionsClient("https://scraper.example", API_KEY);
 
 afterEach(() => {
   vi.unstubAllGlobals();
@@ -79,9 +80,14 @@ describe("an order", () => {
     vi.stubGlobal("fetch", (_url: URL, { signal }: RequestInit) => new Promise((_resolve, reject) => {
       signal?.addEventListener("abort", () => reject(signal.reason as Error));
     }));
-    const answer = new CollectionsClient("https://scraper.example", API_KEY, SOURCE, closing.signal).collection(41);
+    const answer = new CollectionsClient("https://scraper.example", API_KEY, closing.signal).collection(41);
     closing.abort();
     await expect(answer).rejects.toBeInstanceOf(CollectionUnavailable);
+  });
+
+  it("does not call a snapshot over the cap a service worth asking again", async () => {
+    vi.stubGlobal("fetch", () => Promise.resolve(new Response(new Uint8Array(33 * 1_048_576))));
+    await expect(client().snapshot(9)).rejects.toBeInstanceOf(GridTooLarge);
   });
 
   it("keeps the key out of its errors", async () => {
@@ -99,7 +105,7 @@ describe("the paths", () => {
     serve(json(snapshotAnswer()));
     await client().snapshot(9);
     serve(json({ sources: [{ name: SOURCE, is_enabled: true, on_demand: ["price_grid"] }] }));
-    expect(await client().isOnDemand()).toBe(true);
+    expect(await client().onDemandSources()).toEqual(new Set([SOURCE]));
     expect(calls.map((call) => call.url.replace("https://scraper.example", ""))).toEqual(["/v1/collections/41", "/v1/snapshots/9", "/v1/sources"]);
     calls = [];
     for (const id of [0, -1, 1.5, Number.NaN]) await expect(client().collection(id)).rejects.toThrow("is not a path");
@@ -128,17 +134,19 @@ describe("the answers", () => {
     for (const value of [null, {}, { id: 41, targets: [] }, collectionAnswer({ progress: null }), collectionAnswer({}, { finished_at: "soon" })]) {
       expect(() => collectionOf(value)).toThrow(ScraperError);
     }
-    for (const overrides of [{ kind: "photos" }, { collected_at: null }, { is_complete: 1 }, { price_grid: null }]) {
+    for (const overrides of [{ kind: "photos" }, { collected_at: null }, { is_complete: 1 }, { price_grid: null }, { source: null }]) {
       expect(() => snapshotOf(snapshotAnswer(overrides))).toThrow(ScraperError);
     }
   });
 
   it("offers a collection only from a source enabled and able to", () => {
-    const source = (fields: object) => ({ sources: [{ name: SOURCE, is_enabled: true, on_demand: ["price_grid"], ...fields }] });
-    expect(isOnDemand(source({}), SOURCE)).toBe(true);
-    for (const fields of [{ is_enabled: false }, { on_demand: [] }, { on_demand: undefined }, { name: "source-b" }]) {
-      expect(isOnDemand(source(fields), SOURCE)).toBe(false);
-    }
+    const source = (name: string, fields: object = {}) => ({ name, is_enabled: true, on_demand: ["price_grid"], ...fields });
+    const sources = [
+      source(SOURCE), source("source-b", { is_enabled: false }), source("source-c", { on_demand: [] }),
+      source("source-d", { on_demand: undefined }), source("source-e", { on_demand: ["photos", "price_grid"] }), null,
+    ];
+    expect(onDemandSources({ sources })).toEqual(new Set([SOURCE, "source-e"]));
+    expect(() => onDemandSources({ sources: null })).toThrow(ScraperError);
   });
 
   it("reads no code from a body that is not the service's", () => {

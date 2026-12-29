@@ -84,9 +84,8 @@ interface ScraperAccess {
   serviceSource: string;
 }
 
-// Read when the competitor's run starts, so a key missing stops that competitor and not the night's suppliers; the app
-// reads it for the prices on request (src/server.ts)
-export function scraperAccess(code: CompetitorCode): ScraperAccess {
+// Read when the competitor's run starts, so a key missing stops that competitor and not the night's suppliers
+function scraperAccess(code: CompetitorCode): ScraperAccess {
   const baseUrl = process.env.SCRAPER_API_URL;
   const { serviceSource } = competitorEnv(code);
   if (!baseUrl) throw new ConfigError("SCRAPER_API_URL is not set (see .env.example)");
@@ -94,6 +93,31 @@ export function scraperAccess(code: CompetitorCode): ScraperAccess {
     throw new ConfigError(`${envPrefix(code)}_SOURCE is not set to a source name of the collection service (see .env.example)`);
   }
   return { baseUrl, apiKey: required("SCRAPER_API_KEY"), serviceSource };
+}
+
+export interface PricesAccess {
+  baseUrl: string;
+  apiKey: string;
+  // The source of each competitor the env names, by our code
+  sources: Partial<Record<CompetitorCode, string>>;
+  // The variables that name no source the service could have, for the log: only that competitor goes without
+  broken: string[];
+}
+
+// What the app asks the service's prices on request with (src/server.ts)
+export function pricesAccess(env: NodeJS.ProcessEnv = process.env): PricesAccess {
+  if (!env.SCRAPER_API_URL) throw new ConfigError("SCRAPER_API_URL is not set (see .env.example)");
+  if (!env.SCRAPER_API_KEY) throw new ConfigError("SCRAPER_API_KEY is not set (see .env.example)");
+  const named = COMPETITOR_CODES.flatMap((code) => {
+    const { serviceSource } = competitorEnv(code, env);
+    return serviceSource === undefined ? [] : [{ code, serviceSource }];
+  });
+  const isSound = ({ serviceSource }: { serviceSource: string }): boolean => SOURCE_NAME.test(serviceSource);
+  return {
+    baseUrl: env.SCRAPER_API_URL, apiKey: env.SCRAPER_API_KEY,
+    sources: Object.fromEntries(named.filter(isSound).map(({ code, serviceSource }) => [code, serviceSource])),
+    broken: named.filter((each) => !isSound(each)).map(({ code }) => `${envPrefix(code)}_SOURCE`),
+  };
 }
 
 async function fetchCatalog(code: CompetitorCode, context: FetchContext): Promise<CatalogSnapshot> {
