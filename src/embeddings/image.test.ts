@@ -1,5 +1,8 @@
+import { createHash } from "node:crypto";
+import sharp from "sharp";
 import { describe, expect, it } from "vitest";
-import { inspectImage, isPublicHttpsUrl, statusOutcome } from "./image.js";
+import type { UrlFetch } from "../suppliers/http.js";
+import { downloadImage, inspectImage, isPublicHttpsUrl, statusOutcome } from "./image.js";
 
 // SOI, an APP0 segment of 16 bytes, then a baseline start-of-frame with the height and width
 function jpeg(width: number, height: number): Buffer {
@@ -53,5 +56,48 @@ describe("statusOutcome", () => {
     expect([301, 302, 400, 404, 410].map(statusOutcome)).toEqual(["failed", "failed", "failed", "failed", "failed"]);
     expect([204, 401, 403, 408, 429, 500, 503].map(statusOutcome))
       .toEqual(["deferred", "deferred", "deferred", "deferred", "deferred", "deferred", "deferred"]);
+  });
+});
+
+describe("downloadImage of a WebP", () => {
+  const signal = new AbortController().signal;
+  const cdnGives = (body: Buffer): UrlFetch => () => Promise.resolve({
+    status: 200, headers: {}, omittedHeaders: [], body, durationMs: 1, attempts: 1, retries: [],
+  });
+  const webp = (width: number, height: number, alpha: number) => sharp({
+    create: { width, height, channels: 4, background: { r: 200, g: 30, b: 30, alpha } },
+  }).webp().toBuffer();
+
+  it("gives a JPEG of the same size, under the sha256 of the file the CDN gave", async () => {
+    const body = await webp(120, 80, 1);
+    const download = await downloadImage("https://cdn.example/a", signal, cdnGives(body));
+    if (download.kind !== "ok") throw new Error(download.error);
+    expect(download.info).toEqual({ mimeType: "image/jpeg", width: 120, height: 80 });
+    expect(inspectImage(download.bytes)).toEqual(download.info);
+    expect(download.sha256).toBe(createHash("sha256").update(body).digest("hex"));
+  });
+
+  it("puts a transparent one on white, not on black", async () => {
+    const download = await downloadImage("https://cdn.example/a", signal, cdnGives(await webp(16, 16, 0)));
+    if (download.kind !== "ok") throw new Error(download.error);
+    const { channels } = await sharp(download.bytes).stats();
+    expect(channels.map((channel) => Math.round(channel.mean))).toEqual([255, 255, 255]);
+  });
+
+  it("turns one by its EXIF, which the JPEG no longer has", async () => {
+    const body = await sharp(await webp(120, 80, 1)).withMetadata({ orientation: 6 }).webp().toBuffer();
+    expect((await sharp(body).metadata()).orientation).toBe(6);
+    const download = await downloadImage("https://cdn.example/a", signal, cdnGives(body));
+    expect(download).toMatchObject({ kind: "ok", info: { width: 80, height: 120 } });
+  });
+
+  it("fails one that is broken or over the pixel bound, whatever the provider's own bound", async () => {
+    const whole = await webp(120, 80, 1);
+    const broken = Buffer.concat([whole.subarray(0, 16), Buffer.alloc(40)]);
+    expect(await downloadImage("https://cdn.example/a", signal, cdnGives(broken)))
+      .toMatchObject({ kind: "failed", error: expect.stringMatching(/^WebP not readable/) as string });
+    const large = await webp(4001, 4000, 1);
+    expect(await downloadImage("https://cdn.example/a", signal, cdnGives(large), Number.POSITIVE_INFINITY))
+      .toMatchObject({ kind: "failed", error: expect.stringMatching(/^WebP not readable.*pixel limit/) as string });
   });
 });

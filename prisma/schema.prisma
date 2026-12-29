@@ -309,7 +309,7 @@ model PhotoEmbedding {
   // The provider's model and dimension, e.g. "voyage-multimodal-3.5/1024"
   embeddingModel String                 @map("embedding_model")
   embedding      Unsupported("halfvec")
-  // sha256 of the image bytes that were sent: the same picture under another URL reuses this vector
+  // sha256 of the image the CDN gave (src/embeddings/image.ts): the same picture under another URL reuses this vector
   imageSha256    String                 @map("image_sha256")
   createdAt      DateTime               @default(now()) @map("created_at") @db.Timestamptz
 

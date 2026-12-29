@@ -1,8 +1,10 @@
 // Catalogue photos for the embeddings: the worker downloads each from the supplier's CDN, checks it by its header and
 // sends the bytes, so both providers get the same input and a missing photo shows up as the supplier's, not as a
-// provider error. Every photo of the demo catalogues is a JPEG (Axpol 1000×1000, Midocean 700×700, 2026-10-29).
+// provider error. Every photo of the demo catalogues is a JPEG (Axpol 1000×1000, Midocean 700×700, 2026-10-29); a WebP,
+// the only thing competitor-d's CDN gives (2026-12-29), is made into a JPEG here.
 // Makito answers 401 without its token, so its photos come through its own client (fetchUrl).
 import { createHash } from "node:crypto";
+import sharp from "sharp";
 import { HttpError, request, type UrlFetch } from "../suppliers/http.js";
 import { NotPublicHost, publicHostsOnly } from "../suppliers/public-host.js";
 
@@ -18,6 +20,8 @@ export interface ImageInfo {
 // (EmbeddingProvider.maxImagePixels); MAX_IMAGE_PIXELS is Voyage's, the smaller one, for an image any provider may get
 export const MAX_IMAGE_BYTES = 20 * 1024 * 1024;
 export const MAX_IMAGE_PIXELS = 16_000_000;
+// A photo is shrunk by the provider anyway: enough for the vector and for the reduced copy made from the same bytes
+const WEBP_TO_JPEG_QUALITY = 90;
 const DOWNLOAD_TIMEOUT_MS = 30_000;
 const DOWNLOAD_ATTEMPTS = 3;
 const PNG_SIGNATURE = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
@@ -72,6 +76,22 @@ export function inspectImage(bytes: Buffer, maxPixels = MAX_IMAGE_PIXELS): Image
   return info;
 }
 
+function isWebp(bytes: Buffer): boolean {
+  return bytes.length >= 12 && bytes.toString("latin1", 0, 4) === "RIFF" && bytes.toString("latin1", 8, 12) === "WEBP";
+}
+
+// Gemini takes no WebP. Turned by its EXIF, which a JPEG made here no longer has, and on white, as the card shows it: a
+// JPEG has no transparency, and what was transparent would come out black. A WebP is decoded whole, so the smaller
+// pixel bound holds whatever the provider's is. A string says why the file could not be read.
+async function jpegOfWebp(bytes: Buffer): Promise<Buffer | string> {
+  try {
+    return await sharp(bytes, { failOn: "error", limitInputPixels: MAX_IMAGE_PIXELS })
+      .rotate().flatten({ background: "#ffffff" }).jpeg({ quality: WEBP_TO_JPEG_QUALITY }).toBuffer();
+  } catch (error) {
+    return `WebP not readable: ${error instanceof Error ? error.message : String(error)}`;
+  }
+}
+
 // Supplier feeds give https links to their CDNs (src/suppliers/normalize.ts); a link to this machine or a bare IP
 // address is never fetched
 export function isPublicHttpsUrl(text: string): boolean {
@@ -88,8 +108,9 @@ export class RefusedLink extends Error {
   override name = "RefusedLink";
 }
 
-// ok: the bytes to send; failed: the photo itself is broken or gone (marked failed, retried with --retry-failed);
-// deferred: the CDN did not give it now (stays pending for the next run)
+// ok: the bytes to send, and the sha256 of the file the CDN gave (a WebP's own, not that of the JPEG made from it, which
+// another version of libvips would change); failed: the photo itself is broken or gone (marked failed, retried with
+// --retry-failed); deferred: the CDN did not give it now (stays pending for the next run)
 export type Download =
   | { kind: "ok"; bytes: Buffer; info: ImageInfo; sha256: string }
   | { kind: "failed"; error: string }
@@ -116,9 +137,11 @@ export async function downloadImage(link: string, signal: AbortSignal, fetchUrl:
       method: "GET", timeoutMs: DOWNLOAD_TIMEOUT_MS, maxBytes: MAX_IMAGE_BYTES, maxAttempts: DOWNLOAD_ATTEMPTS, signal,
     });
     if (result.status === 200) {
-      const info = inspectImage(result.body, maxPixels);
+      const bytes = isWebp(result.body) ? await jpegOfWebp(result.body) : result.body;
+      if (typeof bytes === "string") return { kind: "failed", error: bytes };
+      const info = inspectImage(bytes, maxPixels);
       if (typeof info === "string") return { kind: "failed", error: info };
-      return { kind: "ok", bytes: result.body, info, sha256: createHash("sha256").update(result.body).digest("hex") };
+      return { kind: "ok", bytes, info, sha256: createHash("sha256").update(result.body).digest("hex") };
     }
     const where = result.location ? ` to ${result.location}` : "";
     return { kind: statusOutcome(result.status), error: `HTTP ${result.status}${where}` };
