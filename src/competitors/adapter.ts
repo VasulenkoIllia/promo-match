@@ -11,6 +11,7 @@ import { competitorBModel } from "./competitor-b.js";
 import { competitorCModel } from "./competitor-c.js";
 import { competitorDModel } from "./competitor-d.js";
 import { competitorEModel } from "./competitor-e.js";
+import { competitorFModel } from "./competitor-f.js";
 import { competitorGModel } from "./competitor-g.js";
 import { normalizeItems } from "./normalize.js";
 import { type ScrapedItem, ScraperClient, ScraperError, type ScraperSource, SOURCE_NAME } from "./scraper-api.js";
@@ -22,6 +23,7 @@ const COMPETITORS: Record<CompetitorCode, (item: ScrapedItem, checks: Checks) =>
   "competitor-c": competitorCModel,
   "competitor-d": competitorDModel,
   "competitor-e": competitorEModel,
+  "competitor-f": competitorFModel,
   "competitor-g": competitorGModel,
 };
 // Below this share of the live records read as products, the records' shape has changed under the parser: a complete

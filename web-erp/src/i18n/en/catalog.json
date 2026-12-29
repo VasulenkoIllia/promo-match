@@ -101,6 +101,7 @@
         "printed-plus-setup": "with printing, without VAT, print setup charged separately",
         "printed-no-setup": "with printing, without VAT, no print setup charge",
         "printed-net": "with printing, without VAT, print setup may be charged separately",
+        "printed-extra-required": "with printing, without VAT; a required surcharge (a cover, numbering and the like) is charged on top",
         "all-in": "with printing, setup and delivery, without VAT"
       },
       "collectedAt": "collected {{date}}",

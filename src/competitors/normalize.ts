@@ -16,6 +16,12 @@ const KILOGRAM_PLACES = 3;
 
 export type Row = Record<string, unknown>;
 
+// Fields the service always gives, null or empty where the site has nothing: one that is missing was renamed, and would
+// read as a product without it (competitor-f and competitor-g)
+export function countMissing(row: Row, fields: string[], label: string, checks: Checks, example: string): void {
+  for (const field of fields) if (row[field] === undefined) checks.add(`${label} without the field ${field}`, example);
+}
+
 // name -> value of a site's property table, the first of a repeated name
 export function propertiesOf(data: Row, checks: Checks, example: string): Map<string, string> {
   const properties = new Map<string, string>();

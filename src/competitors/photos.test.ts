@@ -22,6 +22,15 @@ describe("parsePhotoPlaces", () => {
     ]);
   });
 
+  it("reads a path with a dollar sign, and takes the photos under it only", () => {
+    const places = parsePhotoPlaces("www.example.de/$SHOP/shop/media/", VARIABLE);
+    expect(places).toEqual([{ host: "www.example.de", pathPrefix: "/$SHOP/shop/media/" }]);
+    expect(isPhotoPlace(new URL("https://www.example.de/$SHOP/shop/media/a.jpg"), places)).toBe(true);
+    expect(isPhotoPlace(new URL("https://www.example.de/$SHOP/shop/cart/"), places)).toBe(false);
+    // What Docker Compose leaves of it without single quotes (.env.example)
+    expect(() => parsePhotoPlaces("www.example.de//shop/media/", VARIABLE)).toThrow("is no photo host");
+  });
+
   it("refuses an empty list", () => {
     expect(() => parsePhotoPlaces(undefined, VARIABLE)).toThrow(ConfigError);
     expect(() => parsePhotoPlaces(" , ", VARIABLE)).toThrow(`${VARIABLE} is not set`);
@@ -97,7 +106,9 @@ describe("competitorPhotoFetch", () => {
 describe("vectorPhotoLimit", () => {
   it("limits every competitor but the first, and no supplier", () => {
     expect(vectorPhotoLimit("competitor-a")).toBeNull();
-    for (const code of ["competitor-b", "competitor-c", "competitor-d", "competitor-e", "competitor-g"]) expect(vectorPhotoLimit(code)).toBe(5);
+    for (const code of ["competitor-b", "competitor-c", "competitor-d", "competitor-e", "competitor-f", "competitor-g"]) {
+      expect(vectorPhotoLimit(code)).toBe(5);
+    }
     expect(vectorPhotoLimit("axpol")).toBeNull();
   });
 });

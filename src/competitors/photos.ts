@@ -26,8 +26,8 @@ export function vectorPhotoLimit(code: string): number | null {
 // Labels of lower-case letters, digits and hyphens with a dot between them; no scheme, port, user or wildcard
 const LABEL = "[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?";
 const HOST = new RegExp(`^(?:${LABEL}\\.)+[a-z][a-z0-9-]{0,61}[a-z0-9]$`);
-// From a slash to a slash, plain segments only
-const PATH = /^\/(?:[A-Za-z0-9_-]+(?:\.[A-Za-z0-9_-]+)*\/)*$/;
+// From a slash to a slash, plain segments only; a shop may keep its photos under a segment with a dollar sign ("/$SHOP/")
+const PATH = /^\/(?:[A-Za-z0-9_$-]+(?:\.[A-Za-z0-9_$-]+)*\/)*$/;
 
 export interface PhotoPlace {
   host: string;

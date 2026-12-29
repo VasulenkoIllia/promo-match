@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { partnerRef, priceTermsOf } from "./supplier-codes.js";
+import { partnerRef, priceTermsOf, shopNumberRef } from "./supplier-codes.js";
 
 describe("partnerRef", () => {
   it("reads the articles whose form is one supplier's of ours, and no other", () => {
@@ -14,6 +14,14 @@ describe("partnerRef", () => {
   });
 });
 
+describe("shopNumberRef", () => {
+  it("reads Easy Gifts' code out of the numbers that hold one, and of no other", () => {
+    for (const number of ["AEG01234", "DEG01234", "OEG01234"]) expect(shopNumberRef(number)).toEqual({ source: "easygifts", code: "1234" });
+    expect(shopNumberRef("AEG00045")).toEqual({ source: "easygifts", code: "0045" });
+    for (const number of ["UEG01234", "AEG11234", "AEG012345", "AEG0123", "AGF001234", "XAEG01234", ""]) expect(shopNumberRef(number)).toBeNull();
+  });
+});
+
 describe("priceTermsOf", () => {
   it("takes the product's own terms, else the competitor's usual ones", () => {
     expect(priceTermsOf("competitor-b", "printed-net")).toBe("printed-net");
@@ -25,6 +33,8 @@ describe("priceTermsOf", () => {
     expect(priceTermsOf("competitor-b", null)).toBe("print-unknown-net");
     expect(priceTermsOf("competitor-e", "something-new")).toBe("all-in");
     expect(priceTermsOf("competitor-a", null)).toBe("page-quantity");
+    expect(priceTermsOf("competitor-f", "printed-extra-required")).toBe("printed-extra-required");
+    expect(priceTermsOf("competitor-f", null)).toBe("print-unknown-net");
   });
 
   it("gives none for a supplier or a competitor it does not know", () => {

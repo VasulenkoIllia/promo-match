@@ -30,7 +30,7 @@ export const SCOPE_KINDS: Record<SourceScope, readonly SourceKind[]> = {
 // What a competitor's price holds, by product (src/competitors/supplier-codes.ts, PRICE_TERMS)
 export const PRICE_TERMS = [
   "page-quantity", "unprinted-net", "unprinted-print-required", "print-unknown-net", "printed-plus-setup", "printed-no-setup",
-  "printed-net", "all-in",
+  "printed-net", "printed-extra-required", "all-in",
 ] as const;
 export type PriceTerms = (typeof PRICE_TERMS)[number];
 

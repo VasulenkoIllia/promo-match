@@ -1,5 +1,5 @@
 // One-off jobs of the same image, picked by WORKER (src/main.ts). WORKER=import runs the catalogue import:
-//   pnpm run import:catalog [--dry-run] [--only axpol|midocean|inspirion|bluecollection|makito|macma|easygifts|anda|pfconcept|stricker|competitor-a|...|competitor-e|competitor-g] [--probe] [--allow-mass-deactivation]
+//   pnpm run import:catalog [--dry-run] [--only axpol|midocean|inspirion|bluecollection|makito|macma|easygifts|anda|pfconcept|stricker|competitor-a|...|competitor-g] [--probe] [--allow-mass-deactivation]
 // --dry-run reads the suppliers and the database and writes nothing; --probe only sends the small reads that find
 // the APIs' limits. Supplier APIs are read only. Without --only the run reads the suppliers whose settings on the card
 // say so for this day and hour (src/suppliers/settings.ts, nightlyPlan), then, from the night run's hour on, the
@@ -8,18 +8,18 @@
 // (ConfigError: a variable missing or wrong) exits with CONFIG_ERROR_EXIT_CODE.
 // WORKER=embed makes the vectors of photos and texts and the photos' reduced copies in PHOTO_STORE_DIR
 // (docs/integrations.md, «Ембедінги каталогу», «Сховище зменшених фото»):
-//   pnpm run embed:catalog [--dry-run] [--only axpol|...|anda|competitor-a|...|competitor-e|competitor-g] [--limit <n>] [--retry-failed]
+//   pnpm run embed:catalog [--dry-run] [--only axpol|...|anda|competitor-a|...|competitor-g] [--limit <n>] [--retry-failed]
 // --dry-run prints counts and the cost at list prices and calls no provider; --limit caps photos and texts per source.
 // Without --only: every supplier, then every competitor the database has whose COMPETITOR_<X>_NIGHTLY_EMBED is on.
 // WORKER=categories writes the shared category list and the sources' mappings from git to the database
 // (docs/integrations.md, «Спільні категорії»): pnpm run categories:sync [--dry-run] [--allow-mass-removal]
 // WORKER=competitor-categories puts the competitors' models in the shared categories, by the supplier's model they are
 // paired with or by their nearest suppliers' models (src/competitors/categories.ts):
-//   pnpm run categories:competitors [--dry-run] [--only competitor-a|...|competitor-e|competitor-g] [--allow-mass-removal]
+//   pnpm run categories:competitors [--dry-run] [--only competitor-a|...|competitor-g] [--allow-mass-removal]
 // --dry-run also measures the nearest vote on the models the code settles.
 // WORKER=competitor-photo-match measures, after the photo vectors, how often nearly the same photo names the supplier's
 // model a competitor's product is paired with (src/competitors/photo-match.ts); writes nothing:
-//   pnpm run match:photos [--only competitor-a|...|competitor-e|competitor-g]
+//   pnpm run match:photos [--only competitor-a|...|competitor-g]
 // WORKER=users manages the users (src/auth/users.ts): pnpm run users add <login> [--role admin]
 // WORKER=costs-report prints the owner's report of AI costs at list prices and with the markup, reads only
 // (src/costs/report.ts): pnpm run costs:report [--from YYYY-MM-DD] [--to YYYY-MM-DD]

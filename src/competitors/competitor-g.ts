@@ -9,7 +9,9 @@ import type { ModelInput, PhotoInput, StockInput, VariantInput } from "../suppli
 import { eanOf, pricesOf, stockOf } from "./competitor-b.js";
 import { type Article, galleryOf, orderedSteps } from "./competitor-c.js";
 import { onlyOne, optionsOf } from "./competitor-d.js";
-import { LANGUAGE, modelBase, pageAttributes, propertiesOf, type Row, supplierAttributes, weightGrams } from "./normalize.js";
+import {
+  countMissing, LANGUAGE, modelBase, pageAttributes, propertiesOf, type Row, supplierAttributes, weightGrams,
+} from "./normalize.js";
 import type { ScrapedItem } from "./scraper-api.js";
 import type { PriceTerms } from "./supplier-codes.js";
 
@@ -32,15 +34,10 @@ const BETWEEN_SIDES = /[\s,;/]/g;
 const MILLIMETRES_BEFORE_NEXT_SIDE = /\s*mm(?=\s*x)/gi;
 const MILLIMETRES = /mm\b/i;
 const CENTIMETRES = /\d\s*cm\b/i;
-// The service gives these always, null or empty where the site has nothing (every record of the feed, 2026-12-29): one
-// that is missing was renamed, and would read as a product without it
+// The service gives these always, null or empty where the site has nothing (every record of the feed, 2026-12-29)
 const PRODUCT_FIELDS = ["description", "brand", "material", "dimensions", "properties", "print_methods", "print_positions", "unavailable_articles"];
 const ARTICLE_FIELDS = ["size", "options", "weight_kg", "image_url"];
 const STOCK_FIELDS = ["incoming"];
-
-function countMissing(row: Row, fields: string[], label: string, checks: Checks, example: string): void {
-  for (const field of fields) if (row[field] === undefined) checks.add(`${label} without the field ${field}`, example);
-}
 
 function articleStock(row: Row | undefined, sku: string, checks: Checks): StockInput | null {
   const counted = stockOf({ stock_quantity: row?.quantity }, checks, sku);
