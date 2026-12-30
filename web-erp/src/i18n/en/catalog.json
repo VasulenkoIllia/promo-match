@@ -1,7 +1,6 @@
 {
   "catalog": {
     "title": "Catalogue",
-    "description": "Products of suppliers and competitors from the database. Browsing is free: no vectors and no paid requests.",
     "scope": "Whose products",
     "scopes": {
       "suppliers": "Suppliers",
@@ -18,17 +17,15 @@
     "apply": "Show",
     "reset": "Reset filters",
     "text": "Code or word in the name",
-    "textHint": "Up to {{max, number}} words. Each has to be in the model's code, a variant's SKU or the name.",
     "textInvalid": "No more than {{max, number}} words.",
     "priceMin": "Price from",
     "priceMax": "Price to",
-    "priceHint": "The main price of at least one variant, in the supplier's currency. The card shows the model's lowest price, which may be outside this range.",
+    "priceHint": "The main price of at least one variant, in the supplier's currency.",
     "priceInvalid": "Price: a number from 0, up to four decimal places.",
     "priceUpsideDown": "\"Price to\" has to be no less than \"Price from\".",
     "offers": "Supplier's offers",
-    "offersHint": "At least one variant with this mark.",
     "inactive": "Show models taken off sale",
-    "inactiveHint": "Models the supplier no longer gives in the feed. They have no active variants, prices or stock, so with the stock, price or offer filters they are not shown.",
+    "inactiveHint": "They have no prices or stock, so the stock, price and offer filters hide them.",
     "order": "Order",
     "orders": {
       "code": "by code",
@@ -87,10 +84,8 @@
     },
     "matches": {
       "competitors": "At competitors",
-      "competitorsHint": "Found by the supplier's code or the EAN on a competitor's page, or paired by hand. A competitor's price has its own terms, so compare with that in mind.",
       "competitorsNone": "This product was not found at competitors.",
       "suppliers": "This product at the supplier",
-      "suppliersHint": "Found by the supplier's code or the EAN on a competitor's page, or paired by hand.",
       "suppliersNone": "No supplier of this product was found.",
       "loading": "Looking for this product at competitors...",
       "failed": "I could not read the competitors' products.",
@@ -117,17 +112,16 @@
       "takenOff": "Pair removed: {{name}}.",
       "added": "Pair added: {{name}}.",
       "removed": "Removed pairs",
-      "removedHint": "These are marked as another product: they are shown nowhere, and the nightly import does not bring them back.",
       "putBack": "Put back",
       "putBackOf": "Put back the pair: {{name}}, {{source}}, {{code}}"
     },
     "pair": {
       "open": "Add a pair",
       "openOf": "Add a pair to {{name}}",
-      "hint": "Find the same product. The pair works for everyone: in the price comparison, the cards, the search and Our range.",
+      "hint": "The pair works for every user and on every screen.",
       "textHint": {
-        "competitors": "Up to {{max, number}} words. Each has to be in the code, the SKU or the name on the competitor's site; the names there are in German.",
-        "suppliers": "Up to {{max, number}} words. Each has to be in the supplier's code, SKU or name; the names are in German or English."
+        "competitors": "The names are in German.",
+        "suppliers": "The names are in German or English."
       },
       "source": {
         "competitors": "Competitor",
@@ -148,7 +142,6 @@
     },
     "prices": {
       "title": "Prices from the site on request",
-      "hint": "Prices from the competitor's site by quantity and option. They have their own terms, so compare with that in mind.",
       "loading": "Reading the collected prices...",
       "failed": "I could not read the collected prices.",
       "none": "The prices of this product have not been collected yet.",
@@ -160,8 +153,8 @@
         "allQuantities": "All quantities of the site",
         "pieces": "{{formatted}} pcs",
         "own": "Your own quantity",
-        "ownHint": "One or more numbers separated by commas, for example 300, 1500. No commas or spaces inside a number.",
-        "ownHintMin": "One or more numbers separated by commas, for example 300, 1500. The smallest quantity of the site is {{min}}. No commas or spaces inside a number.",
+        "ownHint": "Several go separated by commas, for example 300, 1500.",
+        "ownHintMin": "Several go separated by commas, for example 300, 1500. The site's smallest quantity is {{min}}.",
         "prints": "Kinds of printing",
         "time": {
           "quick": "A collection takes up to a minute, a few minutes for a product with many options.",
@@ -208,7 +201,7 @@
         "prints": "printing {{prints}}"
       },
       "collectedAt": "Collected {{date}}: {{scope}}.",
-      "reused": "The last order took prices collected before it, as they were less than 6 hours old. Need newer ones: \"Collect again\".",
+      "reused": "Prices collected before were taken, as they were less than 6 hours old.",
       "gaps": {
         "unread": "Some prices could not be read, those cells are marked.",
         "unread-or-more": "Some prices could not be read, those cells are marked. If the product has very many options, some of them may be missing here.",

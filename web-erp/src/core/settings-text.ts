@@ -9,8 +9,12 @@ export function settingName({ t }: Words, key: SettingKey): string {
   return t(`settings.fields.${key}.name`);
 }
 
-export function settingHint({ t }: Words, key: SettingKey): string {
-  return t(`settings.fields.${key}.hint`);
+// Their names say it all
+const PLAIN_SETTINGS = ["hasImageTextList", "hasTextPhotoList", "hasTextTextList", "colorLift", "categoryLift"] as const;
+
+// null: none is needed
+export function settingHint({ t }: Words, key: SettingKey): string | null {
+  return isOneOf(PLAIN_SETTINGS, key) ? null : t(`settings.fields.${key}.hint`);
 }
 
 // No two settings share a value of a choice; a switch is on or off

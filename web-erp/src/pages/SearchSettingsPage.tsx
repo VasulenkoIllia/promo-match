@@ -85,7 +85,6 @@ function SettingsForm({ answer, onSaved }: { answer: SettingsAnswer; onSaved: (a
         </Button>
         <span role="status" className="text-sm text-muted-foreground">{save.kind === "saved" ? t("settings.saved") : ""}</span>
       </div>
-      <p className="text-sm text-muted-foreground">{t("settings.codeDefaultsHint")}</p>
     </form>
   );
 }
@@ -106,11 +105,7 @@ export function SearchSettingsPage() {
         description={
           <>
             <span className="block">{t("settings.intro")}</span>
-            {state.kind === "ok" ? (
-              <span className="mt-1 block">
-                {updatedAt ? t("settings.updatedAt", { at: format.date(updatedAt, "dateTime") }) : t("settings.neverSaved")}
-              </span>
-            ) : null}
+            {updatedAt ? <span className="mt-1 block">{t("settings.updatedAt", { at: format.date(updatedAt, "dateTime") })}</span> : null}
           </>
         }
       />

@@ -209,7 +209,7 @@ export function SearchResults({ state, categories, isStale, isBusy, onApplyCateg
         <p className="flex items-center gap-2 text-sm" role="status">
           {isBusy && shown ? <Spinner aria-hidden /> : null}
           {isBusy ? t("search.pending")
-            : shown ? resultsSummaryText(words, visibleCount, shown.response.tookMs, shown.response.model) : null}
+            : shown ? resultsSummaryText(words, visibleCount, shown.response.tookMs) : null}
         </p>
         <Controls
           quantity={quantityField}

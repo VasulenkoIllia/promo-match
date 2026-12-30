@@ -2,12 +2,10 @@ import { type RefObject, useCallback, useLayoutEffect, useRef, useState } from "
 import { useTranslation } from "react-i18next";
 import { LoadingFallback } from "@/components/erp/page-state";
 import { PhotoGallery } from "@/components/erp/photo-gallery";
-import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "@/components/ui/sheet";
 import { announce } from "@/lib/announce";
 import { useFormat } from "@/lib/format";
-import { STATUS_ICONS } from "@/lib/icons";
 import type { SharedGroupOption } from "@/core/api";
 import type { OwnProductCard } from "@/core/assortment-api";
 import { type ErrorText, errorTextFor, ownProductErrorOf, ownProductErrorText } from "@/core/text";
@@ -29,7 +27,6 @@ function ArchiveAction({ card, onSaved }: { card: OwnProductCard; onSaved: (card
   const own = useOwnProducts();
   const [isPending, setIsPending] = useState(false);
   const [error, setError] = useState<ErrorText | null>(null);
-  const Info = STATUS_ICONS.info;
   const toggle = async () => {
     setIsPending(true);
     setError(null);
@@ -44,12 +41,6 @@ function ArchiveAction({ card, onSaved }: { card: OwnProductCard; onSaved: (card
   };
   return (
     <div className="space-y-2">
-      {card.isArchived ? (
-        <Alert>
-          <Info aria-hidden />
-          <AlertDescription>{t("own.archivedNote")}</AlertDescription>
-        </Alert>
-      ) : null}
       <Button variant="outline" className="relative touch-target" disabled={isPending} focusableWhenDisabled onClick={() => void toggle()}>
         {t(card.isArchived ? "own.unarchive" : "own.archive")}
       </Button>

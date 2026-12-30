@@ -242,7 +242,7 @@ export function UsersPage() {
   const Warn = STATUS_ICONS.warning;
   return (
     <div className="space-y-6">
-      <PageHeader title={t("users.title")} description={t("users.description")} headingRef={heading} />
+      <PageHeader title={t("users.title")} headingRef={heading} />
       <div className="grid gap-4 @container lg:grid-cols-2">
         <InviteCard onCreated={showMade} />
         {link ? <LinkCard key={link.url} link={link} isJustMade={isLinkJustMade} /> : null}

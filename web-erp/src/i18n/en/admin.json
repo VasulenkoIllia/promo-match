@@ -1,16 +1,15 @@
 {
   "users": {
     "title": "Users",
-    "description": "Invites, password resets and turning sign-in off.",
     "newTitle": "New invite",
     "role": "Role",
-    "roleHint": "An administrator invites people and manages sign-in. A manager searches, rates results and links our own products.",
+    "roleHint": "Only an administrator can invite people and change the settings.",
     "createInvite": "Create link",
     "inviteTitle": "Invite, role: {{role}}",
     "resetTitle": "New password for {{login}}",
     "linkLabel": "Link",
     "copy": "Copy link",
-    "linkHint": "The link works once and is valid until {{until}}. Send it to the person yourself, for example in a messenger. I will not show it again.",
+    "linkHint": "The link works once, until {{until}}. Copy it now, I will not show it again.",
     "tableLabel": "Users",
     "count_one": "{{formatted}} user",
     "count_other": "{{formatted}} users",
@@ -33,7 +32,7 @@
     "disabledDone": "Sign-in for {{login}} is turned off.",
     "actionFailed": "{{login}}: {{message}}",
     "resetDisabled": "This user has just been disabled: enable them first, then reset the password. Refresh the list.",
-    "resetHint": "A reset gives a link to a new password. Until the person uses it, the old password still works. The password of a disabled user is not reset: enable them first.",
+    "resetHint": "After a reset the old password works until the person sets a new one with the link.",
     "roles": {
       "admin": "Administrator",
       "manager": "Manager"
@@ -46,10 +45,9 @@
   },
   "costs": {
     "title": "Costs",
-    "description": "Paid AI requests for the month: what the service did, where the request went and how much it costs in USD.",
+    "description": "Paid AI requests.",
     "month": "Month",
     "totalTitle": "Total for {{month}}",
-    "totalHint": "The sum of all paid actions of the month in USD. Below are the breakdown by action and the latest actions.",
     "byActionTitle": "By action",
     "latestTitle": "Latest actions",
     "columns": {
@@ -66,12 +64,11 @@
       "paid": "Paid",
       "due": "Due",
       "overpaid": "Overpaid",
-      "hint": "I count payments towards the oldest months first, and an overpayment goes to the next costs. Here each month's sum is rounded to the cent."
+      "hint": "Payments cover the oldest months first."
     },
     "payments": {
       "title": "Payments",
       "empty": "No payments yet.",
-      "emptyHint": "Each payment shows up here once I enter it.",
       "count_one": "{{formatted}} payment",
       "count_other": "{{formatted}} payments"
     },
@@ -84,9 +81,8 @@
     "actionsCount_other": "{{formatted}} kinds of action",
     "entriesCount_one": "{{formatted}} action",
     "entriesCount_other": "{{formatted}} actions",
-    "incomplete": "I am showing the latest {{count, number}} actions of the month. The total and the breakdown by action cover the whole month.",
+    "incomplete": "The latest {{count, number}} actions are shown. The sums of the month count them all.",
     "empty": "No paid actions this month.",
-    "emptyHint": "Paid actions show up here when the service calls the AI.",
     "actions": {
       "search_reading": "Search: reading the text",
       "search_vectors": "Search: photo and text vectors",
@@ -101,14 +97,12 @@
   },
   "settings": {
     "title": "Search settings",
-    "intro": "Default settings for every search. On the search screen a user can change only \"All product photos\" for their own search (in the \"More\" block), the rest works as set here. The search log records which settings each search ran with.",
+    "intro": "The defaults for all users.",
     "updatedAt": "Last saved {{at}}.",
-    "neverSaved": "Not saved yet: the search works as it did before the switches.",
     "beforeSwitches": "Before the switches: {{value}}",
     "save": "Save defaults",
     "saved": "Saved.",
     "codeDefaults": "As before the switches",
-    "codeDefaultsHint": "Sets everything the way the search worked before the switches, but leaves «Products named in the query first» on. Save to apply.",
     "noTextList": "With these defaults a search by text alone will not work: both text searches are off. It can only find a product by its code.",
     "changed": "changed",
     "searchLoadFailed": "I cannot load the settings: the search runs with the defaults.",
@@ -118,59 +112,54 @@
     "fields": {
       "photoOrder": {
         "name": "Order when there is a photo",
-        "hint": "How much photo similarity weighs next to the descriptions and the query text: the same, 5 times more, or it alone. Auto: when the query has only a photo, the photo decides; when it also has text, the photo matters more."
+        "hint": "How much the photo weighs next to the text. Auto: with no text the photo decides, with text the photo matters more."
       },
       "photoText": {
         "name": "Text next to a photo",
-        "hint": "Separate query: the text searches on its own, next to the photo. Refines the photo: the text describes the product in the photo and only changes the order of what the photo found."
+        "hint": "Separate query: the text searches on its own. Refines the photo: the text only changes the order of what the photo found."
       },
       "isAllModelPhotos": {
         "name": "All product photos",
-        "hint": "Compare the query with all photos of a product, not only with three. A product with many colours and angles has a better chance to rank higher."
+        "hint": "Compare with all photos of a product, not only with three."
       },
       "hasImageTextList": {
-        "name": "Search by photo among product descriptions",
-        "hint": "Compare the reference photo with the product descriptions in the catalogue."
+        "name": "Search by photo among product descriptions"
       },
       "hasTextPhotoList": {
-        "name": "Search by text among product photos",
-        "hint": "Compare the query text with the product photos in the catalogue."
+        "name": "Search by text among product photos"
       },
       "hasTextTextList": {
-        "name": "Search by text among product descriptions",
-        "hint": "Compare the query text with the product descriptions in the catalogue."
+        "name": "Search by text among product descriptions"
       },
       "isNameMatch": {
         "name": "Products named in the query first",
-        "hint": "When the query holds a rare word of a product name, such as a brand or a model name (Bavary), up to three products with that name go first, as with a code match. Common words such as mug or blue do not change the order."
+        "hint": "Up to three products whose name holds a rare word of the query, such as a brand or a model."
       },
       "isParseQuery": {
         "name": "Read the query with AI",
-        "hint": "AI translates the query and finds the product, colour, category and conditions in it. Without it the text goes into the search as it is."
+        "hint": "AI translates the query and finds the product, colour, category and conditions in it."
       },
       "isConditionPass": {
         "name": "Strict conditions from the text",
-        "hint": "Lift products whose catalogue confirms the volume, size, print or sheets from the description. Catalogues do not all report this equally fully."
+        "hint": "Lift products whose catalogue confirms the volume, size, print or sheets."
       },
       "isFeatureCheck": {
         "name": "Check features with Claude",
-        "hint": "Claude reads the first 48 results and puts first those that have all the features from the query. A search with text takes a few seconds longer, and each such search makes a small paid request to Claude."
+        "hint": "Of the first 48 results Claude lifts those that have all the features from the query. Each search with text takes a few seconds longer and makes a small paid request."
       },
       "colorLift": {
-        "name": "Lift the named colour",
-        "hint": "Products that have a colour variant from the query rank higher."
+        "name": "Lift the named colour"
       },
       "categoryLift": {
-        "name": "Lift the named category",
-        "hint": "Products of the category from the query rank higher. A category word next to a photo is not mixed with the photo."
+        "name": "Lift the named category"
       },
       "isOtherTypeSink": {
         "name": "Push down other product types",
-        "hint": "Products of a category other than the one named in the text rank lower. Products without a category keep their place."
+        "hint": "Products of a category other than the one named in the text."
       },
       "isExclusionSink": {
         "name": "Push down what the query excludes",
-        "hint": "Products with a material or colour that the query excludes rank lower."
+        "hint": "Products with a material or colour that the query excludes."
       }
     },
     "choices": {

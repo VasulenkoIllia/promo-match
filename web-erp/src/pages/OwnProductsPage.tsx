@@ -206,7 +206,7 @@ export function OwnProductsPage() {
 
   return (
     <div className="space-y-6">
-      <PageHeader title={t("own.title")} description={t("own.description")} headingRef={heading} />
+      <PageHeader title={t("own.title")} headingRef={heading} />
       <div className="grid gap-6 @4xl:grid-cols-3">
         <div className="space-y-6">
           <Button

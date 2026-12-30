@@ -38,11 +38,11 @@ describe("the words of the settings", () => {
     [uk, en] = await Promise.all([wordsIn("uk"), wordsIn("en")]);
   });
 
-  it("names and explains every setting and names every value in each language, without long dashes", () => {
+  it("names every setting and value in each language and explains the settings their names do not, without long dashes", () => {
     for (const words of [uk, en]) {
       const shown = [
         ...SETTING_KEYS.map((key) => settingName(words, key)),
-        ...SETTING_KEYS.map((key) => settingHint(words, key)),
+        ...SETTING_KEYS.map((key) => settingHint(words, key)).filter((hint) => hint !== null),
         ...VALUES.map((value) => valueName(words, value)),
       ];
       expect(shown.every((word) => word.length > 0 && !/[—–]/.test(word) && !word.startsWith("settings."))).toBe(true);
@@ -50,6 +50,7 @@ describe("the words of the settings", () => {
     expect(valueName(uk, "photo-heavier")).toBe("Фото важливіше");
     expect(valueName(uk, "auto")).toBe("Авто");
     expect(settingHint(uk, "photoOrder")).toContain("Авто");
+    expect(settingHint(uk, "colorLift")).toBeNull();
     expect(SETTING_KEYS).not.toContain("isColorFirst");
     expect(valueName(uk, "strong")).toBe("Сильно");
     expect(valueName(uk, "refine")).toBe("Уточнює фото");

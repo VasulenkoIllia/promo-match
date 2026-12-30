@@ -94,7 +94,8 @@ export function CostsAccount({ account, payments }: CostsAccountProps) {
           isPending={!payments}
           getRowId={(row) => String(row.id)}
           countLabel={(count, formatted) => t("costs.payments.count", { count, formatted })}
-          empty={<PageState kind="empty" compact title={t("costs.payments.empty")} description={t("costs.payments.emptyHint")} />}
+          // "": the kit's own words offer to create the first one, which this page does not
+          empty={<PageState kind="empty" compact title={t("costs.payments.empty")} description="" />}
         />
       </section>
     </>

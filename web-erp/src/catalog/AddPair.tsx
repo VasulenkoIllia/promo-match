@@ -2,7 +2,6 @@ import { useId, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
 import type { SourceKind } from "@/core/api";
 import type { CatalogItem } from "@/core/catalog-api";
-import { MAX_CATALOG_WORDS } from "@/core/catalog-query";
 import { useWords } from "@/core/words";
 import { ProductPicker } from "./ProductPicker";
 import type { OtherModel, Pairs } from "./use-pairs";
@@ -52,7 +51,7 @@ export function AddPair({ modelName, kind, isPairing, paired, pairs, onAdded }: 
             label={t("catalog.pair.openOf", { name: modelName })}
             scope={scope}
             sourceLabel={t(`catalog.pair.source.${scope}`)}
-            textHint={t(`catalog.pair.textHint.${scope}`, { max: MAX_CATALOG_WORDS })}
+            textHint={t(`catalog.pair.textHint.${scope}`)}
             source={null}
             picking={{
               label: t("catalog.pair.same"), labelOf: (about) => t("catalog.pair.sameOf", about), takenText: t("catalog.pair.already"),

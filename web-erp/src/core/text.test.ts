@@ -150,21 +150,21 @@ describe("prices", () => {
 
 describe("results summary", () => {
   it("agrees the count with its noun", () => {
-    expect(plain(resultsSummaryText(uk, 1, 1250, "m"))).toBe("1 модель за 1,3 с, m.");
-    expect(plain(resultsSummaryText(uk, 3, 900, "m"))).toBe("3 моделі за 0,9 с, m.");
-    expect(plain(resultsSummaryText(uk, 24, 400, "m"))).toBe("24 моделі за 0,4 с, m.");
-    expect(plain(resultsSummaryText(uk, 25, 400, "m"))).toBe("25 моделей за 0,4 с, m.");
-    expect(plain(resultsSummaryText(uk, 11, 400, "m"))).toBe("11 моделей за 0,4 с, m.");
-    expect(plain(resultsSummaryText(uk, 21, 400, "m"))).toBe("21 модель за 0,4 с, m.");
-    expect(plain(resultsSummaryText(uk, 0, 400, "m"))).toBe("0 моделей за 0,4 с, m.");
+    expect(plain(resultsSummaryText(uk, 1, 1250))).toBe("1 модель за 1,3 с.");
+    expect(plain(resultsSummaryText(uk, 3, 900))).toBe("3 моделі за 0,9 с.");
+    expect(plain(resultsSummaryText(uk, 24, 400))).toBe("24 моделі за 0,4 с.");
+    expect(plain(resultsSummaryText(uk, 25, 400))).toBe("25 моделей за 0,4 с.");
+    expect(plain(resultsSummaryText(uk, 11, 400))).toBe("11 моделей за 0,4 с.");
+    expect(plain(resultsSummaryText(uk, 21, 400))).toBe("21 модель за 0,4 с.");
+    expect(plain(resultsSummaryText(uk, 0, 400))).toBe("0 моделей за 0,4 с.");
   });
 
   it("agrees the count with its noun in each language for 1, 2, 5, 11, 21, 22, 25 and 101", () => {
     const counts = [1, 2, 5, 11, 21, 22, 25, 101];
-    expect(counts.map((count) => plain(resultsSummaryText(uk, count, 400, "m")).split(" за ")[0])).toEqual([
+    expect(counts.map((count) => plain(resultsSummaryText(uk, count, 400)).split(" за ")[0])).toEqual([
       "1 модель", "2 моделі", "5 моделей", "11 моделей", "21 модель", "22 моделі", "25 моделей", "101 модель",
     ]);
-    expect(counts.map((count) => resultsSummaryText(en, count, 400, "m").split(" in ")[0])).toEqual([
+    expect(counts.map((count) => resultsSummaryText(en, count, 400).split(" in ")[0])).toEqual([
       "1 model", "2 models", "5 models", "11 models", "21 models", "22 models", "25 models", "101 models",
     ]);
     expect(counts.map((count) => en.t("results.variants", { count }))).toEqual([
@@ -173,11 +173,11 @@ describe("results summary", () => {
     expect(counts.map((count) => uk.t("results.variants", { count }))).toEqual([
       "1 варіант", "2 варіанти", "5 варіантів", "11 варіантів", "21 варіант", "22 варіанти", "25 варіантів", "101 варіант",
     ]);
-    expect(resultsSummaryText(en, 1, 1250, "m")).toBe("1 model in 1.3 s, m.");
+    expect(resultsSummaryText(en, 1, 1250)).toBe("1 model in 1.3 s.");
   });
 
   it("says nothing of what a search cost: the admin's «Витрати» page has it with the markup", () => {
-    expect(plain(resultsSummaryText(uk, 24, 400, "m"))).not.toMatch(/[$]|прайс|оплат/);
+    expect(plain(resultsSummaryText(uk, 24, 400))).not.toMatch(/[$]|прайс|оплат/);
   });
 
   it("gives the confidence as a percent and a word", () => {

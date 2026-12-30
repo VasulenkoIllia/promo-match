@@ -125,15 +125,13 @@ export function ProductForm({ card, groups, onSaved }: ProductFormProps) {
           <FieldLabel htmlFor={`${id}-category`}>{t("own.category")}</FieldLabel>
           {categories ? (
             <FormSelect<string | null> id={`${id}-category`} items={categories} value={fields.category}
-              aria-describedby={`${id}-category-hint`} onValueChange={(category) => edit({ category })} />
+              onValueChange={(category) => edit({ category })} />
           ) : <Input id={`${id}-category`} readOnly value={card.category?.name ?? t("own.noCategory")} />}
-          <FieldDescription id={`${id}-category-hint`}>{t("own.categoryHint")}</FieldDescription>
         </Field>
         <Field>
           <FieldLabel htmlFor={`${id}-cover`}>{t("own.cover")}</FieldLabel>
           <FormSelect<number | null> id={`${id}-cover`} items={coverItems} value={fields.coverModelId}
-            aria-describedby={`${id}-cover-hint`} onValueChange={(coverModelId) => edit({ coverModelId })} />
-          <FieldDescription id={`${id}-cover-hint`}>{t("own.coverHint")}</FieldDescription>
+            onValueChange={(coverModelId) => edit({ coverModelId })} />
         </Field>
       </FieldGroup>
       {error ? <ErrorNote error={error} /> : null}

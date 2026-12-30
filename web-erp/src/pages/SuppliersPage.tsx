@@ -115,14 +115,6 @@ export function SuppliersPage() {
           empty={<PageState kind="empty" compact title={t("suppliers.empty")} description={t("suppliers.emptyHint")} />}
         />
       )}
-      {state.kind === "ok" ? (
-        <div className="max-w-prose space-y-2 text-sm text-muted-foreground">
-          <p>{t("suppliers.hints.readOnly")}</p>
-          <p>{t("suppliers.hints.catalog")}</p>
-          <p>{t("suppliers.hints.vectors", { model: state.value.model })}</p>
-          <p>{t("suppliers.hints.categories")}</p>
-        </div>
-      ) : null}
       <Competitors />
     </div>
   );

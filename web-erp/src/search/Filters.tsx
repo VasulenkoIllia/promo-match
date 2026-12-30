@@ -42,7 +42,6 @@ export function Sources<Value extends SourcesValue>({ options, value, onChange, 
   return (
     <FieldSet>
       <FieldLegend variant="label">{legend ?? t("filters.sources")}</FieldLegend>
-      <FieldDescription>{t("filters.sourcesHint")}</FieldDescription>
       <FieldGroup className="gap-2">
         {options.sources.map((source) => (
           <Field key={source.code} orientation="horizontal">
@@ -107,7 +106,6 @@ export function Offers<Value extends Pick<FilterState, "offers">>({ value, onCha
   return (
     <FieldSet>
       <FieldLegend variant="label">{t("catalog.offers")}</FieldLegend>
-      <FieldDescription>{t("catalog.offersHint")}</FieldDescription>
       <FieldGroup className="gap-2">
         {OFFER_KINDS.map((offer) => (
           <Field key={offer} orientation="horizontal">

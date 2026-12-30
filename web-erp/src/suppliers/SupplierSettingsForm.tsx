@@ -93,7 +93,7 @@ export function SupplierSettingsForm({ code, settings, discountNote, onSaved }: 
             <FieldDescription id={`${id}-pause-hint`}>{t("supplier.pausedHint")}</FieldDescription>
           </FieldContent>
         </Field>
-        <FieldSet data-invalid={isDaysInvalid || undefined} aria-describedby={`${id}-days-hint`}>
+        <FieldSet data-invalid={isDaysInvalid || undefined} aria-describedby={isDaysInvalid ? `${id}-days-error` : undefined}>
           <FieldLegend variant="label">{t("supplier.weekdays")}</FieldLegend>
           <div className="flex flex-wrap gap-x-5 gap-y-2">
             {DAYS.map((day) => (
@@ -110,9 +110,7 @@ export function SupplierSettingsForm({ code, settings, discountNote, onSaved }: 
               </Field>
             ))}
           </div>
-          {isDaysInvalid
-            ? <FieldError id={`${id}-days-hint`}>{t("supplier.weekdaysMissing")}</FieldError>
-            : <FieldDescription id={`${id}-days-hint`}>{t("supplier.weekdaysHint")}</FieldDescription>}
+          {isDaysInvalid ? <FieldError id={`${id}-days-error`}>{t("supplier.weekdaysMissing")}</FieldError> : null}
         </FieldSet>
         <Field>
           <FieldLabel htmlFor={`${id}-hour`}>{t("supplier.importHour")}</FieldLabel>

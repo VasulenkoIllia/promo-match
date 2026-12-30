@@ -118,14 +118,13 @@ export function CostsPage() {
             <CardHeader>
               <CardTitle><h2>{t("costs.totalTitle", { month: monthLabel })}</h2></CardTitle>
             </CardHeader>
-            <CardContent className="space-y-1">
+            <CardContent>
               <div className="flex flex-wrap items-center gap-3">
                 <p className="text-2xl font-semibold tabular-nums" aria-busy={isPending}>
                   {costs ? format.price(costs.totalUsd, USD) : "…"}
                 </p>
                 {costs?.monthStatus ? <MonthStatusBadge status={costs.monthStatus} /> : null}
               </div>
-              <p className="text-sm text-muted-foreground">{t("costs.totalHint")}</p>
             </CardContent>
           </Card>
           <section aria-labelledby={byActionId} className="space-y-3">
@@ -137,7 +136,8 @@ export function CostsPage() {
               isPending={isPending}
               getRowId={(row) => `${row.action}-${row.provider}`}
               countLabel={(count, formatted) => t("costs.actionsCount", { count, formatted })}
-              empty={<PageState kind="empty" compact title={t("costs.empty")} description={t("costs.emptyHint")} />}
+              // "": the kit's own words offer to create the first one, which this page does not
+              empty={<PageState kind="empty" compact title={t("costs.empty")} description="" />}
             />
           </section>
           {/* A month with no paid action says so once, above */}
@@ -157,7 +157,7 @@ export function CostsPage() {
                 isPending={isPending}
                 getRowId={(row) => String(row.id)}
                 countLabel={(count, formatted) => t("costs.entriesCount", { count, formatted })}
-                empty={<PageState kind="empty" compact title={t("costs.empty")} description={t("costs.emptyHint")} />}
+                empty={<PageState kind="empty" compact title={t("costs.empty")} description="" />}
               />
             </section>
           )}

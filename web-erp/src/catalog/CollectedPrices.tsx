@@ -103,10 +103,7 @@ export function CollectedPrices({ modelId, name }: { modelId: number; name: stri
   const isAsking = canCollect && !order;
   return (
     <section className="space-y-3">
-      <div className="space-y-1">
-        <h3 ref={heading} tabIndex={-1} className="font-medium outline-none">{t("catalog.prices.title")}</h3>
-        <p className="text-sm text-muted-foreground">{t("catalog.prices.hint")}</p>
-      </div>
+      <h3 ref={heading} tabIndex={-1} className="font-medium outline-none">{t("catalog.prices.title")}</h3>
       {order ? <OrderProgress key={order.createdAt} order={order} isPollFailing={isPollFailing} /> : null}
       {failure && !order ? <ErrorNote error={{ message: (each) => failureText(each, failure), detail: null }} /> : null}
       {orderError ? <ErrorNote error={errorTextFor(orderError, pricesErrorText)} /> : null}

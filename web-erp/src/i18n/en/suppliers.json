@@ -1,7 +1,7 @@
 {
   "suppliers": {
     "title": "Suppliers",
-    "readAt": "Data as of {{at}}.",
+    "readAt": "As of {{at}}.",
     "tableLabel": "Suppliers",
     "count_one": "{{formatted}} supplier",
     "count_other": "{{formatted}} suppliers",
@@ -16,12 +16,6 @@
       "vectors": "Vectors",
       "categories": "Categories",
       "schedule": "Scheduled updates"
-    },
-    "hints": {
-      "readOnly": "The administrator changes the schedule, the pause, the discount and the supplier's notes on its card. The import and the vectors run on the server.",
-      "catalog": "Catalogue: active models, their active variants and all their photos. Stock is fresh if the supplier's last successful import saw it: the search and the \"Minimum stock\" filter use only fresh stock.",
-      "vectors": "Vectors of the model {{model}} the screen searches with. A vector is made for every active photo of the catalogue, \"Photos ready\" shows how many of them already have one. The search compares the query with the first photos of each active variant, and with the \"All product photos\" switch on, with all of them. A text is out of date when the model's description changed after its vector: the next run makes it again, at a cost.",
-      "categories": "Categories: the search finds a model without a shared category, but the shared category filter does not show it. A developer maps a path that has no match yet."
     },
     "openCard": "Supplier card: {{name}}",
     "lines": {
@@ -101,7 +95,7 @@
     },
     "competitors": {
       "title": "Competitors",
-      "hint": "The nightly import updates the site's products and prices and translates new texts. The nightly vectors let the search find the site's new products. Translation and vectors are paid. A site turned off stays in the catalogue and the search with what was collected before.",
+      "hint": "The nightly translation and vectors are paid.",
       "name": "Name",
       "nameInvalid": "The name must be 1 to 80 characters.",
       "import": "Nightly import",
@@ -117,7 +111,7 @@
       "photoHosts": "Photo addresses",
       "notSet": "not set",
       "notConnected": "The site is not connected yet.",
-      "onServer": "This site's settings are still on the server and cannot be changed here.",
+      "onServer": "The settings are still on the server and cannot be changed here.",
       "saveOf": "Save the settings of {{name}}",
       "paid": {
         "import": "The import translates the site's new texts, which is paid: up to {{usd}} per run for all competitors together. If the site was not imported today, a run starts within an hour.",
@@ -136,10 +130,10 @@
     },
     "online": {
       "title": "Discount for ordering online",
-      "hint": "Some sites give a discount on an order placed on the site. The collected prices do not include it, so a second price with the discount is shown under the site's own. 0 removes the second price. A new discount works at once and does not affect the search.",
-      "field": "{{name}}, discount, %",
+      "hint": "Shows a second price, with the discount. 0 turns it off.",
+      "field": "Discount for ordering online, %",
       "saveOf": "Save the discount of {{name}}",
-      "view": "{{percent, number}}% for ordering online",
+      "view": "{{percent, number}}%",
       "off": "The second price is off",
       "saveErrors": {
         "400": "The server did not accept the discount. It must be a whole number from 0 to 99.",
@@ -154,19 +148,18 @@
     "state": "Status",
     "settings": "Updates and notes",
     "settingsReadOnly": "The administrator changes these.",
-    "notSetUp": "The settings have not been saved yet: this supplier is not updated on a schedule. Turn the pause off, pick the days and the time and save to turn the schedule on.",
+    "notSetUp": "This supplier is not updated on a schedule. To turn it on, turn the pause off, pick the days and the time and save.",
     "paused": "Pause updates",
-    "pausedHint": "While paused, the scheduled import skips the supplier, and the search and the catalogue show what is already imported.",
+    "pausedHint": "While paused, the search and the catalogue show what is already imported.",
     "pausedOn": "Paused",
     "pausedOff": "Updated on schedule",
     "weekdays": "Import days",
-    "weekdaysHint": "The import updates the catalogue, prices and stock together on the chosen days, Kyiv time.",
     "weekdaysMissing": "Pick at least one day.",
     "importHour": "Import time",
-    "importHourHint": "When the import starts, Kyiv time. If the server is busy at that time, the import starts later the same day, but not after midnight.",
+    "importHourHint": "Kyiv time.",
     "importHourView": "{{time}} Kyiv time",
     "discount": "Our discount off the supplier's price, %",
-    "discountHint": "A whole number from 0 to 99. New prices show up in the database after the next import.",
+    "discountHint": "New prices show up after the next import.",
     "discountInvalid": "Discount: a whole number from 0 to 99.",
     "discountLast": "Prices in the database are counted with a {{percent, number}}% discount.",
     "discountLastUnknown": "The last import did not record the discount the prices in the database were counted with.",
@@ -177,12 +170,9 @@
     "save": "Save",
     "saved": "Saved.",
     "updatedAt": "Last changed {{at}}, {{login}}.",
-    "neverSaved": "Not changed on screen yet.",
     "runs": "Run history",
-    "runsHint": "The latest import and vector runs of this supplier, newest first. Error text is shortened.",
     "runsLabel": "Runs",
     "runsEmpty": "No runs yet.",
-    "runsEmptyHint": "Runs show up here when the server imports the catalogue or makes the vectors.",
     "runsCount_one": "{{formatted}} run",
     "runsCount_other": "{{formatted}} runs",
     "runColumns": {

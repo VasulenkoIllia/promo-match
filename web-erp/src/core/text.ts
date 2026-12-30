@@ -148,9 +148,9 @@ export function moreFiltersText({ t }: Words, count: number, hasError: boolean):
   return hasError ? t("filters.moreSetError", { count }) : t("filters.moreSet", { count });
 }
 
-export function resultsSummaryText(words: Words, count: number, tookMs: number, model: string): string {
+export function resultsSummaryText(words: Words, count: number, tookMs: number): string {
   const seconds = words.format.number(tookMs / SECONDS_IN_MS, { maximumFractionDigits: 1 });
-  return words.t("results.summary", { count, seconds, model });
+  return words.t("results.summary", { count, seconds });
 }
 
 export function confidenceText({ t }: Words, percent: number, level: ConfidenceLevel): string {

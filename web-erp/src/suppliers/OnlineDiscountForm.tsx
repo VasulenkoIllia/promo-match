@@ -12,20 +12,25 @@ import { ErrorNote } from "@/app/ErrorNote";
 
 type SaveState = { kind: "idle" } | { kind: "saving" } | { kind: "saved" } | { kind: "error"; error: ErrorText };
 
-function useSavedNote(): (discount: OnlineDiscount) => string {
+// null: never saved on the screen
+function useSavedNote({ updatedAt, updatedBy }: OnlineDiscount): string | null {
   const words = useWords();
-  return ({ updatedAt, updatedBy }) => (updatedAt && updatedBy
-    ? words.t("supplier.updatedAt", { at: momentText(words, updatedAt), login: updatedBy }) : words.t("supplier.neverSaved"));
+  return updatedAt && updatedBy ? words.t("supplier.updatedAt", { at: momentText(words, updatedAt), login: updatedBy }) : null;
 }
 
 // The discount a competitor gives on an order placed on its site (decision 2026-12-28), behind the second price beside its
 // own, on the competitor's card (Competitors.tsx). The admin's percent, saved on its own. The field shows the server's percent until it is typed in,
 // and stays open while a save goes: a change made meanwhile is kept, and "saved" is then not said of it. A percent
 // refused is said beside it and not sent.
-export function OnlineDiscountForm({ discount, onSaved }: { discount: OnlineDiscount; onSaved: () => Promise<void> }) {
+export function OnlineDiscountForm({ discount, headingId, onSaved }: {
+  discount: OnlineDiscount;
+  // The heading with the competitor's name: the fields of several forms are told apart by it
+  headingId: string;
+  onSaved: () => Promise<void>;
+}) {
   const { t } = useTranslation();
   const id = useId();
-  const savedNote = useSavedNote();
+  const saved = useSavedNote(discount);
   // null: not typed in since the last save
   const [draft, setDraft] = useState<string | null>(null);
   const value = draft ?? String(discount.percent);
@@ -56,7 +61,7 @@ export function OnlineDiscountForm({ discount, onSaved }: { discount: OnlineDisc
   return (
     <form className="space-y-2" noValidate onSubmit={(event) => void submit(event)}>
       <Field data-invalid={isInvalid || undefined}>
-        <FieldLabel htmlFor={`${id}-percent`}>{t("suppliers.online.field", { name: discount.name })}</FieldLabel>
+        <FieldLabel id={`${id}-label`} htmlFor={`${id}-percent`}>{t("suppliers.online.field")}</FieldLabel>
         <div className="flex flex-wrap items-center gap-2">
           <Input
             id={`${id}-percent`}
@@ -65,7 +70,8 @@ export function OnlineDiscountForm({ discount, onSaved }: { discount: OnlineDisc
             className="max-w-24"
             value={value}
             aria-invalid={isInvalid || undefined}
-            aria-describedby={`${id}-hint`}
+            aria-labelledby={`${id}-label ${headingId}`}
+            aria-describedby={`${id}-hint${saved ? ` ${id}-saved` : ""}`}
             onChange={(event) => {
               setDraft(event.target.value);
               setIsInvalid(false);
@@ -81,7 +87,8 @@ export function OnlineDiscountForm({ discount, onSaved }: { discount: OnlineDisc
         </div>
         {isInvalid
           ? <FieldError id={`${id}-hint`}>{t("supplier.discountInvalid")}</FieldError>
-          : <FieldDescription id={`${id}-hint`}>{savedNote(discount)}</FieldDescription>}
+          : <FieldDescription id={`${id}-hint`}>{t("suppliers.online.hint")}</FieldDescription>}
+        {saved ? <FieldDescription id={`${id}-saved`}>{saved}</FieldDescription> : null}
       </Field>
       {save.kind === "error" ? <ErrorNote error={save.error} /> : null}
     </form>
@@ -90,12 +97,12 @@ export function OnlineDiscountForm({ discount, onSaved }: { discount: OnlineDisc
 
 export function OnlineDiscountView({ discount }: { discount: OnlineDiscount }) {
   const { t } = useTranslation();
-  const savedNote = useSavedNote();
+  const saved = useSavedNote(discount);
   return (
     <div className="text-sm">
       <p className="font-medium">{t("suppliers.online.title")}</p>
       <p>{discount.percent ? t("suppliers.online.view", { percent: discount.percent }) : t("suppliers.online.off")}</p>
-      <p className="text-muted-foreground">{savedNote(discount)}</p>
+      {saved ? <p className="text-muted-foreground">{saved}</p> : null}
     </div>
   );
 }

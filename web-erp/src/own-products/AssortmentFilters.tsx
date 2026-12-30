@@ -2,7 +2,7 @@ import { type SubmitEvent, useId, useMemo } from "react";
 import { useTranslation } from "react-i18next";
 import { FormSelect, type FormSelectItem } from "@/components/erp/form-select";
 import { Button } from "@/components/ui/button";
-import { Field, FieldContent, FieldDescription, FieldError, FieldGroup, FieldLabel } from "@/components/ui/field";
+import { Field, FieldError, FieldGroup, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { Switch } from "@/components/ui/switch";
 import type { SharedGroupOption } from "@/core/api";
@@ -64,12 +64,10 @@ export function AssortmentFilters({ groups, value, onChange, onApply, onReset }:
             maxLength={MAX_ASSORTMENT_TEXT_CHARS}
             value={value.text}
             aria-invalid={isInvalid || undefined}
-            aria-describedby={`${id}-text-hint`}
+            aria-describedby={isInvalid ? `${id}-text-error` : undefined}
             onChange={(event) => onChange({ ...value, text: event.target.value })}
           />
-          {isInvalid
-            ? <FieldError id={`${id}-text-hint`}>{t("own.textInvalid", { max: MAX_ASSORTMENT_WORDS })}</FieldError>
-            : <FieldDescription id={`${id}-text-hint`}>{t("own.textHint", { max: MAX_ASSORTMENT_WORDS })}</FieldDescription>}
+          {isInvalid ? <FieldError id={`${id}-text-error`}>{t("own.textInvalid", { max: MAX_ASSORTMENT_WORDS })}</FieldError> : null}
         </Field>
         <Field>
           <FieldLabel htmlFor={`${id}-category`}>{t("own.category")}</FieldLabel>
@@ -96,12 +94,8 @@ export function AssortmentFilters({ groups, value, onChange, onApply, onReset }:
             id={`${id}-archive`}
             checked={value.isArchivedShown}
             onCheckedChange={(checked) => onChange({ ...value, isArchivedShown: checked })}
-            aria-describedby={`${id}-archive-hint`}
           />
-          <FieldContent>
-            <FieldLabel htmlFor={`${id}-archive`}>{t("own.archived")}</FieldLabel>
-            <FieldDescription id={`${id}-archive-hint`}>{t("own.archivedHint")}</FieldDescription>
-          </FieldContent>
+          <FieldLabel htmlFor={`${id}-archive`}>{t("own.archived")}</FieldLabel>
         </Field>
       </FieldGroup>
       <div className="flex flex-wrap gap-2">

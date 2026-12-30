@@ -25,6 +25,8 @@ export function SettingField({ settingKey, value, mark, onChange }: SettingField
   const id = useId();
   const words = useWords();
   const choices = SETTING_CHOICES[settingKey];
+  const hint = settingHint(words, settingKey);
+  const describedBy = hint ? `${id}-hint` : undefined;
   if (!choices) {
     return (
       <Field orientation="horizontal">
@@ -32,11 +34,11 @@ export function SettingField({ settingKey, value, mark, onChange }: SettingField
           id={id}
           checked={value[settingKey] === true}
           onCheckedChange={(checked) => onChange(settingKey, checked)}
-          aria-describedby={`${id}-hint`}
+          aria-describedby={describedBy}
         />
         <FieldContent>
           <FieldLabel htmlFor={id}>{settingName(words, settingKey)}<Mark text={mark} /></FieldLabel>
-          <FieldDescription id={`${id}-hint`}>{settingHint(words, settingKey)}</FieldDescription>
+          {hint ? <FieldDescription id={`${id}-hint`}>{hint}</FieldDescription> : null}
         </FieldContent>
       </Field>
     );
@@ -46,12 +48,12 @@ export function SettingField({ settingKey, value, mark, onChange }: SettingField
       <FieldLabel htmlFor={id}>{settingName(words, settingKey)}<Mark text={mark} /></FieldLabel>
       <FormSelect<string>
         id={id}
-        aria-describedby={`${id}-hint`}
+        aria-describedby={describedBy}
         items={choices.map((choice) => ({ value: choice, label: valueName(words, choice) }))}
         value={String(value[settingKey])}
         onValueChange={(next) => onChange(settingKey, next as SearchSettings[typeof settingKey])}
       />
-      <FieldDescription id={`${id}-hint`}>{settingHint(words, settingKey)}</FieldDescription>
+      {hint ? <FieldDescription id={`${id}-hint`}>{hint}</FieldDescription> : null}
     </Field>
   );
 }

@@ -42,16 +42,15 @@
   },
   "photo": {
     "heading": "Reference photo",
-    "hint": "Several photos of one product, for example a mug from different sides."
+    "hint": "All photos have to be of one product."
   },
   "query": {
     "heading": "Description",
     "placeholder": "For example: red ceramic mug with a logo",
-    "hint": "Any language. Enter starts the search, Shift+Enter starts a new line."
+    "hint": "Any language. New line: Shift+Enter."
   },
   "filters": {
     "sources": "Suppliers",
-    "sourcesHint": "None ticked: all.",
     "categories": "Category",
     "pickCategory": "Choose a group or a category",
     "addCategory": "Add",
@@ -60,7 +59,6 @@
     "removeCategory": "Remove filter {{name}}",
     "supplierCategories": "{{name}} categories",
     "pickSupplierCategory": "Choose a section or a category",
-    "supplierCategoriesHint": "The tree from the supplier's catalogue, in English. With a shared category too, a product has to pass both filters.",
     "minStock": "Minimum stock",
     "minStockHint": "At least one variant has this many in stock.",
     "minStockInvalid": "Minimum stock: a whole number from 1 to {{max, number}}.",
@@ -82,7 +80,7 @@
     "applyCategory": "Add the filter {{name}} and search again",
     "applied": "in the filter",
     "stale": "The query changed after the search: the suggestions are about the previous one.",
-    "other": "Also in the query, with no filter for it yet:",
+    "other": "Also in the query, not filtered:",
     "material": "material {{name}}",
     "failures": {
       "not-configured": "no Claude key",
@@ -117,14 +115,14 @@
   },
   "exact": {
     "switch": "Exact matches only",
-    "switchHint": "Only products whose catalogue confirms the conditions of the description: volume, material, size, print, sheets, weight. A single condition can be unticked above the results.",
+    "switchHint": "The catalogue has to confirm the conditions of the description: volume, material, size, print, sheets, weight.",
     "legend": "Only products whose catalogue confirms:",
     "option": "{{name}} ({{count, number}})",
     "together": "All conditions together: {{count, number}}.",
     "togetherHeld": "All ticked conditions together: {{count, number}}.",
-    "hidden": "Hidden for lack of data: {{count, number}}. These are products of the same categories whose catalogue does not state all of these conditions.",
+    "hidden": "Hidden for lack of data in the catalogue: {{count, number}}.",
     "stale": "The query changed after the search: the conditions are about the previous one.",
-    "empty": "There is no product whose catalogue confirms all the ticked conditions. The numbers beside the conditions show how many products have each of them. Untick one to see more.",
+    "empty": "There is no product whose catalogue confirms all the ticked conditions. Untick one to see more.",
     "issues": {
       "unread": "Exact matches are not applied: the description could not be read. Try searching again.",
       "several": "Exact matches are not applied: the description names several products. Search for each one on its own.",
@@ -156,8 +154,8 @@
   },
   "results": {
     "heading": "Results",
-    "summary_one": "{{count, number}} model in {{seconds}} s, {{model}}.",
-    "summary_other": "{{count, number}} models in {{seconds}} s, {{model}}.",
+    "summary_one": "{{count, number}} model in {{seconds}} s.",
+    "summary_other": "{{count, number}} models in {{seconds}} s.",
     "count": "Show",
     "order": "Order of those shown",
     "quantity": "Run size, pcs",
@@ -178,8 +176,8 @@
       "medium": "medium",
       "low": "low"
     },
-    "confidenceNote": "Confidence is the chance that the product is exactly what was asked for. It is an estimate, not a guarantee: it rests on automatic checks that people have not confirmed yet. It does not change the order of the results.",
-    "confidenceNotePhoto": "For a photo the estimate is rough: I checked it on only 14 photos, and each of them had a similar product in the catalogue.",
+    "confidenceNote": "Confidence is the chance that the product is exactly what was asked for. It is an automatic estimate, people have not checked it yet.",
+    "confidenceNotePhoto": "For a photo it is rough, and for a product the catalogue does not have it is untested.",
     "incomplete": "The list may have stopped early: there may be closer products. Narrow the filters or try again.",
     "noCloseMatch": "I found no close match. I show the closest the catalogue has.",
     "matchedCode": "Code match {{code}}",

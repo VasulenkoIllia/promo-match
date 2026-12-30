@@ -2,7 +2,6 @@ import { type RefObject, useId, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "@/components/ui/sheet";
 import type { CatalogItem, MatchedModel } from "@/core/catalog-api";
-import { MAX_CATALOG_WORDS } from "@/core/catalog-query";
 import { MAX_COMPARISON_ITEMS } from "@/core/comparison-query";
 import { comparisonErrorOf, rowErrorOf } from "@/core/comparison-text";
 import type { AddHow, ComparisonRow, ComparisonTable } from "@/core/comparisons-api";
@@ -62,7 +61,7 @@ interface NewProductsProps extends PageWork {
 
 // Any products, a press each: the form stays open for the next one (owner's decision 2026-12-30)
 function NewProducts({ table: { id, rows }, onReread, ...page }: NewProductsProps) {
-  const { t, format } = useWords();
+  const { t } = useWords();
   const work = useWork(page);
   const [isPaired, setIsPaired] = useState(true);
   // A competitor's product may be kept as its supplier's: taken all the same
@@ -108,14 +107,11 @@ function NewProducts({ table: { id, rows }, onReread, ...page }: NewProductsProp
 
   return (
     <>
-      <p className="text-sm text-muted-foreground">
-        {t("comparisons.addProducts.count", { formatted: format.number(rows.length), max: format.number(MAX_COMPARISON_ITEMS) })}
-      </p>
       <ProductPicker
         label={t("comparisons.addProducts.title")}
         scope="all"
         sourceLabel={t("comparisons.addProducts.where")}
-        textHint={t("comparisons.addProducts.textHint", { max: MAX_CATALOG_WORDS })}
+        textHint={t("comparisons.addProducts.textHint")}
         source={null}
         picking={{
           label: t("comparisons.submit"), labelOf: (about) => t("comparisons.addProducts.addOf", about), takenText: t("comparisons.addProducts.taken"),
@@ -123,7 +119,7 @@ function NewProducts({ table: { id, rows }, onReread, ...page }: NewProductsProp
           isBusy: work.isBusy, failure: work.failure, onPick: (item, place) => add(item, place), noteOf,
         }}
       >
-        <PairsTick isTicked={isPaired} label={t("comparisons.addProducts.paired")} hint={t("comparisons.addProducts.pairedHint")} onTick={setIsPaired} />
+        <PairsTick isTicked={isPaired} label={t("comparisons.addProducts.paired")} onTick={setIsPaired} />
       </ProductPicker>
     </>
   );
@@ -195,7 +191,7 @@ function Beside({ id, row, source, onTable, panel, ...page }: BesideProps) {
         label={t("comparisons.beside.openOf", { name: nameOf(row.item) })}
         scope="competitors"
         sourceLabel={t("catalog.pair.source.competitors")}
-        textHint={t("catalog.pair.textHint.competitors", { max: MAX_CATALOG_WORDS })}
+        textHint={t("catalog.pair.textHint.competitors")}
         source={source}
         picking={{
           label: t("comparisons.submit"), labelOf: (about) => t("comparisons.beside.addOf", about), takenText: t("comparisons.beside.taken"),
@@ -217,7 +213,7 @@ interface AddProductsProps extends NewProductsProps {
 
 // The panel that puts products into a comparison, beside it, so the table changes in sight
 export function AddProducts({ table, adding, onClose, onTable, onReread, fallbackFocus, ...page }: AddProductsProps) {
-  const { t } = useWords();
+  const { t, format } = useWords();
   // The form stays drawn while the panel slides away
   const [shown, setShown] = useState(adding);
   if (adding !== null && adding !== shown) setShown(adding);
@@ -235,7 +231,10 @@ export function AddProducts({ table, adding, onClose, onTable, onReread, fallbac
       <SheetContent className="data-[side=right]:w-full data-[side=right]:sm:max-w-xl" finalFocus={finalFocus}>
         <SheetHeader className="pr-12">
           <SheetTitle>{title}</SheetTitle>
-          <SheetDescription>{t(row ? "comparisons.beside.about" : "comparisons.addProducts.about")}</SheetDescription>
+          <SheetDescription>
+            {row ? t("comparisons.beside.about")
+              : t("comparisons.addProducts.count", { formatted: format.number(table.rows.length), max: format.number(MAX_COMPARISON_ITEMS) })}
+          </SheetDescription>
         </SheetHeader>
         <div ref={panel} role="region" aria-label={title} tabIndex={0} className={SCROLL}>
           {row ? <Beside id={table.id} row={row} source={shown?.source ?? null} onTable={onTable} panel={panel} {...page} /> : null}

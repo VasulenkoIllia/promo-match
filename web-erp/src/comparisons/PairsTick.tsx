@@ -5,7 +5,7 @@ import { Field, FieldContent, FieldDescription, FieldLabel } from "@/components/
 interface PairsTickProps {
   isTicked: boolean;
   label: string;
-  hint: string;
+  hint?: string;
   isDisabled?: boolean;
   onTick: (isTicked: boolean, place: string) => void;
   // Under it, by its place
@@ -17,10 +17,10 @@ export function PairsTick({ isTicked, label, hint, isDisabled = false, onTick, n
   const id = useId();
   return (
     <Field orientation="horizontal" className="pointer-coarse:min-h-touch">
-      <Checkbox id={id} checked={isTicked} disabled={isDisabled} aria-describedby={`${id}-hint`} onCheckedChange={(checked) => onTick(checked, id)} />
+      <Checkbox id={id} checked={isTicked} disabled={isDisabled} aria-describedby={hint ? `${id}-hint` : undefined} onCheckedChange={(checked) => onTick(checked, id)} />
       <FieldContent>
         <FieldLabel htmlFor={id}>{label}</FieldLabel>
-        <FieldDescription id={`${id}-hint`}>{hint}</FieldDescription>
+        {hint ? <FieldDescription id={`${id}-hint`}>{hint}</FieldDescription> : null}
         {noteOf?.(id)}
       </FieldContent>
     </Field>

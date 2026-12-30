@@ -1,7 +1,7 @@
 import { type ReactNode, type RefObject, useId, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Button } from "@/components/ui/button";
-import { Field, FieldDescription, FieldLabel } from "@/components/ui/field";
+import { Field, FieldLabel } from "@/components/ui/field";
 import { Select, SelectContent, SelectGroup, SelectItem, SelectLabel, SelectTrigger, SelectValue } from "@/components/ui/select";
 import type { CategoryFilter, CategoryOption, SharedGroupOption } from "@/core/api";
 import { categoryName, type SharedCategoryEntry } from "@/core/format";
@@ -172,7 +172,6 @@ export function SupplierCategoryPicker({ source, options, chosen, onChange }: Su
         onRemove={(key) => onChange(chosen.filter((each) => pathKey(each.path) !== key))}
         fallbackFocus={trigger}
       />
-      <FieldDescription>{t("filters.supplierCategoriesHint")}</FieldDescription>
     </Field>
   );
 }

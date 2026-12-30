@@ -131,7 +131,7 @@ function AddForm({ id, modelId, modelName, isPending, onPending, onCreated, onAd
             <FieldDescription id={`${ids.name}-hint`}>{t("comparisons.nameHint")}</FieldDescription>
           </Field>
         ) : null}
-        <PairsTick isTicked={isPaired} label={t("comparisons.addProducts.paired")} hint={t("comparisons.addProducts.pairedHint")} onTick={setIsPaired} />
+        <PairsTick isTicked={isPaired} label={t("comparisons.addProducts.paired")} onTick={setIsPaired} />
         {suppliers.length && isPaired ? (
           <Field>
             <FieldLabel htmlFor={ids.supplier}>{t("comparisons.supplier")}</FieldLabel>

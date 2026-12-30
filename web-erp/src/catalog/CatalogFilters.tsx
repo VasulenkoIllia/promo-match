@@ -81,12 +81,10 @@ export function CatalogFilters({ scope, options, categories, value, onChange, on
             maxLength={MAX_CATALOG_TEXT_CHARS}
             value={value.text}
             aria-invalid={isTextInvalid || undefined}
-            aria-describedby={`${id}-text-hint`}
+            aria-describedby={isTextInvalid ? `${id}-text-error` : undefined}
             onChange={(event) => onChange({ ...value, text: event.target.value })}
           />
-          {isTextInvalid
-            ? <FieldError id={`${id}-text-hint`}>{t("catalog.textInvalid", { max: MAX_CATALOG_WORDS })}</FieldError>
-            : <FieldDescription id={`${id}-text-hint`}>{t("catalog.textHint", { max: MAX_CATALOG_WORDS })}</FieldDescription>}
+          {isTextInvalid ? <FieldError id={`${id}-text-error`}>{t("catalog.textInvalid", { max: MAX_CATALOG_WORDS })}</FieldError> : null}
         </Field>
         <Sources options={options} value={value} onChange={onChange} legend={t(`catalog.sourcesOf.${scope}`)} />
         <CategoryPicker

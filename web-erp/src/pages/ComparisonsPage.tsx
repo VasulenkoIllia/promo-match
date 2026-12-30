@@ -123,7 +123,7 @@ export function ComparisonsPage() {
   const archiveId = useId();
   return (
     <div className="space-y-6">
-      <PageHeader title={t("comparisons.title")} description={t("comparisons.description")} headingRef={heading} />
+      <PageHeader title={t("comparisons.title")} headingRef={heading} />
       <div className="grid gap-6 @4xl:grid-cols-3">
         <CreateCard />
         <section aria-label={t("comparisons.listLabel")} className="min-w-0 space-y-4 @4xl:col-span-2">

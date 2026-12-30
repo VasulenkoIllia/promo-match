@@ -13,13 +13,14 @@ import { CompetitorSettingsForm } from "./CompetitorSettingsForm";
 import { OnlineDiscountForm, OnlineDiscountView } from "./OnlineDiscountForm";
 
 // What only the server sets: where the competitor is read from and where its photos may come from
-function ServerSettings({ server }: { server: NonNullable<CompetitorCard["server"]> }) {
+function ServerSettings({ server, isConnected }: { server: NonNullable<CompetitorCard["server"]>; isConnected: boolean }) {
   const { t } = useWords();
-  const rows = [
-    ["source", server.serviceSource ?? t("suppliers.competitors.notSet")],
-    ["photoHosts", server.photoHosts.join(", ") || t("suppliers.competitors.notSet")],
-  ] as const;
-  return (
+  const rows = ([
+    ["source", server.serviceSource],
+    // Without them the paid vectors leave the photos out, and nothing else on the card says so
+    ["photoHosts", server.photoHosts.join(", ") || (isConnected ? t("suppliers.competitors.notSet") : null)],
+  ] as const).filter(([, value]) => value);
+  return rows.length ? (
     <dl className="space-y-1 text-sm">
       {rows.map(([key, value]) => (
         <div key={key}>
@@ -28,7 +29,7 @@ function ServerSettings({ server }: { server: NonNullable<CompetitorCard["server
         </div>
       ))}
     </dl>
-  );
+  ) : null;
 }
 
 function SwitchesView({ card }: { card: CompetitorCard }) {
@@ -53,6 +54,9 @@ function Competitor({ card, discount, limits, onSaved }: CompetitorProps) {
   const { t } = words;
   const id = useId();
   const isAdmin = useSignedInUser().role === "admin";
+  const hasForm = isAdmin && card.isSetUp;
+  // Of a site not connected yet the switches say nothing, unless its paid vectors are on
+  const isConnected = card.isSetUp || card.hasSource || card.isNightlyEmbedOn;
   // Read from the server's env till it is carried over; with no source there, nobody connected the site yet
   const note = card.isSetUp ? null : t(card.hasSource ? "suppliers.competitors.onServer" : "suppliers.competitors.notConnected");
   return (
@@ -66,10 +70,10 @@ function Competitor({ card, discount, limits, onSaved }: CompetitorProps) {
           </p>
         ) : null}
       </div>
-      {isAdmin && card.isSetUp
-        ? <CompetitorSettingsForm card={card} headingId={id} limits={limits} onSaved={onSaved} /> : <SwitchesView card={card} />}
-      {card.server ? <ServerSettings server={card.server} /> : null}
-      {discount ? (isAdmin ? <OnlineDiscountForm discount={discount} onSaved={onSaved} /> : <OnlineDiscountView discount={discount} />) : null}
+      {hasForm ? <CompetitorSettingsForm card={card} headingId={id} limits={limits} onSaved={onSaved} /> : null}
+      {!hasForm && isConnected ? <SwitchesView card={card} /> : null}
+      {card.server ? <ServerSettings server={card.server} isConnected={isConnected} /> : null}
+      {discount ? (isAdmin ? <OnlineDiscountForm discount={discount} headingId={id} onSaved={onSaved} /> : <OnlineDiscountView discount={discount} />) : null}
     </li>
   );
 }
@@ -94,7 +98,6 @@ export function Competitors() {
       <div className="max-w-prose space-y-1">
         <h2 id={id} className="text-lg font-semibold">{t("suppliers.competitors.title")}</h2>
         <p className="text-sm text-muted-foreground">{t("suppliers.competitors.hint")}</p>
-        <p className="text-sm text-muted-foreground">{t("suppliers.online.hint")}</p>
       </div>
       {state.kind === "error" ? (
         <ErrorNote error={errorTextFor(state.error, suppliersErrorText)}>

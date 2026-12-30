@@ -103,14 +103,14 @@ function SettingsPart({ card, onSaved }: { card: SupplierCard; onSaved: () => vo
   const discountNote = card.lastImportDiscount !== null
     ? t("supplier.discountLast", { percent: card.lastImportDiscount })
     : hasDiscount(settings) ? t("supplier.discountLastUnknown") : null;
+  const note = [
+    settings.updatedAt && settings.updatedBy
+      ? t("supplier.updatedAt", { at: momentText(words, settings.updatedAt), login: settings.updatedBy }) : null,
+    user.role === "admin" ? null : t("supplier.settingsReadOnly"),
+  ].filter(Boolean).join(" ");
   return (
     <>
-      <p className="text-sm text-muted-foreground">
-        {settings.updatedAt && settings.updatedBy
-          ? t("supplier.updatedAt", { at: momentText(words, settings.updatedAt), login: settings.updatedBy })
-          : t("supplier.neverSaved")}
-        {user.role === "admin" ? null : ` ${t("supplier.settingsReadOnly")}`}
-      </p>
+      {note ? <p className="text-sm text-muted-foreground">{note}</p> : null}
       {settings.isSetUp ? null : (
         <Alert variant="warning" className="max-w-3xl">
           <Warn aria-hidden />
@@ -222,7 +222,6 @@ export function SupplierPage() {
             <SettingsPart card={card} onSaved={() => void refreshCard()} />
           </Section>
           <Section title={t("supplier.runs")}>
-            <p className="max-w-prose text-sm text-muted-foreground">{t("supplier.runsHint")}</p>
             <SupplierRuns runs={card.runs} />
           </Section>
         </>

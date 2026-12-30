@@ -160,7 +160,7 @@ export function CatalogPage() {
 
   return (
     <div className="space-y-6">
-      <PageHeader title={t("catalog.title")} description={t("catalog.description")} headingRef={heading} />
+      <PageHeader title={t("catalog.title")} headingRef={heading} />
       <div className="grid gap-6 @4xl:grid-cols-3">
         <div className="space-y-3">
           <Button

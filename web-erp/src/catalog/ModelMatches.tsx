@@ -131,7 +131,6 @@ function RemovedPairs({ removed, pairs, canPutBack, onPutBack }: {
   return (
     <div className="space-y-2 text-sm">
       <h4 className="font-medium">{t("catalog.matches.removed")}</h4>
-      <p className="text-muted-foreground">{t("catalog.matches.removedHint")}</p>
       <ul className="space-y-2">
         {removed.map((model) => (
           <li key={model.modelId} className="flex flex-wrap items-center gap-x-4 gap-y-1">
@@ -186,7 +185,7 @@ function MatchesSection({ model, matches, pairs, hrefOf, isPairing = false }: Om
     <section ref={section} tabIndex={-1} aria-label={t(`catalog.matches.${side}`)} className="space-y-3 outline-none">
       <div className="space-y-2">
         <h3 className="font-medium">{t(`catalog.matches.${side}`)}</h3>
-        <p className="text-sm text-muted-foreground">{t(shown.length ? `catalog.matches.${side}Hint` : `catalog.matches.${side}None`)}</p>
+        {shown.length ? null : <p className="text-sm text-muted-foreground">{t(`catalog.matches.${side}None`)}</p>}
       </div>
       {shown.length ? (
         <ul className="space-y-3 text-sm">
