@@ -165,15 +165,15 @@ export async function startServer(): Promise<void> {
   if ("offReason" in collections) app.log.warn(`competitor prices on request off: ${collections.offReason}`);
   else void logCollectedSources(prisma, priceLog);
   // The open orders first: those that end make room for the comparisons' next pages
-  const priceTimer = startPriceTimer({
-    async advanceAll(signal) {
-      await competitorPrices.advanceAll(signal);
-      try {
-        await priceCollections.step(signal);
-      } catch (error) {
-        if (!signal?.aborted) priceLog.error({ err: error }, "price comparisons: the queue was not taken further");
-      }
-    },
+  const priceTimer = startPriceTimer(async (signal) => {
+    const isOrderOpen = await competitorPrices.advanceAll(signal);
+    try {
+      const isRunOpen = await priceCollections.step(signal);
+      return isOrderOpen || isRunOpen;
+    } catch (error) {
+      if (!signal.aborted) priceLog.error({ err: error }, "price comparisons: the queue was not taken further");
+      return false;
+    }
   }, priceLog);
   // Before the requests under way are waited for: a call to a collection service that hangs would outlast the shutdown.
   // The order goes on there, and the next start reads it

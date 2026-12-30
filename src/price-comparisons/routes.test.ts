@@ -181,15 +181,18 @@ describe("the price comparisons API", () => {
 
 describe("the collections of a comparison's prices", () => {
   const RUN: CollectionRun = {
-    id: 3, quantities: [250], createdAt: DATES.createdAt, stoppedAt: null, finishedAt: null, pause: null,
-    sites: [{ code: "competitor-a", pages: 2, done: 0, collecting: 1, waiting: 1, failures: [] }],
+    id: 3, quantities: [250], createdAt: DATES.createdAt, stoppedAt: null, finishedAt: null, pause: null, leftSeconds: 90,
+    sites: [{
+      code: "competitor-a", pages: 2, done: 0, collecting: 1, waiting: 1, failures: [], hold: null,
+      now: { pages: 1, done: 8, expected: 24, isExpectedFinal: true, pagesDone: 1 / 3 },
+    }],
   };
   const COLLECTION = `${PATH}/5/collection`;
 
   function call(method: Method, url: string, overrides: Partial<PriceCollectionsService> = {}, cookie = "session=t1") {
     const service: PriceCollectionsService = {
       read: (id) => Promise.resolve(id === 5 ? RUN : null), start: () => Promise.resolve(RUN),
-      stop: () => Promise.resolve({ ...RUN, stoppedAt: DATES.createdAt }), step: () => Promise.resolve(), ...overrides,
+      stop: () => Promise.resolve({ ...RUN, stoppedAt: DATES.createdAt }), step: () => Promise.resolve(true), ...overrides,
     };
     app = buildApp({ auth, priceCollections: service });
     return app.inject({ method, url, headers: { cookie } });

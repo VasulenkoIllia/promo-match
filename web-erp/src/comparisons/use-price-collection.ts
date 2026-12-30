@@ -4,7 +4,7 @@ import type { CollectionRun } from "@/core/comparisons-api";
 import { fetchCollection, startCollection, stopCollection } from "@/app/api";
 import { type LoadState, useLoad } from "@/app/use-load";
 
-// The server takes a run further every 30 s, and a page of a quick site ends in between
+// As often as the server itself takes a run further
 const POLL_MS = 5_000;
 // Of the table, after the last pages of a run that is over: one the server cannot answer for is not asked for all day
 const MAX_TABLE_RETRIES = 5;

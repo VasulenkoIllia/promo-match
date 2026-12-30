@@ -351,12 +351,58 @@ describe("the service", () => {
     later();
     await service.advanceAll();
     expect(service.troubleOf(1)).toBe("silent");
-    later();
+    later(30_000);
     await service.advanceAll();
     expect(service.troubleOf(1)).toBe("refused");
-    later();
+    later(30_000);
     await service.advanceAll();
     expect(service.troubleOf(1)).toBeNull();
+  });
+
+  it("tells the comparisons' queue how far an order is without a read of its own, and nothing once a read failed", async () => {
+    const { service, client, later } = setUp();
+    expect(service.lastProgress(1)).toBeNull();
+    await service.order(7, BODY);
+    expect(service.lastProgress(1)).toMatchObject({ phase: "collecting", done: 48, expected: 120 });
+    client.collection.mockRejectedValueOnce(new CollectionUnavailable("fetch failed"));
+    later();
+    await service.advanceAll();
+    expect(service.lastProgress(1)).toBeNull();
+    later(30_000);
+    await service.advanceAll();
+    expect(service.lastProgress(1)).toMatchObject({ phase: "collecting", done: 48, expected: 120 });
+    client.collection.mockResolvedValue(done());
+    later();
+    const calls = client.collection.mock.calls.length;
+    await service.advanceAll();
+    expect(client.collection).toHaveBeenCalledTimes(calls + 1);
+    expect(service.lastProgress(1)).toBeNull();
+  });
+
+  it("is asked at every run of the timer for an order that goes on, and seldom for one whose read failed", async () => {
+    const { service, client, db, later } = setUp();
+    expect(await service.advanceAll()).toBe(false);
+    await service.order(7, BODY);
+    const run = async (times: number) => {
+      for (let count = 0; count < times; count += 1) {
+        later();
+        expect(await service.advanceAll()).toBe(true);
+      }
+    };
+    await run(3);
+    expect(client.collection).toHaveBeenCalledTimes(3);
+    client.collection.mockRejectedValueOnce(new CollectionUnavailable("HTTP 503"));
+    await run(6);
+    expect(client.collection).toHaveBeenCalledTimes(4);
+    await run(2);
+    expect(client.collection).toHaveBeenCalledTimes(6);
+    // A failure of this app's own is met the same way, or its log would fill
+    client.collection.mockResolvedValue(done());
+    vi.spyOn(db, "$transaction").mockRejectedValueOnce(new Error("database is gone"));
+    await run(6);
+    expect(client.collection).toHaveBeenCalledTimes(7);
+    expect(log.error).toHaveBeenCalledOnce();
+    expect(service.lastProgress(1)).toBeNull();
   });
 
   it("takes the other orders further when one cannot be kept", async () => {

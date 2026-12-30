@@ -3,7 +3,7 @@
 // (src/competitors/scraper-api.ts), which only reads the feeds and may take minutes: this one answers a screen, so every
 // call is short and made once. An order is retried by the next read with the same key (src/competitors/price-orders.ts).
 // Every order visits the competitor's site. Runs, cancels and the sources' settings stay out of reach.
-import { HttpError, request } from "../suppliers/http.js";
+import { HttpError, pause, request } from "../suppliers/http.js";
 import { isRecord } from "../suppliers/normalize.js";
 import { scrub } from "../suppliers/secrets.js";
 import { GridTooLarge } from "./price-grid.js";
@@ -21,6 +21,9 @@ const SNAPSHOT_TIMEOUT_MS = 25_000;
 // A cell is some 400 to 700 bytes: a usual grid is under 1 MB, the largest one (src/competitors/price-grid.ts) some 18
 const MAX_BYTES = 32 * 1_048_576;
 const MAX_LOGGED_CHARS = 300;
+// Between the starts of two calls, whoever asks: 5 a second at most, half of what the proxy before the service lets
+// through from this server's address. The other half is the import's, a process of its own
+export const CALL_GAP_MS = 200;
 const HTTP_OK = 200;
 const HTTP_ACCEPTED = 202;
 const SERVER_ERROR = 500;
@@ -170,10 +173,19 @@ const isPassing = (status: number, code: string): boolean => status >= SERVER_ER
 
 export class CollectionsClient {
   private readonly base: URL;
+  // When the next call may start, by performance.now()
+  private nextCallMs = 0;
 
   // signal: the app is closing, a call under way ends with it
   constructor(baseUrl: string, private readonly apiKey: string, private readonly signal?: AbortSignal) {
     this.base = scraperBase(baseUrl);
+  }
+
+  private async waitTurn(): Promise<void> {
+    const nowMs = performance.now();
+    const turnMs = Math.max(nowMs, this.nextCallMs);
+    this.nextCallMs = turnMs + CALL_GAP_MS;
+    if (turnMs > nowMs) await pause(turnMs - nowMs, this.signal);
   }
 
   private async call(method: "GET" | "POST", path: string, extra: { headers?: Record<string, string>; body?: string; timeoutMs?: number } = {}):
@@ -183,6 +195,8 @@ export class CollectionsClient {
     if (url.origin !== this.base.origin || !isAllowed) throw new ScraperError(`${method} ${path} is not a path of the prices on request`);
     let answer;
     try {
+      await this.waitTurn();
+      this.signal?.throwIfAborted();
       answer = await request(url, {
         method, headers: { Accept: "application/json", "X-API-Key": this.apiKey, ...extra.headers }, body: extra.body,
         timeoutMs: extra.timeoutMs ?? TIMEOUT_MS, maxBytes: MAX_BYTES, maxAttempts: 1, signal: this.signal,

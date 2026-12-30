@@ -221,6 +221,23 @@
       "progress": "Хід збору цін",
       "done": "зібрано {{done}} з {{pages}}",
       "collecting": "замовлено {{formatted}}",
+      "now": {
+        "about_one": "зараз {{done}} з приблизно {{expected}} ціни",
+        "about_few": "зараз {{done}} з приблизно {{expected}} цін",
+        "about_many": "зараз {{done}} з приблизно {{expected}} цін",
+        "about_other": "зараз {{done}} з приблизно {{expected}} цін",
+        "exact_one": "зараз {{done}} з {{expected}} ціни",
+        "exact_few": "зараз {{done}} з {{expected}} цін",
+        "exact_many": "зараз {{done}} з {{expected}} цін",
+        "exact_other": "зараз {{done}} з {{expected}} цін"
+      },
+      "siteBusy": "Сайт зайнятий іншим збором, сторінки чекають своєї черги.",
+      "percent": "{{percent}}%",
+      "left": {
+        "moment": "лишилось менше хвилини",
+        "minutes": "приблизно ще {{formatted}} хв",
+        "hours": "приблизно ще {{formatted}} год"
+      },
       "waiting": "чекає {{formatted}}",
       "unsent": "не замовлено {{formatted}}",
       "failed": "без цін {{formatted}}",

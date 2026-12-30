@@ -1,6 +1,6 @@
 import { beforeAll, describe, expect, it } from "vitest";
 import {
-  collectionErrorText, collectionPercent, endedPages, failureGroups, pagesOf, siteProgressText, siteToCollectText,
+  collectionErrorText, collectionPercent, endedPages, failureGroups, pagesOf, siteHoldText, siteProgressText, siteToCollectText, timeLeftText,
 } from "./collection-text";
 import type { CollectionSite, SiteToCollect } from "./comparisons-api";
 import type { Words } from "./words";
@@ -13,7 +13,8 @@ beforeAll(async () => {
 
 const toCollect = (changes: Partial<SiteToCollect> = {}): SiteToCollect => ({ code: "competitor-a", pages: 16, pace: "minutes", canCollect: true, ...changes });
 const site = (changes: Partial<CollectionSite> = {}): CollectionSite =>
-  ({ code: "competitor-a", pages: 16, done: 3, collecting: 3, waiting: 10, failures: [], ...changes });
+  ({ code: "competitor-a", pages: 16, done: 3, collecting: 3, waiting: 10, now: null, hold: null, failures: [], ...changes });
+const now = (changes: Partial<NonNullable<CollectionSite["now"]>> = {}) => ({ pages: 3, done: 8, expected: 24, isExpectedFinal: true, pagesDone: 1.5, ...changes });
 const failure = (modelId: number, reason: string) => ({ modelId, name: `Becher ${modelId}`, reason });
 
 describe("what a collection would ask for", () => {
@@ -36,11 +37,48 @@ describe("how far a collection is", () => {
     expect(siteProgressText(uk, site({ collecting: 0, waiting: 13 }), true)).toBe("зібрано 3 з 16, не замовлено 13");
   });
 
-  it("counts a page without prices as one that ended", () => {
-    const run = { sites: [site({ pages: 3, done: 1, failures: [failure(1, "product_gone")] }), site({ pages: 1, done: 0 })] };
+  it("says how many prices of the pages being read are there, once that is known", () => {
+    expect(siteProgressText(uk, site({ now: now() }), false)).toBe("зібрано 3 з 16, зараз 8 з 24 цін, чекає 10");
+    // Two of the three are ordered and wait in the service
+    expect(siteProgressText(uk, site({ now: now({ pages: 1 }) }), false)).toBe("зібрано 3 з 16, зараз 8 з 24 цін, замовлено 2, чекає 10");
+    expect(siteProgressText(uk, site({ pages: 4, waiting: 0, now: now({ isExpectedFinal: false, expected: 1_200 }) }), false))
+      .toBe("зібрано 3 з 4, зараз 8 з приблизно 1\u00a0200 цін");
+    expect(siteProgressText(uk, site({ now: now({ done: 1, expected: 21 }) }), true)).toBe("зібрано 3 з 16, зараз 1 з 21 ціни, не замовлено 10");
+  });
+
+  it("says why no page of a site is being read", () => {
+    const hold = (reason: string, resumeAfter: string | null = null) => siteHoldText(uk, { hold: { reason, resumeAfter } });
+    expect(siteHoldText(uk, site())).toBeNull();
+    expect(hold("site_taken")).toBe("Сайт зайнятий іншим збором, сторінки чекають своєї черги.");
+    // The run's own pages may be the ones ahead
+    expect(hold("queue")).toBe("У черзі, попереду інші товари.");
+    expect(hold("worker")).toBe("Чекає вільного збирача.");
+    expect(hold("cooldown", "2026-12-30T10:05:00.000Z")).toBe("Сайт просить паузу, збір продовжиться після 12:05.");
+    expect(hold("of_a_newer_service")).toBe("Збір у черзі.");
+  });
+
+  it("tells about how long the rest takes, only with something to count by", () => {
+    const left = (leftSeconds: number | null) => timeLeftText(uk, { leftSeconds });
+    expect([null, 0, 59, 60, 61, 5_400, 5_401, 7_000].map(left)).toEqual([
+      null, "лишилось менше хвилини", "лишилось менше хвилини", "приблизно ще 1 хв", "приблизно ще 2 хв", "приблизно ще 90 хв", "приблизно ще 2 год",
+      "приблизно ще 2 год",
+    ]);
+    expect(timeLeftText(uk, {} as { leftSeconds: null })).toBeNull();
+  });
+
+  it("counts a page without prices as one that ended, and the part read of one being read", () => {
+    const run = { finishedAt: null, sites: [site({ pages: 3, done: 1, failures: [failure(1, "product_gone")] }), site({ pages: 1, done: 0 })] };
     expect(endedPages(run)).toBe(2);
     expect(collectionPercent(run)).toBe(50);
-    expect(collectionPercent({ sites: [] })).toBe(0);
+    expect(collectionPercent({ finishedAt: null, sites: [site({ pages: 4, done: 1, now: now() })] })).toBe(62);
+    expect(collectionPercent({ finishedAt: null, sites: [] })).toBe(0);
+  });
+
+  it("is not a hundred percent until it is over", () => {
+    const sites = [site({ pages: 2, done: 1, now: now({ done: 24, pagesDone: 1 }) })];
+    expect(collectionPercent({ finishedAt: null, sites })).toBe(99);
+    expect(collectionPercent({ finishedAt: null, sites: [site({ pages: 2, done: 2 })] })).toBe(99);
+    expect(collectionPercent({ finishedAt: "2026-12-30T10:05:00.000Z", sites: [site({ pages: 2, done: 2 })] })).toBe(100);
   });
 });
 
