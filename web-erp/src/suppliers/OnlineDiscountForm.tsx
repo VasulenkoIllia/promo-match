@@ -9,6 +9,7 @@ import { type ErrorText, errorTextFor } from "@/core/text";
 import { momentText, useWords } from "@/core/words";
 import { saveOnlineDiscount } from "@/app/api";
 import { ErrorNote } from "@/app/ErrorNote";
+import type { Hold } from "./CompetitorSettingsForm";
 
 type SaveState = { kind: "idle" } | { kind: "saving" } | { kind: "saved" } | { kind: "error"; error: ErrorText };
 
@@ -19,14 +20,19 @@ function useSavedNote({ updatedAt, updatedBy }: OnlineDiscount): string | null {
 }
 
 // The discount a competitor gives on an order placed on its site (decision 2026-12-28), behind the second price beside its
-// own, on the competitor's card (Competitors.tsx). The admin's percent, saved on its own. The field shows the server's percent until it is typed in,
-// and stays open while a save goes: a change made meanwhile is kept, and "saved" is then not said of it. A percent
-// refused is said beside it and not sent.
-export function OnlineDiscountForm({ discount, headingId, onSaved }: {
+// own, in the competitor's panel (CompetitorSheet.tsx). The admin's percent, saved on its own. The field shows the
+// server's percent until it is typed in, and stays open while a save goes: a change made meanwhile is kept, and "saved" is
+// then not said of it. A percent refused is said beside it and not sent.
+export function OnlineDiscountForm({ discount, headingId, hold, onSaved, onFailed }: {
   discount: OnlineDiscount;
-  // The heading with the competitor's name: the fields of several forms are told apart by it
+  // The heading with the competitor's name: the fields of the panel's two forms are read with it
   headingId: string;
-  onSaved: () => Promise<void>;
+  // The panel's own, around the call: it stays open while a save goes
+  hold: Hold;
+  // Settles with the reading that follows the save
+  onSaved: (saved: OnlineDiscount) => Promise<void>;
+  // The save failed, or its answer was lost: what the server holds now is to be read
+  onFailed: () => Promise<void>;
 }) {
   const { t } = useTranslation();
   const id = useId();
@@ -48,13 +54,14 @@ export function OnlineDiscountForm({ discount, headingId, onSaved }: {
     setSave({ kind: "saving" });
     isEditedWhileSaving.current = false;
     try {
-      await saveOnlineDiscount(discount.code, percent);
+      const answer = await hold(() => saveOnlineDiscount(discount.code, percent));
       setSave({ kind: isEditedWhileSaving.current ? "idle" : "saved" });
       // What was sent stays in the field until the server's percent is read
-      await onSaved();
+      await onSaved(answer);
       setDraft((current) => (current === draft ? null : current));
     } catch (error) {
       setSave({ kind: "error", error: errorTextFor(error, onlineDiscountSaveErrorText) });
+      await onFailed();
     }
   };
 
@@ -92,17 +99,5 @@ export function OnlineDiscountForm({ discount, headingId, onSaved }: {
       </Field>
       {save.kind === "error" ? <ErrorNote error={save.error} /> : null}
     </form>
-  );
-}
-
-export function OnlineDiscountView({ discount }: { discount: OnlineDiscount }) {
-  const { t } = useTranslation();
-  const saved = useSavedNote(discount);
-  return (
-    <div className="text-sm">
-      <p className="font-medium">{t("suppliers.online.title")}</p>
-      <p>{discount.percent ? t("suppliers.online.view", { percent: discount.percent }) : t("suppliers.online.off")}</p>
-      {saved ? <p className="text-muted-foreground">{saved}</p> : null}
-    </div>
   );
 }

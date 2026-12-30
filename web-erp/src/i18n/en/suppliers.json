@@ -1,6 +1,10 @@
 {
   "suppliers": {
-    "title": "Suppliers",
+    "title": "Suppliers and competitors",
+    "tabs": {
+      "suppliers": "Suppliers",
+      "competitors": "Competitors"
+    },
     "readAt": "As of {{at}}.",
     "tableLabel": "Suppliers",
     "count_one": "{{formatted}} supplier",
@@ -96,17 +100,25 @@
     "competitors": {
       "title": "Competitors",
       "hint": "The nightly translation and vectors are paid.",
+      "on": "On",
+      "off": "Off",
+      "none": "None",
+      "noPhotoHosts": "No photo addresses",
+      "openCard": "Settings of {{name}}",
+      "count_one": "{{formatted}} competitor",
+      "count_other": "{{formatted}} competitors",
+      "columns": {
+        "name": "Competitor",
+        "discount": "Online discount",
+        "updated": "Changed"
+      },
       "name": "Name",
       "nameInvalid": "The name must be 1 to 80 characters.",
       "import": "Nightly import",
       "importHint": "Every day after 01:17 Kyiv time.",
       "importNoSource": "The source must be set on the server first.",
-      "importOn": "Nightly import is on",
-      "importOff": "Nightly import is off",
       "embed": "Nightly vectors",
       "embedHint": "After each import, for new photos and texts.",
-      "embedOn": "Nightly vectors are on",
-      "embedOff": "Nightly vectors are off",
       "source": "Source in the collection service",
       "photoHosts": "Photo addresses",
       "notSet": "not set",
@@ -129,12 +141,10 @@
       }
     },
     "online": {
-      "title": "Discount for ordering online",
       "hint": "Shows a second price, with the discount. 0 turns it off.",
       "field": "Discount for ordering online, %",
       "saveOf": "Save the discount of {{name}}",
       "view": "{{percent, number}}%",
-      "off": "The second price is off",
       "saveErrors": {
         "400": "The server did not accept the discount. It must be a whole number from 0 to 99.",
         "403": "Only an administrator can change the discount. Reload the page.",
