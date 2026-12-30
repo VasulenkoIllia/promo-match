@@ -1,3 +1,4 @@
+import type { ComponentType } from "react";
 import { Link } from "react-router";
 import { isTakenOff, offersOf } from "@/core/comparison-query";
 import type { ComparisonOffer, ComparisonRow } from "@/core/comparisons-api";
@@ -58,16 +59,19 @@ export interface RowActions {
 
 const ROW_BUTTON = "-ml-2.5 text-xs";
 
+type PriceView = ComponentType<{ offer: ComparisonOffer; asked: AskedPrice }>;
+
 interface OfferProps extends Pick<RowActions, "hrefOf" | "isBusy"> {
   offer: ComparisonOffer;
   asked: AskedPrice;
+  Price: PriceView;
   // Several pages of one competitor are told apart by name, and one put by hand may be another product
   isNamed: boolean;
   // null: the row's own product, which goes with the row
   onTakeOff: (() => void) | null;
 }
 
-function Offer({ offer, asked, isNamed, hrefOf, isBusy, onTakeOff }: OfferProps) {
+function Offer({ offer, asked, Price, isNamed, hrefOf, isBusy, onTakeOff }: OfferProps) {
   const { t } = useWords();
   const name = offer.name ?? offer.code;
   const source = offer.source.name;
@@ -75,7 +79,7 @@ function Offer({ offer, asked, isNamed, hrefOf, isBusy, onTakeOff }: OfferProps)
     <li className="space-y-0.5">
       {isNamed ? <p lang="de" className="line-clamp-2 break-words" title={name}>{name}</p> : null}
       {offer.isAddedHere ? <p className="text-xs text-muted-foreground">{t("comparisons.beside.addedHere")}</p> : null}
-      <OfferPriceView offer={offer} asked={asked} />
+      <Price offer={offer} asked={asked} />
       <p className="flex flex-wrap gap-x-3 text-xs">
         <Link to={hrefOf(offer.modelId)} state={FROM_LIST} className={LINK} aria-label={t("comparisons.cardOf", { name, source })}>
           {t("comparisons.card")}
@@ -107,10 +111,12 @@ interface OffersProps extends Omit<RowActions, "onRemove"> {
   row: ComparisonRow;
   competitor: Competitor;
   asked: AskedPrice;
+  // What stands for the price of each, where the prices themselves are elsewhere (PlacePrices.tsx)
+  Price?: PriceView;
 }
 
 // Every page of one competitor that stands beside the product, all at once (owner's decision 2026-12-29)
-export function OffersCell({ row, competitor, asked, hrefOf, isBusy, onAdd, onTakeOff }: OffersProps) {
+export function OffersCell({ row, competitor, asked, Price = OfferPriceView, hrefOf, isBusy, onAdd, onTakeOff }: OffersProps) {
   const { t } = useWords();
   const offers = offersOf(row, competitor.code);
   if (!offers.length) {
@@ -130,7 +136,7 @@ export function OffersCell({ row, competitor, asked, hrefOf, isBusy, onAdd, onTa
   return (
     <ul className="space-y-3">
       {offers.map((offer) => (
-        <Offer key={offer.modelId} offer={offer} asked={asked} isNamed={offers.length > 1 || offer.isAddedHere} hrefOf={hrefOf} isBusy={isBusy}
+        <Offer key={offer.modelId} offer={offer} asked={asked} Price={Price} isNamed={offers.length > 1 || offer.isAddedHere} hrefOf={hrefOf} isBusy={isBusy}
           onTakeOff={offer.modelId === row.item.modelId ? null : () => onTakeOff(row, offer)} />
       ))}
     </ul>

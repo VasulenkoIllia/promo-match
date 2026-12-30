@@ -31,6 +31,9 @@ export interface GridVariant {
   key: string;
   label: string;
   print: PrintFacts;
+  // The size of a place of printing in millimetres, in the site's order of the sides, one of a round one; null: the site
+  // names none, and on an axis of another kind
+  areaMm: number[] | null;
 }
 
 export interface GridAxis {
@@ -127,6 +130,11 @@ function printFacts(normalized: unknown): PrintFacts {
   };
 }
 
+function areaOf(normalized: unknown): number[] | null {
+  const sides = isRecord(normalized) ? normalized.area_mm : null;
+  return Array.isArray(sides) && sides.length && sides.every((side) => typeof side === "number" && side > 0) ? sides as number[] : null;
+}
+
 // A part the site does not name is null, and one that is no sum stops the grid: its price would be shown without it
 function partOf(value: unknown): string | null {
   if (value === null || value === undefined) return null;
@@ -152,7 +160,7 @@ function gridAxis(value: unknown): GridAxis {
   }
   const variants = value.variants.map((variant: unknown) => {
     if (!isRecord(variant) || !isText(variant.key) || !isText(variant.label)) return fail("a variant without its key or label");
-    return { key: variant.key, label: variant.label, print: printFacts(variant.normalized) };
+    return { key: variant.key, label: variant.label, print: printFacts(variant.normalized), areaMm: areaOf(variant.normalized) };
   });
   return {
     key: value.key, type: isText(value.type) ? value.type : value.key, group: isText(value.group) ? value.group : null,

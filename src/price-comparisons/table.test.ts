@@ -148,8 +148,9 @@ describe("comparisonRow", () => {
       const [collectedOne, never, unnamed] = pricesOf("one_color");
       expect(collectedOne).toEqual(collected);
       expect(never).toEqual([{ kind: "not-collected" }, { kind: "not-collected" }]);
-      // Of a site whose grid does not name the printing no collection is waited for
-      expect(unnamed).toEqual([{ kind: "print-unnamed", prints: [] }, { kind: "print-unnamed", prints: [] }]);
+      // Of a site whose grid does not name the printing no collection is waited for, and its daily price stands under the reason
+      const daily = { kind: "price", amount: "1.00" };
+      expect(unnamed).toMatchObject([{ kind: "print-unnamed", prints: [], daily }, { kind: "print-unnamed", prints: [], daily }]);
     });
 
     it("keeps the daily price of the goods without one, and else takes the collected price in place of the daily", () => {

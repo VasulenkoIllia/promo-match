@@ -60,26 +60,63 @@ export interface PricePart {
   amount: string;
 }
 
-// Out of the grid collected on request, without the delivery
-export interface CollectedPrice {
-  kind: "collected";
-  // Per piece, the lowest of the same printing
+// The cheapest of several runs of the grid collected on request, without the delivery
+interface LowestRun {
+  // Per piece
   amount: string;
-  currency: string;
+  // The others cost more
   isLowest: boolean;
   // The whole run
   total: string;
   parts: PricePart[];
-  // The site's own names of the printing, then of its place
-  prints: string[];
+  // The price holds the delivery, and the site does not say how much of it
   isDeliveryIncluded: boolean;
+  online?: OnlinePrice;
+}
+
+// Why a price may be not of the printing asked for. unnamed: the site does not say which printing it is; unprinted: nor
+// whether there is any; other: it is another one
+export type PlaceDoubt = "unnamed" | "unprinted" | "other";
+
+// The printing on one place
+export interface PlacePrice extends LowestRun {
+  // Millimetres, ascending, one side of a round field; null: the site gives no size
+  areaMm: number[] | null;
+  // The site's own names: of the places of this size, of the printing (empty: it names none) and of the articles or
+  // colours the price is of (none: it is the same for all of them)
+  places: string[];
+  print: string;
+  choices: string[];
+  // Absent: the price is of the printing asked for
+  doubt?: PlaceDoubt;
+  // The other printings of the place, the cheapest first, and how many more there are
+  others: { print: string; amount: string; isLowest: boolean }[];
+  unlisted: number;
+}
+
+// What a grid says of each of its prices
+export interface GridNote {
+  currency: string;
   isVatIncluded: boolean;
   // false: some of the site's prices could not be read
   isComplete: boolean;
   // Not every kind of printing was collected: a cheaper one may be among the rest
   isNarrow: boolean;
   collectedAt: string;
-  online?: OnlinePrice;
+}
+
+export interface CollectedPrice extends LowestRun, GridNote {
+  // The lowest of the same printing
+  kind: "collected";
+  // The site's own names of the printing, then of its place
+  prints: string[];
+  // Each place apart, those with a printing the site does not tell of among them; absent without printing
+  places?: PlacePrice[];
+}
+
+// What the site does sell with a printing where it is not said to be the one asked for, or is another
+export interface NearPrices extends GridNote {
+  places: PlacePrice[];
 }
 
 // Why there is no price with the comparison's printing
@@ -88,13 +125,13 @@ export type NoPrintPrice =
   // isLeftOut: the product has more choices than one collection takes, and another would bring no more
   | { kind: "print-not-collected"; isLeftOut?: true }
   // The site's names that do not tell; empty: it has none
-  | { kind: "print-unnamed"; prints: string[] }
-  | { kind: "print-absent" }
+  | { kind: "print-unnamed"; prints: string[]; near?: NearPrices }
+  | { kind: "print-absent"; near?: NearPrices }
   | { kind: "quantity-not-collected"; quantities: number[]; isAll: boolean }
   // The collection service's word
   | { kind: "site-reason"; reason: string };
 
-// daily: without printing only, the daily price that holds one or may
+// daily: without printing the daily price that holds one or may; with a printing that of a site whose grid names none
 export type OfferPrice = QuantityPrice | CollectedPrice | (NoPrintPrice & { daily?: QuantityPrice });
 
 export interface ComparisonOffer extends MatchedModel {

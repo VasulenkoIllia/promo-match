@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import { isToCollect, pagesToCollect, sitesToCollect } from "./collection-plan.js";
-import type { CollectedPrice } from "./print-price.js";
+import type { CollectedPrice, NearPrices } from "./print-price.js";
 import type { ComparisonOffer, ComparisonRow, OfferPrice } from "./table.js";
 
 vi.mock("../config.js", () => ({ ConfigError: class extends Error {}, required: () => "" }));
@@ -11,6 +11,7 @@ const collected = (collectedAt: string): CollectedPrice => ({
   kind: "collected", amount: "1.90", currency: "EUR", isLowest: false, total: "475.00", parts: [], prints: [], isDeliveryIncluded: false,
   isVatIncluded: false, isComplete: true, isNarrow: false, collectedAt,
 });
+const near = (collectedAt: string): NearPrices => ({ currency: "EUR", isVatIncluded: false, isComplete: true, isNarrow: false, collectedAt, places: [] });
 const offer = (modelId: number, code: string, ...prices: OfferPrice[]) => ({ modelId, source: { code, name: code }, prices }) as ComparisonOffer;
 const row = (modelId: number, offers: ComparisonOffer[], isActive = true) => ({ modelId, item: { modelId, isActive }, offers }) as ComparisonRow;
 
@@ -24,6 +25,9 @@ describe("isToCollect", () => {
     ["a word of the site's own", { kind: "site-reason", reason: "below_minimum" }, false],
     ["a printing the site does not have", { kind: "print-absent" }, false],
     ["a printing the site does not name", { kind: "print-unnamed", prints: ["Transfer"] }, false],
+    ["prices of a printing the site does not name", { kind: "print-unnamed", prints: ["Transfer"], near: near("2026-12-23T12:00:00Z") }, false],
+    ["those over 7 days old", { kind: "print-unnamed", prints: ["Transfer"], near: near("2026-12-23T11:59:59Z") }, true],
+    ["prices of another printing over 7 days old", { kind: "print-absent", near: near("2026-12-01T12:00:00Z") }, true],
     ["the daily price of the goods", DAILY, false],
     ["a daily price that is missing", { kind: "no-price" }, false],
     ["a price of 7 days", collected("2026-12-23T12:00:00Z"), false],

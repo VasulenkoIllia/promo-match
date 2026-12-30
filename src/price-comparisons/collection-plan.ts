@@ -6,6 +6,7 @@ import type { ComparisonRow, OfferPrice } from "./table.js";
 
 // The owner's decision 2026-12-30: prices collected before that are collected again
 const STALE_MS = 7 * 24 * 60 * 60 * 1000;
+const isStale = (collectedAt: string, nowMs: number): boolean => nowMs - Date.parse(collectedAt) > STALE_MS;
 // The collection service's word for a price it could not read, which another collection may
 const UNREAD = "failed";
 
@@ -35,7 +36,11 @@ export function isToCollect(price: OfferPrice, nowMs: number): boolean {
     case "site-reason":
       return price.reason === UNREAD;
     case "collected":
-      return nowMs - Date.parse(price.collectedAt) > STALE_MS;
+      return isStale(price.collectedAt, nowMs);
+    // The word stays an answer, but the prices shown beside it grow old as any other
+    case "print-unnamed":
+    case "print-absent":
+      return price.near !== undefined && isStale(price.near.collectedAt, nowMs);
     default:
       return false;
   }

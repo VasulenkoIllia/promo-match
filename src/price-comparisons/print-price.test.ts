@@ -54,6 +54,8 @@ describe("printPrices", () => {
       // 630.00 less 3% is 611.10, 2.4444 a piece
       online: { percent: 3, amount: "2.44" },
       isDeliveryIncluded: false, isVatIncluded: false, isComplete: true, isNarrow: false, collectedAt: COLLECTED_AT,
+      // Each place apart (print-places.test.ts)
+      places: [expect.objectContaining({ amount: "2.60", places: ["Hinten"] }), expect.objectContaining({ amount: "2.52", places: ["Vorne"] })],
     });
   });
 
@@ -142,21 +144,40 @@ describe("printPrices", () => {
         .toEqual([{ kind: "site-reason", reason: "not_at_quantity" }, { kind: "quantity-not-collected", quantities: [10, 250], isAll: true }]);
     });
 
-    it("names the printings whose words do not tell, and shows no price of theirs", () => {
+    it("names the printings whose words do not tell, and never passes a price of theirs for the one asked for", () => {
       const axes = [optionAxis(NONE, SCREEN, LASER)];
       const cells = [cell({ print_option: "Siebdruck" }, 250, "3.00"), cell({ print_option: "Laser" }, 250, "2.00")];
-      expect(pricesOf({ axes, cells })).toEqual([{ kind: "print-unnamed", prints: ["Siebdruck"] }]);
+      const [unnamed] = pricesOf({ axes, cells });
+      // Apart, as what the site has near (owner's decision 2026-12-30), and the laser, surely another printing, not among it
+      expect(unnamed).toMatchObject({ kind: "print-unnamed", prints: ["Siebdruck"], near: { places: [{ print: "Siebdruck", amount: "3.00", others: [] }] } });
+      expect(unnamed).not.toHaveProperty("amount");
       expect(pricesOf({ axes, cells }, { printing: "engraving" })).toMatchObject([{ kind: "collected", amount: "2.00", prints: ["Laser"] }]);
       // The grid is whole and names every printing
       expect(pricesOf({ axes, cells }, { printing: "none" })).toEqual([{ kind: "print-absent" }]);
       // No word of a printing at all
-      expect(pricesOf({ axes: [], cells: [cell({}, 250, "3.00")] })).toEqual([{ kind: "print-unnamed", prints: [] }]);
+      expect(pricesOf({ axes: [], cells: [cell({}, 250, "3.00")] }))
+        .toMatchObject([{ kind: "print-unnamed", prints: [], near: { places: [{ print: "", places: [], areaMm: null, amount: "3.00" }] } }]);
+      expect(pricesOf({ axes: [], cells: [cell({}, 250, "3.00")] }, { printing: "none" })).toEqual([{ kind: "print-unnamed", prints: [] }]);
+    });
+
+    it("does not ask again for a quantity the site has a word on for the whole product", () => {
+      const axes = [optionAxis(SCREEN)];
+      const cells = [cell({ print_option: "Siebdruck" }, 250, "3.00"), cell({}, 10, null, "below_minimum")];
+      expect(pricesOf({ axes, cells }, { quantities: [10] })).toEqual([{ kind: "site-reason", reason: "below_minimum" }]);
+    });
+
+    it("asks for a quantity of a printing the site does not tell of as of any other, since its prices are shown too", () => {
+      const axes = [optionAxis(SCREEN)];
+      const cells = [cell({ print_option: "Siebdruck" }, 250, "3.00"), cell({ print_option: "Siebdruck" }, 10, null, "below_minimum")];
+      expect(pricesOf({ axes, cells }, { quantities: [10, 100, 250] })).toMatchObject([
+        { kind: "site-reason", reason: "below_minimum" }, { kind: "quantity-not-collected", quantities: [10, 250], isAll: true }, { kind: "print-unnamed" },
+      ]);
     });
 
     it("does not say a printing is absent where only a part of the site's prices was collected", () => {
       const cells = [cell({ print_option: "Laser" }, 250, "2.00")];
       const axes = [optionAxis(LASER)];
-      expect(pricesOf({ axes, cells })).toEqual([{ kind: "print-absent" }]);
+      expect(pricesOf({ axes, cells })).toMatchObject([{ kind: "print-absent", near: { places: [{ print: "Laser", amount: "2.00" }] } }]);
       expect(pricesOf({ axes, cells }, { isComplete: false })).toEqual([{ kind: "print-not-collected" }]);
       const scope = { quantities: [], site_quantities: true, axes: { print_option: ["Laser"] } };
       expect(pricesOf({ axes, cells, scope })).toEqual([{ kind: "print-not-collected" }]);
@@ -191,6 +212,12 @@ describe("withEarlier", () => {
     expect(isInEarlier(newer)).toBe(true);
     const answers = withEarlier(newer, earlier);
     expect(answers).toMatchObject([{ kind: "collected", amount: "3.00" }, { kind: "collected", amount: "2.00" }, missing]);
+  });
+
+  it("takes an earlier price of a printing the site does not tell of, and not the word alone", () => {
+    const [unnamed] = pricesOf({ axes: [optionAxis(SCREEN)], cells: [cell({ print_option: "Siebdruck" }, 250, "3.00")] });
+    expect(withEarlier([missing], unnamed ? [unnamed] : [])).toEqual([unnamed]);
+    expect(withEarlier([missing], [{ kind: "print-unnamed", prints: ["Siebdruck"] }])).toEqual([missing]);
   });
 
   it("does not take an earlier reason of the whole product over the newer one", () => {

@@ -20,8 +20,9 @@ import {
   isDeliveryIncluded, isGoodsPrice, isUnprintedPrice, type QuantityPrice, quantityPrice, type Scale, stepRuleOf, withDifference,
 } from "./quantity-price.js";
 
-// A daily price; one of the collected grid; or why there is none with the printing asked for. daily: without printing
-// only, the daily price that holds one or may, shown under the reason (owner's decision 2026-12-29)
+// A daily price; one of the collected grid; or why there is none with the printing asked for. daily: shown under the
+// reason with its own terms, without printing the price that holds one or may (owner's decision 2026-12-29), and with a
+// printing the price of a site whose grid names none (2026-12-30)
 export type OfferPrice = QuantityPrice | CollectedPrice | (NoPrintPrice & { daily?: QuantityPrice });
 
 export interface ComparisonOffer {
@@ -200,7 +201,8 @@ function offerOf(row: OfferRow, parts: TableParts, purchase: Purchase | null, is
     ? parts.quantities.map((quantity, index) => (isGoods ? withDifference(dailyOf(quantity), purchase?.prices[index]) : dailyOf(quantity)))
     : printAnswers(row, parts).map((price, index): OfferPrice => {
       const quantity = parts.quantities[index];
-      if (price.kind === "collected" || parts.printing !== "none" || quantity === undefined) return price;
+      const hasDaily = parts.printing === "none" || !isGridAsked(row, parts.printing);
+      if (price.kind === "collected" || !hasDaily || quantity === undefined) return price;
       const daily = dailyOf(quantity);
       return daily.kind === "no-price" ? price : { ...price, daily };
     });

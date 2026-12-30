@@ -40,7 +40,7 @@ const QUESTIONS: Record<ComparisonPrinting, (facts: PrintFacts) => Answer> = {
   },
 };
 
-type GridAxes = { axis: GridAxis; variants: ReadonlyMap<string, GridVariant> }[];
+export type GridAxes = { axis: GridAxis; variants: ReadonlyMap<string, GridVariant> }[];
 
 export function indexedAxes(axes: GridAxis[]): GridAxes {
   return axes.map((axis) => ({ axis, variants: new Map(axis.variants.map((variant) => [variant.key, variant])) }));
@@ -90,3 +90,20 @@ function labelsOf({ variant }: GridCell, axes: GridAxes, types: readonly string[
 // The site's own names of a cell's printing and of its place
 export const printLabels = (cell: GridCell, axes: GridAxes): string[] => labelsOf(cell, axes, PRINT_AXES);
 export const placeLabels = (cell: GridCell, axes: GridAxes): string[] => labelsOf(cell, axes, [POSITION_AXIS]);
+
+// The sizes of the places of a cell the site gives one for
+export function placeAreas({ variant }: GridCell, axes: GridAxes): number[][] {
+  return axes.flatMap(({ axis, variants }) => {
+    const key = variant[axis.key];
+    const area = key === undefined || axis.type !== POSITION_AXIS ? null : variants.get(key)?.areaMm;
+    return area ? [area] : [];
+  });
+}
+
+// The site's names of what a cell is of beside its printing: the article, the colour, the material, a surcharge
+export function choiceLabels({ variant }: GridCell, axes: GridAxes): string[] {
+  return axes.flatMap(({ axis, variants }) => {
+    const key = variant[axis.key];
+    return key === undefined || axis.type === POSITION_AXIS || PRINT_AXES.includes(axis.type) ? [] : [variants.get(key)?.label ?? key];
+  });
+}

@@ -1,7 +1,7 @@
 // The words of «Порівняння цін» that take more than a key: a price, why there is none, its difference from our purchase
 // price, and the failures of the calls, from i18n comparisons. Pure.
 import type { ApiFailure } from "./api";
-import type { CollectedPrice, ComparisonOffer, NoPrice, NoPrintPrice, PricePart, Printing, RunPrice } from "./comparisons-api";
+import type { CollectedPrice, ComparisonOffer, GridNote, NoPrice, NoPrintPrice, PlacePrice, PricePart, Printing, RunPrice } from "./comparisons-api";
 import { amountOf } from "./format";
 import { reasonText } from "./prices-text";
 import { amountText, defaultStatusText, type ErrorText, errorTextFor, isOneOf, statusErrorText } from "./text";
@@ -91,7 +91,7 @@ export function noPrintPriceText(words: Words, reason: NoPrintPrice, printing: P
 }
 
 // «787,50 EUR за 250 шт.»
-export function runTotalText(words: Words, { total, currency }: CollectedPrice, quantity: number): string {
+export function runTotalText(words: Words, { total, currency }: Pick<CollectedPrice, "total" | "currency">, quantity: number): string {
   return words.t("comparisons.runTotal", { total: `${decimalText(words, total)} ${currency}`, pieces: piecesText(words, quantity) });
 }
 
@@ -101,7 +101,7 @@ export function partText(words: Words, { kind, amount }: PricePart): { name: str
 }
 
 // What a collected price holds beside its parts, and when it was collected
-export function collectedNoteText({ t, format }: Words, price: CollectedPrice): string {
+export function collectedNoteText({ t, format }: Words, price: GridNote & Pick<CollectedPrice, "isDeliveryIncluded">): string {
   return [
     price.isDeliveryIncluded ? t("comparisons.deliveryIncluded") : null,
     price.isVatIncluded ? t("comparisons.vatIncluded") : null,
@@ -129,4 +129,18 @@ export function offerTermsText({ t }: Words, { priceTerms, isDeliveryIncluded }:
     isDeliveryIncluded && priceTerms !== "all-in" ? t("comparisons.deliveryIncluded") : null,
   ].filter((part) => part !== null);
   return parts.length ? parts.join(", ") : null;
+}
+
+// «35×80 мм», by which the sites' places of printing are told to be one
+export function placeSizeText({ t, format }: Words, areaMm: number[] | null): string {
+  if (areaMm === null) return t("comparisons.places.unsized");
+  const size = areaMm.map((side) => format.number(side)).join("×");
+  return t(areaMm.length > 1 ? "comparisons.places.size" : "comparisons.places.round", { size });
+}
+
+// Why a price by place may be not of the printing asked for; null: it is of that one
+export function placeDoubtText({ t }: Words, { doubt }: PlacePrice, printing: Printing): string | null {
+  if (!doubt) return null;
+  if (doubt === "other") return t("comparisons.places.otherPrint");
+  return t(`comparisons.unnamedPrints.${doubt === "unprinted" ? "none" : printing}`);
 }
