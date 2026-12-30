@@ -82,6 +82,14 @@
       "competitorPage": "On the competitor's site",
       "competitorPageOf": "Open {{name}} on the competitor's site"
     },
+    "daily": {
+      "title": "Daily price",
+      "none": "There is no daily price.",
+      "perPiece": "Per piece, without VAT",
+      "lowest": "\"From\" beside a price is the lowest among the variants.",
+      "all": "All quantities ({{formatted}})",
+      "fewer": "Fewer quantities"
+    },
     "matches": {
       "competitors": "At competitors",
       "competitorsNone": "This product was not found at competitors.",
@@ -144,7 +152,8 @@
       "title": "Prices from the site on request",
       "loading": "Reading the collected prices...",
       "failed": "I could not read the collected prices.",
-      "none": "The prices of this product have not been collected yet.",
+      "none": "Exact prices for a chosen quantity have not been collected yet.",
+      "noneButDaily": "Exact prices for a chosen quantity have not been collected yet. The daily price is above.",
       "unavailable": "Prices cannot be collected right now.",
       "collect": "Collect prices",
       "renew": "Collect again",

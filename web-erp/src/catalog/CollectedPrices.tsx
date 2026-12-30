@@ -61,7 +61,12 @@ function PricesShown({ prices, name }: { prices: Prices; name: string }) {
 
 // A competitor's prices by the site's choices and quantity, collected on request (owner's decisions 2026-12-23 and
 // 2026-12-28): the last ones with their date, the collection going on, whoever started it, and the form of a new one.
-export function CollectedPrices({ modelId, name }: { modelId: number; name: string }) {
+export function CollectedPrices({ modelId, name, hasDailyPrice }: {
+  modelId: number;
+  name: string;
+  // The card shows the price of the nightly import above
+  hasDailyPrice: boolean;
+}) {
   const words = useWords();
   const { t } = words;
   const { state, reload, isPollFailing, isOrdering, orderError, order: send } = useProductPrices(modelId);
@@ -107,7 +112,9 @@ export function CollectedPrices({ modelId, name }: { modelId: number; name: stri
       {order ? <OrderProgress key={order.createdAt} order={order} isPollFailing={isPollFailing} /> : null}
       {failure && !order ? <ErrorNote error={{ message: (each) => failureText(each, failure), detail: null }} /> : null}
       {orderError ? <ErrorNote error={errorTextFor(orderError, pricesErrorText)} /> : null}
-      {!prices && !order && !failure ? <p className="text-sm text-muted-foreground">{t("catalog.prices.none")}</p> : null}
+      {!prices && !order && !failure ? (
+        <p className="text-sm text-muted-foreground">{t(hasDailyPrice ? "catalog.prices.noneButDaily" : "catalog.prices.none")}</p>
+      ) : null}
       {canCollect || order ? null : <p className="text-sm text-muted-foreground">{t("catalog.prices.unavailable")}</p>}
       {isAsking && isFormOpen ? (
         <PriceOrderForm form={form} isSending={isOrdering} onStart={(request) => void start(request)} onClose={closeForm} />

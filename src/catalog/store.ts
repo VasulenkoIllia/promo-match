@@ -4,6 +4,7 @@
 // prices in the supplier's currency (confidential: never in logs, git or dumps).
 import { decideMatch } from "../competitors/match-decisions.js";
 import { onlineDiscountOf, withOnlinePrice } from "../competitors/online-discount.js";
+import { isCompetitorCode } from "../competitors/supplier-codes.js";
 import { Prisma, type PrismaClient } from "../generated/prisma/client.js";
 import { thumbUrl } from "../photos/thumbs.js";
 import {
@@ -17,6 +18,7 @@ import {
 } from "../search/store.js";
 import { supplierPageUrl } from "../suppliers/page-url.js";
 import type { OfferKind, SourceKind } from "../suppliers/types.js";
+import { type DailyPrice, dailyPriceOf } from "./daily-price.js";
 import { type ModelMatches, readMatches } from "./matches.js";
 import { CATALOG_PAGE_SIZE, type CatalogOrder, type CatalogQuery, containsPattern } from "./request.js";
 import { shownLanguage, shownPath, shownPathLanguage, shownText, type TextLanguage } from "./shown-texts.js";
@@ -94,6 +96,8 @@ export interface CatalogModel {
   pageUrl: string | null;
   // A competitor's product: when the collection service last saw its page, ISO (src/competitors/normalize.ts); else null
   collectedAt: string | null;
+  // A competitor's product: the price of each quantity of its variants together; null: it has none, or a supplier's model
+  dailyPrice: DailyPrice | null;
   // Every active photo, in the supplier's order
   photos: ResultPhoto[];
   // The active variants with fresh stock and the primary price, as on a search's card
@@ -292,6 +296,11 @@ interface ModelRow {
   // A competitor's page and when the collection service last saw it, as it gives them
   ownPageUrl: string | null;
   seenAt: string | null;
+  // Its attributes the daily price is read by (src/catalog/daily-price.ts)
+  priceTerms: string | null;
+  isAnyQuantity: string | null;
+  quantityStep: string | null;
+  deliveryPrice: string | null;
   // The source's source_settings.discount_percent (src/competitors/online-discount.ts, onlineDiscountOf)
   savedDiscount: number | null;
   code: string;
@@ -322,6 +331,8 @@ async function readModel(db: PrismaClient, modelId: number): Promise<CatalogMode
         m.brand, m.dimensions,
         m.weight_grams::text AS "weightGrams", m.country_of_origin AS "countryOfOrigin", ${CATEGORY} AS category,
         m.attributes->>'pageUrl' AS "ownPageUrl", m.attributes->>'seenAt' AS "seenAt",
+        m.attributes->>'priceTerms' AS "priceTerms", m.attributes->>'isAnyQuantity' AS "isAnyQuantity",
+        m.attributes->>'quantityStep' AS "quantityStep", m.attributes->>'delivery' AS "deliveryPrice",
         ss.discount_percent::integer AS "savedDiscount", coalesce(m.print_techniques, '{}') AS "printTechniques", m.is_active AS "isActive", m.first_seen_at AS "firstSeenAt",
         m.deactivated_at AS "deactivatedAt"
       FROM product_model m JOIN source s ON s.id = m.source_id LEFT JOIN source_settings ss ON ss.source_id = s.id
@@ -337,12 +348,14 @@ async function readModel(db: PrismaClient, modelId: number): Promise<CatalogMode
   ]);
   const [model] = models;
   if (!model) return null;
-  const variants = await readVariants(db, [modelId], freshRuns);
-  const paged = pagedVariant(variants, undefined);
+  const rows = await readVariants(db, [modelId], freshRuns);
+  const paged = pagedVariant(rows, undefined);
   const {
-    sourceCode, sourceName, sourceKind, ownPageUrl, seenAt, savedDiscount, externalId, category, firstSeenAt, deactivatedAt, ...rest
+    sourceCode, sourceName, sourceKind, ownPageUrl, seenAt, savedDiscount, externalId, category, firstSeenAt, deactivatedAt,
+    priceTerms, isAnyQuantity, quantityStep, deliveryPrice, ...rest
   } = model;
   const onlinePercent = onlineDiscountOf(sourceCode, savedDiscount);
+  const variants = rows.map((row) => variantOf(row, onlinePercent));
   return {
     ...rest,
     source: { code: sourceCode, name: sourceName, kind: sourceKind },
@@ -351,8 +364,10 @@ async function readModel(db: PrismaClient, modelId: number): Promise<CatalogMode
     deactivatedAt: deactivatedAt?.toISOString() ?? null,
     pageUrl: sourceKind === "competitor" ? ownPageUrl : paged ? supplierPageUrl(sourceCode, { code: model.code, externalId }, paged) : null,
     collectedAt: sourceKind === "competitor" ? seenAt : null,
+    dailyPrice: isCompetitorCode(sourceCode)
+      ? dailyPriceOf(variants, { competitor: sourceCode, priceTerms, isAnyQuantity, quantityStep, deliveryPrice, onlinePercent }) : null,
     photos: shownPhotos(sourceKind, photos.map((photo) => resultPhoto(photo, null))),
-    variants: variants.map((row) => variantOf(row, onlinePercent)),
+    variants,
   };
 }
 

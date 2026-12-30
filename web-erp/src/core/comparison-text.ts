@@ -1,6 +1,7 @@
 // The words of «Порівняння цін» that take more than a key: a price, why there is none, its difference from our purchase
 // price, and the failures of the calls, from i18n comparisons. Pure.
 import type { ApiFailure } from "./api";
+import type { DailyPrice } from "./catalog-api";
 import type { CollectedPrice, ComparisonOffer, NoPrice, NoPrintPrice, PricePart, Printing, RunPrice } from "./comparisons-api";
 import { amountOf } from "./format";
 import { reasonText } from "./prices-text";
@@ -122,11 +123,25 @@ export function differenceText({ t, format }: Words, { difference, currency }: R
 }
 
 // What a competitor's price holds, short: the whole of it is in its card
-export function offerTermsText({ t }: Words, { priceTerms, isDeliveryIncluded }: ComparisonOffer): string | null {
+export function offerTermsText({ t }: Words, { priceTerms, isDeliveryIncluded }: Pick<ComparisonOffer, "priceTerms" | "isDeliveryIncluded">): string | null {
   const parts = [
     priceTerms ? t(`comparisons.terms.${priceTerms}`) : null,
     // The terms of all-in name the delivery themselves
     isDeliveryIncluded && priceTerms !== "all-in" ? t("comparisons.deliveryIncluded") : null,
   ].filter((part) => part !== null);
   return parts.length ? parts.join(", ") : null;
+}
+
+// The daily price on a competitor's card: «За штуку без ПДВ · з друком, підготовкою й доставкою · зібрано 30.12.2026»
+export function dailyNoteText(words: Words, daily: DailyPrice, collectedAt: string | null): string {
+  const { t, format } = words;
+  return [
+    t("catalog.daily.perPiece"), offerTermsText(words, daily),
+    collectedAt ? t("catalog.matches.collectedAt", { date: format.date(collectedAt, "date") }) : null,
+  ].filter((part) => part !== null).join(" · ");
+}
+
+// isOwnSteps: the price is of that quantity alone, not from it up
+export function stepQuantityText({ t }: Words, quantity: number, isOwnSteps: boolean): string {
+  return t(isOwnSteps ? "results.pieces" : "price.fromPieces", { count: quantity });
 }

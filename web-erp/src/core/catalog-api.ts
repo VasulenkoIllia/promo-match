@@ -4,6 +4,7 @@ import {
   call, JSON_HEADERS, type OfferKind, type Price, type PriceTerms, type ResultVariant, type SearchFilters, type SourceKind, type SourceScope,
   type TextLanguage,
 } from "./api";
+import type { NoPrice, RunPrice } from "./comparisons-api";
 
 const CATALOG_TIMEOUT_MS = 20_000;
 
@@ -63,6 +64,22 @@ export interface CatalogModelPhoto extends CatalogPhoto {
   urlLarge: string | null;
 }
 
+export interface DailyStep extends RunPrice {
+  quantity: number;
+}
+
+// A competitor's price of the nightly import by quantity (src/catalog/daily-price.ts)
+export interface DailyPrice {
+  priceTerms: PriceTerms | null;
+  isDeliveryIncluded: boolean;
+  // Only the quantities below have a price; false: each holds up to the next one
+  isOwnSteps: boolean;
+  // The quantities among the steps or above them that have no price; null: none such, or isOwnSteps tells which
+  limit: Extract<NoPrice, { kind: "maximum" | "increment" }> | null;
+  // Ascending, at least one
+  steps: DailyStep[];
+}
+
 export interface CatalogModel {
   modelId: number;
   source: CatalogSource;
@@ -85,6 +102,8 @@ export interface CatalogModel {
   pageUrl: string | null;
   // A competitor's product: ISO, when the collection service last saw its page
   collectedAt: string | null;
+  // null: a competitor's product without a price, or a supplier's model; absent from a server of before it
+  dailyPrice?: DailyPrice | null;
   photos: CatalogModelPhoto[];
   variants: ResultVariant[];
 }
