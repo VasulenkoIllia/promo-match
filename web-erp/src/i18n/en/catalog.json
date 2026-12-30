@@ -51,7 +51,7 @@
     "open": "Product card",
     "openOf": "Product card: {{name}}",
     "inactiveBadge": "Off sale",
-    "from": "Lowest: {{price}}",
+    "from": "Price: {{price}}",
     "columns": {
       "name": "Model",
       "code": "Code",
@@ -59,7 +59,7 @@
       "category": "Category",
       "variants": "Variants",
       "stock": "Stock",
-      "price": "Lowest price",
+      "price": "Price",
       "offers": "Offers"
     },
     "model": {
