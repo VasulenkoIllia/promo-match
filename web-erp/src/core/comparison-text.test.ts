@@ -2,8 +2,8 @@ import { beforeAll, describe, expect, it } from "vitest";
 import { ApiError } from "./api";
 import type { CollectedPrice, ComparisonOffer, RunPrice } from "./comparisons-api";
 import {
-  collectedNoteText, comparisonErrorText, differenceText, noPriceText, noPrintPriceText, offerTermsText, partText, printNamesText, rowErrorOf, runPriceText,
-  runTotalText,
+  collectedNoteText, comparisonErrorText, dailyNoteText, differenceText, noPriceText, noPrintPriceText, offerTermsText, partText, printNamesText,
+  rowErrorOf, runPriceText, runTotalText, stepQuantityText,
 } from "./comparison-text";
 import type { Words } from "./words";
 import { wordsIn } from "./words-fixture";
@@ -110,5 +110,20 @@ describe("comparisonErrorText", () => {
     expect(rowErrorOf(full, "offerFull").message(uk)).toContain("20 товарів");
     expect(rowErrorOf(full, "rowTwice").message(uk)).toContain("свій рядок");
     expect(rowErrorOf(new ApiError({ kind: "status", status: 418, detail: "x" }), "offerFull").message(uk)).toContain("418");
+  });
+});
+
+describe("the daily price of a card", () => {
+  it("says what it holds and when it was collected", () => {
+    const daily = { priceTerms: "unprinted-net" as const, isDeliveryIncluded: true, isOwnSteps: false, limit: null, steps: [] };
+    expect(dailyNoteText(uk, daily, null)).toBe("За штуку без ПДВ · без друку, доставка вже в ціні");
+    expect(dailyNoteText(uk, { ...daily, priceTerms: "all-in" }, "2026-12-29T03:00:00.000Z"))
+      .toMatch(/^За штуку без ПДВ · з друком, підготовкою й доставкою · зібрано .*2026/);
+    expect(dailyNoteText(uk, { ...daily, priceTerms: null, isDeliveryIncluded: false }, null)).toBe("За штуку без ПДВ");
+  });
+
+  it("tells a quantity that has a price alone from a step that holds from it up", () => {
+    expect(stepQuantityText(uk, 25, false)).toBe("від 25 шт.");
+    expect(plain(stepQuantityText(uk, 2500, true))).toBe("2 500 шт.");
   });
 });

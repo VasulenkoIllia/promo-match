@@ -20,6 +20,7 @@ import { variantColumns } from "@/search/variant-columns";
 import { CatalogModelLinks } from "./CatalogModelLinks";
 import { CompetitorBadge, galleryPhoto } from "./CatalogItemCard";
 import { CollectedPrices } from "./CollectedPrices";
+import { DailyPrices } from "./DailyPrices";
 import { ModelMatches } from "./ModelMatches";
 
 // The panel's own scroll: a focusable region, so the keys scroll a long card too
@@ -107,9 +108,10 @@ function ModelCard({ model, hrefOf, onAdded, isPairing, onPaired }: CardProps & 
             </a>
           ) : null}
         </div>
+        {isCompetitor && model.dailyPrice !== undefined ? <DailyPrices daily={model.dailyPrice} collectedAt={model.collectedAt} /> : null}
         <AddToComparison modelId={model.modelId} modelName={name} onAdded={onAdded} />
         <CatalogModelLinks modelId={model.modelId} modelName={name} />
-        {isCompetitor ? <CollectedPrices modelId={model.modelId} name={name} /> : null}
+        {isCompetitor ? <CollectedPrices modelId={model.modelId} name={name} hasDailyPrice={Boolean(model.dailyPrice)} /> : null}
         <ModelMatches
           model={{ modelId: model.modelId, name, kind: model.source.kind, isActive: model.isActive }}
           hrefOf={hrefOf}
