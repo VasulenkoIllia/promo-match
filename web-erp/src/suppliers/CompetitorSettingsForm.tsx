@@ -6,7 +6,6 @@ import { Input } from "@/components/ui/input";
 import { Switch } from "@/components/ui/switch";
 import { useFormat } from "@/lib/format";
 import { STATUS_ICONS } from "@/lib/icons";
-import { ApiError } from "@/core/api";
 import {
   type CompetitorCard, type CompetitorInput, draftOf, isNameValid, MAX_NAME_CHARS, type PaidSwitch, type RunLimits, turnedOn,
 } from "@/core/competitor-settings-api";
@@ -16,13 +15,11 @@ import { useWords } from "@/core/words";
 import { saveCompetitorSettings } from "@/app/api";
 import { ErrorNote } from "@/app/ErrorNote";
 
+export type Hold = <T>(save: () => Promise<T>) => Promise<T>;
+
 type SaveState = { kind: "idle" } | { kind: "asking" } | { kind: "saving" } | { kind: "saved" } | { kind: "error"; error: ErrorText };
 
 const USD = "USD";
-const CONFLICT = 409;
-
-const isConflict = (error: unknown): boolean =>
-  error instanceof ApiError && error.failure.kind === "status" && error.failure.status === CONFLICT;
 
 // What turning a switch on starts to spend, said before the save. The focus goes to «Скасувати»: a second Enter must not
 // agree to a cost nobody read. A group and not the kit's alert role: the buttons read the sums out themselves
@@ -62,16 +59,21 @@ function PaidQuestion({ paid, limits, onConfirm, onCancel }: {
 
 interface CompetitorSettingsFormProps {
   card: CompetitorCard;
-  // The heading with the competitor's name: the fields of seven forms are told apart by it
+  // The heading with the competitor's name: the fields of the panel's two forms are read with it
   headingId: string;
   limits: RunLimits | null;
-  onSaved: () => Promise<void>;
+  // The panel's own, around the call: it stays open while a save goes
+  hold: Hold;
+  // Settles with the reading that follows the save
+  onSaved: (saved: CompetitorCard) => Promise<void>;
+  // The save failed: what the server holds now is to be read
+  onFailed: () => Promise<void>;
 }
 
 // The admin's form of one competitor (decision 2026-12-29): what it is called, its nightly import and its nightly vectors.
 // It keeps only what was changed, over what the server last said, so a card read again shows another admin's change and a
 // save asks about every paid switch it would turn on. The fields stay open while a save goes, as on the supplier's card.
-export function CompetitorSettingsForm({ card, headingId, limits, onSaved }: CompetitorSettingsFormProps) {
+export function CompetitorSettingsForm({ card, headingId, limits, hold, onSaved, onFailed }: CompetitorSettingsFormProps) {
   const { t } = useWords();
   const id = useId();
   // The server's last word: the card as read, or the answer of a save till the card is read again
@@ -101,14 +103,16 @@ export function CompetitorSettingsForm({ card, headingId, limits, onSaved }: Com
     setSave({ kind: "saving" });
     isEditedWhileSaving.current = false;
     try {
-      setKnown(await saveCompetitorSettings(card.code, draft, known));
+      const saved = await hold(() => saveCompetitorSettings(card.code, draft, known));
+      setKnown(saved);
       setEdits((current) => (current === edits ? {} : current));
       setSave({ kind: isEditedWhileSaving.current ? "idle" : "saved" });
-      await onSaved();
+      await onSaved(saved);
     } catch (error) {
       setSave({ kind: "error", error: errorTextFor(error, competitorSaveErrorText) });
-      // Changed meanwhile: the form then stands over the new values, and the admin decides again
-      if (isConflict(error)) await onSaved();
+      // Changed meanwhile (409): the form then stands over the new values, and the admin decides again. After any other
+      // failure the save may still have been made, its answer lost: the table must not say a paid switch is off
+      await onFailed();
     }
   };
 

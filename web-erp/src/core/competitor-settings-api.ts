@@ -53,6 +53,21 @@ export function isNameValid(name: string): boolean {
   return trimmed.length > 0 && trimmed.length <= MAX_NAME_CHARS;
 }
 
+// Of a site not connected yet the switches say nothing, unless its paid vectors are on
+export function isConnected({ isSetUp, hasSource, isNightlyEmbedOn }: CompetitorCard): boolean {
+  return isSetUp || hasSource || isNightlyEmbedOn;
+}
+
+type Saved = Pick<CompetitorCard, "updatedAt" | "updatedBy">;
+
+// The last save from the screen among a competitor's settings and its online discount; null: none of them was saved there
+export function lastSavedOf(...parts: (Saved | undefined)[]): { at: string; login: string } | null {
+  const saved = parts.flatMap((part) => (part?.updatedAt && part.updatedBy ? [{ at: part.updatedAt, login: part.updatedBy }] : []));
+  return saved.reduce<{ at: string; login: string } | null>(
+    (last, each) => (last && Date.parse(last.at) >= Date.parse(each.at) ? last : each), null,
+  );
+}
+
 export type PaidSwitch = "import" | "embed";
 
 // The switches a save would turn on: each starts to spend, so the admin is asked first

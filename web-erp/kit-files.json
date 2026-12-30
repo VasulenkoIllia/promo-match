@@ -20,7 +20,9 @@
     "erp/photo-input",
     "erp/photo-gallery",
     "erp/product-grid",
-    "ui/progress"
+    "ui/progress",
+    "ui/tabs",
+    "ui/dialog"
   ],
   "files": {
     "docs/erp-ui/CATALOG.md": "a6ade51ba37cf40c6191ab9a33da496bdc9e6aef94a648072bf43210634eec2f",
@@ -62,6 +64,7 @@
     "src/components/ui/button.tsx": "25361681390929f6dddb81cee1dc761c130de9449ab8cb8bc5b988002243f335",
     "src/components/ui/card.tsx": "63e94d17a2cbecd8db6979923816effb4a71932af26813a7126d7a002ffe6fe9",
     "src/components/ui/checkbox.tsx": "e34737bbbb565a22f2e6d4cd46bd74c8e1fc66046560a2b06c8cdae31458ccdf",
+    "src/components/ui/dialog.tsx": "908aa0b3feb6c402036fa626491a9116ddf7c8772548b13c125d4178f4357bf3",
     "src/components/ui/dropdown-menu.tsx": "4e214d3a55910b6fbb98cdfd4dd1384be29ecacd5ec7bb11fc982ca9e7c5b0e1",
     "src/components/ui/empty.tsx": "9ef1a4f037cde0db3f9fefd5da094a15ecdbe18441f4d63db03e8233a8eee078",
     "src/components/ui/field.tsx": "acfe7da6b87b6440ac12af62a8fdf85cc984bcbd875b1ad871c624a680c1e26d",
@@ -77,6 +80,7 @@
     "src/components/ui/spinner.tsx": "d299a618fce05e39c269f51afffc7d7d00d08de7443624474890f9ac6bf7d031",
     "src/components/ui/switch.tsx": "b7837f939b19152c7ff545b5fa67315d7e868f78e8b0d0fa1bb487fb1f9e86a7",
     "src/components/ui/table.tsx": "9b36e1bf6e5e05614ef24bac7d8f9283d971fa102d79dbb9a49a7a329a719b7a",
+    "src/components/ui/tabs.tsx": "82177a15e11e9ce1b3126104d98c9a8ed42f8099efe1f3c093d7b37a47ae4462",
     "src/components/ui/textarea.tsx": "a1ff9524659e51e3b9455bf80dcd54e20fa69a1f6ee60f3e667448cea107ac3e",
     "src/components/ui/tooltip.tsx": "fa8672c305574e510f33c690cf24e650d5340cb46b8436641d880372d88eee67",
     "src/hooks/use-appearance.ts": "04ea770e157f605be282da621297fd9759465cec90b4505f3d245cf78c935665",
@@ -186,5 +190,5 @@
     "docs/erp-ui/CLAUDE.project.md": "7ab33e1593cf5380d3d823d28027796328681a9583e465e407ec753b7a5a0bfc"
   },
   "orphans": {},
-  "checksum": "5a78b3eeb44186679f74ce85b9a1a2adbe6fbb1bbf43a021c9d982003ef09246"
+  "checksum": "1b707f0d3c312543a55c6c80168143c1c88f16cc4d63d20be2706c0270a544b6"
 }

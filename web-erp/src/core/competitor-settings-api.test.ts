@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import {
-  type CompetitorCard, draftOf, fetchCompetitorSettings, isNameValid, saveCompetitorSettings, turnedOn,
+  type CompetitorCard, draftOf, fetchCompetitorSettings, isConnected, isNameValid, lastSavedOf, saveCompetitorSettings, turnedOn,
 } from "./competitor-settings-api";
 
 const card: CompetitorCard = {
@@ -33,6 +33,29 @@ describe("draftOf", () => {
 describe("isNameValid", () => {
   it("takes 1 to 80 characters", () => {
     expect(["Shop", " ", "", "a".repeat(80), "a".repeat(81)].map(isNameValid)).toEqual([true, false, false, true, false]);
+  });
+});
+
+describe("isConnected", () => {
+  it("holds for a site set up, read from the server's env, or with its paid vectors on", () => {
+    const none = { ...card, isSetUp: false, hasSource: false, isNightlyEmbedOn: false };
+    expect([none, { ...none, isSetUp: true }, { ...none, hasSource: true }, { ...none, isNightlyEmbedOn: true }].map(isConnected))
+      .toEqual([false, true, true, true]);
+  });
+});
+
+describe("lastSavedOf", () => {
+  const early = { updatedAt: "2026-12-29T10:00:00.000Z", updatedBy: "first" };
+  const late = { updatedAt: "2026-12-30T10:00:00.000Z", updatedBy: "second" };
+
+  it("names the later save of the two, whichever part it was of", () => {
+    expect(lastSavedOf(early, late)).toEqual({ at: late.updatedAt, login: "second" });
+    expect(lastSavedOf(late, early)).toEqual({ at: late.updatedAt, login: "second" });
+  });
+
+  it("passes over what was never saved on the screen", () => {
+    expect(lastSavedOf(card, undefined)).toBeNull();
+    expect(lastSavedOf(card, early)).toEqual({ at: early.updatedAt, login: "first" });
   });
 });
 

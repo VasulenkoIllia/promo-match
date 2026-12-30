@@ -1,10 +1,11 @@
 import { useMemo } from "react";
 import { useTranslation } from "react-i18next";
-import { Link } from "react-router";
+import { Link, useLocation, useNavigate, useSearchParams } from "react-router";
 import { DataTable } from "@/components/erp/data-table";
 import { PageHeader } from "@/components/erp/page-header";
 import { PageState } from "@/components/erp/page-state";
 import { Button } from "@/components/ui/button";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import type { DataTableColumn } from "@/lib/data-table-core";
 import { useFormat } from "@/lib/format";
 import { ACTION_ICONS, STATUS_ICONS } from "@/lib/icons";
@@ -12,6 +13,7 @@ import type { SupplierStatus } from "@/core/suppliers-api";
 import {
   type CellLine, catalogLines, categoryLines, importLines, scheduleLines, stockLines, suppliersErrorText, vectorLines,
 } from "@/core/suppliers-text";
+import { suppliersParamsOf, type SuppliersTab, suppliersViewOf } from "@/core/suppliers-view";
 import { errorTextFor } from "@/core/text";
 import { useWords, type Words } from "@/core/words";
 import { fetchSuppliers } from "@/app/api";
@@ -19,6 +21,7 @@ import { ErrorNote } from "@/app/ErrorNote";
 import { usePageHeading } from "@/app/page-heading";
 import { PATHS } from "@/app/Shell";
 import { useLoad } from "@/app/use-load";
+import { isFromList } from "@/catalog/model-link";
 import { Competitors } from "@/suppliers/Competitors";
 
 // A cell of a few lines; a line that needs someone's attention has an icon and says so, not a colour alone. The
@@ -75,31 +78,23 @@ function useColumns(): DataTableColumn<SupplierStatus>[] {
   }, [words]);
 }
 
-// For an admin and a manager alike. Read fresh on each opening; the server reads the counts the workers would
-// (src/suppliers/overview.ts)
-export function SuppliersPage() {
+// Read fresh on each opening; the server reads the counts the workers would (src/suppliers/overview.ts)
+function Suppliers() {
   const { t } = useTranslation();
   const format = useFormat();
   const { state, reload } = useLoad(fetchSuppliers);
   const columns = useColumns();
-  const heading = usePageHeading(state.kind !== "loading");
-
   return (
-    <div className="space-y-6">
-      <PageHeader
-        title={t("suppliers.title")}
-        headingRef={heading}
-        description={state.kind === "ok" ? t("suppliers.readAt", { at: format.date(state.readAt, "dateTime") }) : undefined}
-        actions={[{
-          id: "refresh",
-          node: (
-            <Button variant="outline" disabled={state.kind === "loading"} focusableWhenDisabled onClick={reload}>
-              <ACTION_ICONS.refresh aria-hidden />
-              {t("common.refresh")}
-            </Button>
-          ),
-        }]}
-      />
+    <div className="space-y-4">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <p className="text-sm text-muted-foreground">
+          {state.kind === "ok" ? t("suppliers.readAt", { at: format.date(state.readAt, "dateTime") }) : null}
+        </p>
+        <Button variant="outline" disabled={state.kind === "loading"} focusableWhenDisabled onClick={reload}>
+          <ACTION_ICONS.refresh aria-hidden />
+          {t("common.refresh")}
+        </Button>
+      </div>
       {state.kind === "error" ? (
         <ErrorNote error={errorTextFor(state.error, suppliersErrorText)}>
           <Button variant="outline" size="sm" className="relative touch-target" onClick={reload}>{t("common.retry")}</Button>
@@ -115,7 +110,43 @@ export function SuppliersPage() {
           empty={<PageState kind="empty" compact title={t("suppliers.empty")} description={t("suppliers.emptyHint")} />}
         />
       )}
-      <Competitors />
+    </div>
+  );
+}
+
+// The tab and the competitor open live in the address; a competitor's panel closes by Back when the table opened it
+function useSuppliersAddress() {
+  const [params, setParams] = useSearchParams();
+  const location = useLocation();
+  const navigate = useNavigate();
+  const { tab, competitor } = suppliersViewOf(params);
+  const showTab = (next: SuppliersTab) => setParams(suppliersParamsOf({ tab: next, competitor: null }));
+  const closeCompetitor = () => {
+    if (isFromList(location.state)) void navigate(-1);
+    else setParams(suppliersParamsOf({ tab, competitor: null }), { replace: true });
+  };
+  return { tab, competitor, showTab, closeCompetitor };
+}
+
+// The suppliers and the competitors, a tab each (owner's words 2026-12-30), for an admin and a manager alike. Only the
+// tab shown is read
+export function SuppliersPage() {
+  const { t } = useTranslation();
+  const { tab, competitor, showTab, closeCompetitor } = useSuppliersAddress();
+  const heading = usePageHeading();
+  return (
+    <div className="space-y-4">
+      <PageHeader title={t("suppliers.title")} headingRef={heading} />
+      <Tabs value={tab} onValueChange={(next: SuppliersTab) => showTab(next)} className="min-w-0 gap-4">
+        <TabsList variant="line" aria-label={t("suppliers.title")}>
+          <TabsTrigger value="suppliers">{t("suppliers.tabs.suppliers")}</TabsTrigger>
+          <TabsTrigger value="competitors">{t("suppliers.tabs.competitors")}</TabsTrigger>
+        </TabsList>
+        <TabsContent value="suppliers" className="min-w-0"><Suppliers /></TabsContent>
+        <TabsContent value="competitors" className="min-w-0">
+          <Competitors openCode={competitor} onClose={closeCompetitor} />
+        </TabsContent>
+      </Tabs>
     </div>
   );
 }

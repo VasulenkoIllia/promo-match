@@ -19,8 +19,7 @@
       "name": "Name",
       "products": "Products",
       "quantities": "Quantities, pcs",
-      "updated": "Changed",
-      "state": "State"
+      "updated": "Changed"
     },
     "loading": "Reading the comparison...",
     "gone": "There is no such comparison",
