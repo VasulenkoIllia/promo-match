@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import {
-  CollectionRefused, CollectionsClient, CollectionUnavailable, collectionOf, errorCodeOf, onDemandSources, type PriceOrderRequest, snapshotOf,
+  CALL_GAP_MS, CollectionRefused, CollectionsClient, CollectionUnavailable, collectionOf, errorCodeOf, onDemandSources, type PriceOrderRequest,
+  snapshotOf,
 } from "./collections-api.js";
 import { collectionAnswer, doneAnswer, errorAnswer, snapshotAnswer, SOURCE } from "./price-fixture.js";
 import { GridTooLarge } from "./price-grid.js";
@@ -83,6 +84,26 @@ describe("an order", () => {
     const answer = new CollectionsClient("https://scraper.example", API_KEY, closing.signal).collection(41);
     closing.abort();
     await expect(answer).rejects.toBeInstanceOf(CollectionUnavailable);
+  });
+
+  it("starts its calls apart from each other, however many are asked for at once, and none once the app closes", async () => {
+    const startsMs: number[] = [];
+    vi.stubGlobal("fetch", () => {
+      startsMs.push(performance.now());
+      return Promise.resolve(json(collectionAnswer())());
+    });
+    const closing = new AbortController();
+    const one = new CollectionsClient("https://scraper.example", API_KEY, closing.signal);
+    const askedMs = performance.now();
+    const answers = Array.from({ length: 8 }, (_answer, index) => one.collection(index + 1));
+    const ends = Promise.allSettled(answers);
+    await Promise.all(answers.slice(0, 3));
+    closing.abort();
+    // Each at its turn or later, on a busy machine too; a timer of Node may fire a millisecond early
+    for (const [turn, startMs] of startsMs.entries()) expect(startMs - askedMs).toBeGreaterThan(turn * CALL_GAP_MS - 5);
+    const last = (await ends).at(-1);
+    expect(last?.status === "rejected" && last.reason).toBeInstanceOf(CollectionUnavailable);
+    expect(startsMs.length).toBeLessThan(answers.length);
   });
 
   it("does not call a snapshot over the cap a service worth asking again", async () => {

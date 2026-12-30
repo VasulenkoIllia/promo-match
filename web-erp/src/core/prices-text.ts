@@ -95,7 +95,7 @@ export function progressPercent({ done, expected }: Pick<PriceOrder, "done" | "e
   return expected > 0 ? Math.min(LAST_PERCENT, Math.floor((done / expected) * 100)) : null;
 }
 
-function waitingText({ t, format }: Words, { reason, resumeAfter }: NonNullable<PriceOrder["waiting"]>): string {
+export function waitingText({ t, format }: Words, { reason, resumeAfter }: NonNullable<PriceOrder["waiting"]>): string {
   if (reason === "queue" || reason === "worker") return t(`catalog.prices.progress.${reason}`);
   if (reason !== "cooldown") return t("catalog.prices.progress.queued");
   return resumeAfter ? t("catalog.prices.progress.cooldownUntil", { time: format.date(resumeAfter, "time") })

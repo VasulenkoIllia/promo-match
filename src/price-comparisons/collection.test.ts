@@ -224,24 +224,62 @@ describe("the start of a collection", () => {
 
 describe("the queue", () => {
   it("holds a few orders of each site at a time, of the comparison's quantities and every printing, to the end", async () => {
-    const { startApp, client, askedFor, finish } = setUp(new Map([...site("competitor-a", 21, 22, 23, 24, 25), ...site("competitor-c", 31)]));
+    const { startApp, client, askedFor, finish } = setUp(new Map([...site("competitor-a", 21, 22, 23, 24, 25, 26, 27), ...site("competitor-c", 31)]));
     const { collections, tick } = startApp();
     await collections.start(COMPARISON);
     await tick();
-    expect(askedFor()).toEqual([21, 22, 23, 31]);
+    expect(askedFor()).toEqual([21, 22, 23, 24, 25, 31]);
     expect(client.order).toHaveBeenCalledWith(expect.objectContaining({ quantities: [100, 250], isSiteQuantities: false, printOptions: [], maxAgeSeconds: 21_600 }));
     await tick();
-    expect(client.order).toHaveBeenCalledTimes(4);
+    expect(client.order).toHaveBeenCalledTimes(6);
     finish(22, 31);
     await tick();
-    expect(askedFor()).toEqual([21, 22, 23, 31, 24]);
-    expect((await collections.read(COMPARISON))?.sites).toMatchObject([{ done: 1, collecting: 3, waiting: 1 }, { done: 1, collecting: 0, waiting: 0 }]);
-    finish(21, 23, 24, 25);
+    expect(askedFor()).toEqual([21, 22, 23, 24, 25, 31, 26]);
+    expect((await collections.read(COMPARISON))?.sites).toMatchObject([{ done: 1, collecting: 5, waiting: 1 }, { done: 1, collecting: 0, waiting: 0 }]);
+    finish(21, 23, 24, 25, 26, 27);
     await tick(2);
-    // 25 was ordered by the first of them and came at once
-    expect(await collections.read(COMPARISON)).toMatchObject({ sites: [{ done: 5 }, { done: 1 }] });
+    // 27 was ordered by the first of them and came at once
+    expect(await collections.read(COMPARISON)).toMatchObject({ sites: [{ done: 7 }, { done: 1 }] });
     expect((await collections.read(COMPARISON))?.finishedAt).not.toBeNull();
-    expect(client.order).toHaveBeenCalledTimes(6);
+    expect(client.order).toHaveBeenCalledTimes(8);
+  });
+
+  it("shows how far the pages being read are and about when the rest ends", async () => {
+    const { startApp, client, clock } = setUp(new Map([...site("competitor-a", 21, 22, 23, 24, 25, 26), ...site("competitor-c", 31)]));
+    const { collections, tick } = startApp();
+    const start = await collections.start(COMPARISON);
+    expect(start).toMatchObject({ leftSeconds: null, sites: [{ now: null, hold: null }, { now: null, hold: null }] });
+    // The fixture's page: 48 prices of 120, not final; its end is moved to a minute after the clock
+    const ending = (progress: object) => () => Promise.resolve(collectionOf(collectionAnswer({
+      estimated_finish_at: new Date(clock.ms + MINUTE_MS).toISOString(), ...progress,
+    })));
+    client.order.mockImplementation(ending({}));
+    await tick();
+    const run = await collections.read(COMPARISON);
+    expect(run?.sites).toMatchObject([
+      { collecting: 5, waiting: 1, now: { done: 240, expected: 600, isExpectedFinal: false, pagesDone: 2 }, hold: null },
+      { collecting: 1, waiting: 0, now: { done: 48, expected: 120, pagesDone: 0.4 } },
+    ]);
+    // The sixth page of the slower site takes a place in a minute, for as long
+    expect(run?.leftSeconds).toBe(120);
+    client.collection.mockImplementation(ending({ state: "queued", waiting: { reason: "cooldown", resume_after: null } }));
+    await tick();
+    expect((await collections.read(COMPARISON))?.sites).toMatchObject([{ now: null, hold: { reason: "cooldown" } }, { hold: { reason: "cooldown" } }]);
+    client.collection.mockRejectedValue(new CollectionUnavailable("fetch failed"));
+    await tick();
+    expect(await collections.read(COMPARISON)).toMatchObject({ pause: "silent", leftSeconds: null });
+    // The app after a restart knows nothing of the pages until its timer's first run
+    expect((await startApp().collections.read(COMPARISON))?.sites).toMatchObject([{ collecting: 5, now: null, hold: null }, { collecting: 1, now: null }]);
+  });
+
+  it("does not call a site busy before its pages had their turn", async () => {
+    const { startApp, orders } = setUp(new Map([...site("competitor-a", 21, 22)]));
+    const { collections } = startApp();
+    // A card's order of the same site, and then of the very products
+    orders.push({ id: 90, modelId: 99, finishedAt: null, serviceOrderId: 9, errorCode: null, createdAt: new Date(START_MS) });
+    expect((await collections.start(COMPARISON))?.sites).toMatchObject([{ waiting: 2, hold: null }]);
+    for (const modelId of [21, 22]) orders.push({ id: modelId, modelId, finishedAt: null, serviceOrderId: modelId, errorCode: null, createdAt: new Date(START_MS) });
+    expect((await collections.read(COMPARISON))?.sites).toMatchObject([{ waiting: 2, hold: { reason: "site_taken" } }]);
   });
 
   it("names a page that failed with its reason and goes on with the rest", async () => {
@@ -376,7 +414,7 @@ describe("the queue", () => {
   });
 
   it("goes on after a restart in the middle, with no page asked for twice", async () => {
-    const { startApp, client, askedFor, finish } = setUp(new Map(site("competitor-a", 21, 22, 23, 24)));
+    const { startApp, client, askedFor, finish } = setUp(new Map(site("competitor-a", 21, 22, 23, 24, 25, 26)));
     const before = startApp();
     await before.collections.start(COMPARISON);
     // The app went down after the order was kept and before the service heard of it
@@ -385,33 +423,33 @@ describe("the queue", () => {
     expect(askedFor()).toEqual([21]);
     const after = startApp();
     await after.tick();
-    expect(askedFor()).toEqual([21, 21, 22, 23]);
+    expect(askedFor()).toEqual([21, 21, 22, 23, 24, 25]);
     const [cut, again] = client.order.mock.calls.map(([order]) => order.idempotencyKey);
     expect(again).toBe(cut);
-    finish(21, 22, 23, 24);
+    finish(21, 22, 23, 24, 25, 26);
     await after.tick(2);
-    expect(askedFor()).toEqual([21, 21, 22, 23, 24]);
-    expect((await after.collections.read(COMPARISON))?.sites).toMatchObject([{ done: 4 }]);
+    expect(askedFor()).toEqual([21, 21, 22, 23, 24, 25, 26]);
+    expect((await after.collections.read(COMPARISON))?.sites).toMatchObject([{ done: 6 }]);
   });
 
   it("orders nothing more once stopped, and still brings what the service has", async () => {
-    const { startApp, client, finish } = setUp(new Map(site("competitor-a", 21, 22, 23, 24, 25)));
+    const { startApp, client, finish } = setUp(new Map(site("competitor-a", 21, 22, 23, 24, 25, 26, 27)));
     const { collections, tick } = startApp();
     await collections.start(COMPARISON);
     await tick();
     const stopped = await collections.stop(COMPARISON);
-    expect(stopped).toMatchObject({ finishedAt: null, pause: null, sites: [{ collecting: 3, waiting: 2 }] });
+    expect(stopped).toMatchObject({ finishedAt: null, pause: null, sites: [{ collecting: 5, waiting: 2, hold: null }] });
     expect(stopped?.stoppedAt).not.toBeNull();
-    finish(21, 22, 23);
+    finish(21, 22, 23, 24, 25);
     await tick(2);
-    expect(client.order).toHaveBeenCalledTimes(3);
+    expect(client.order).toHaveBeenCalledTimes(5);
     const ended = await collections.read(COMPARISON);
-    expect(ended).toMatchObject({ sites: [{ done: 3, collecting: 0, waiting: 2 }] });
+    expect(ended).toMatchObject({ sites: [{ done: 5, collecting: 0, waiting: 2 }] });
     expect(ended?.finishedAt).not.toBeNull();
   });
 
   it("can be started again while the orders of a stopped run go on, whose products wait for them to end", async () => {
-    const { startApp, askedFor, finish } = setUp(new Map(site("competitor-a", 21, 22, 23, 24)));
+    const { startApp, askedFor, finish } = setUp(new Map(site("competitor-a", 21, 22, 23, 24, 25, 26)));
     const { collections, tick } = startApp();
     const first = await collections.start(COMPARISON);
     await tick();
@@ -419,11 +457,14 @@ describe("the queue", () => {
     const second = await collections.start(COMPARISON);
     expect(second?.id).not.toBe(first?.id);
     await tick(2);
-    expect(askedFor()).toEqual([21, 22, 23]);
+    expect(askedFor()).toEqual([21, 22, 23, 24, 25]);
+    // The first run has the whole site
+    expect(await collections.read(COMPARISON)).toMatchObject({ leftSeconds: null, sites: [{ collecting: 0, waiting: 6, now: null, hold: { reason: "site_taken" } }] });
     finish(21);
     await tick();
     // The service answers the page of both runs with what it has just collected, and the room goes to the next
-    expect(askedFor()).toEqual([21, 22, 23, 21, 24]);
+    expect(askedFor()).toEqual([21, 22, 23, 24, 25, 21, 26]);
+    expect((await collections.read(COMPARISON))?.sites).toMatchObject([{ hold: null }]);
   });
 
   it("ends a stopped run at once when nothing of it was ordered", async () => {

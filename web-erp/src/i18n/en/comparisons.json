@@ -237,6 +237,19 @@
       "progress": "Progress of the collection",
       "done": "{{done}} of {{pages}} collected",
       "collecting": "{{formatted}} ordered",
+      "now": {
+        "about_one": "now {{done}} of about {{expected}} price",
+        "about_other": "now {{done}} of about {{expected}} prices",
+        "exact_one": "now {{done}} of {{expected}} price",
+        "exact_other": "now {{done}} of {{expected}} prices"
+      },
+      "siteBusy": "Another collection has the site now, the pages wait for their turn.",
+      "percent": "{{percent}}%",
+      "left": {
+        "moment": "less than a minute left",
+        "minutes": "about {{formatted}} min left",
+        "hours": "about {{formatted}} h left"
+      },
       "waiting": "{{formatted}} waiting",
       "unsent": "{{formatted}} not ordered",
       "failed": "{{formatted}} without prices",

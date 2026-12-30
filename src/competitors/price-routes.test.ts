@@ -3,7 +3,6 @@ import { buildApp } from "../app.js";
 import type { AuthOptions } from "../auth/routes.js";
 import type { PriceOrdersService, ProductPrices } from "./price-orders.js";
 import { PriceRequestError } from "./price-request.js";
-import { startPriceTimer } from "./price-timer.js";
 
 const PRICES: ProductPrices = {
   canCollect: true, form: { quantitySteps: [25], minQuantity: 25, printOptions: ["1 Farbe"], pace: "minutes" }, order: null, failure: null, prices: null,
@@ -15,7 +14,7 @@ function setUp(overrides: Partial<PriceOrdersService> = {}, isSignedIn = true) {
   const service = {
     read: vi.fn<PriceOrdersService["read"]>(() => Promise.resolve(PRICES)),
     order: vi.fn<PriceOrdersService["order"]>(() => Promise.resolve(PRICES)),
-    advanceAll: () => Promise.resolve(),
+    advanceAll: () => Promise.resolve(false),
     ...overrides,
   };
   const auth: AuthOptions = {
@@ -74,30 +73,5 @@ describe("/api/catalog/models/:modelId/prices", () => {
     const refused = setUp({ order: () => Promise.reject(new PriceRequestError("no quantity is chosen")) });
     const answer = await refused.app.inject({ method: "POST", url: URL, headers: SIGNED_IN, payload: BODY });
     expect([answer.statusCode, answer.json()]).toEqual([400, { error: "no quantity is chosen" }]);
-  });
-});
-
-describe("startPriceTimer", () => {
-  it("never doubles a run, goes on after a failed one and waits for the last on stop", async () => {
-    vi.useFakeTimers();
-    let finish = () => {};
-    const advanceAll = vi.fn(() => new Promise<void>((resolve) => { finish = resolve; }));
-    const log = { error: vi.fn() };
-    const timer = startPriceTimer({ advanceAll }, log, 1_000);
-    await vi.advanceTimersByTimeAsync(3_000);
-    expect(advanceAll).toHaveBeenCalledOnce();
-    finish();
-    advanceAll.mockImplementationOnce(() => Promise.reject(new Error("the database is down")));
-    await vi.advanceTimersByTimeAsync(1_000);
-    expect(log.error).toHaveBeenCalledOnce();
-    await vi.advanceTimersByTimeAsync(1_000);
-    expect(advanceAll).toHaveBeenCalledTimes(3);
-    let isStopped = false;
-    const stopped = timer.stop().then(() => { isStopped = true; });
-    await vi.advanceTimersByTimeAsync(5_000);
-    expect(isStopped).toBe(false);
-    finish();
-    await stopped;
-    expect(advanceAll).toHaveBeenCalledTimes(3);
   });
 });

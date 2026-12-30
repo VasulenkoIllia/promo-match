@@ -5,7 +5,7 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Progress } from "@/components/ui/progress";
 import { announce } from "@/lib/announce";
 import {
-  collectionErrorOf, collectionPercent, failureGroups, pagesOf, siteProgressText, siteToCollectText,
+  collectionErrorOf, collectionPercent, failureGroups, pagesOf, siteHoldText, siteProgressText, siteToCollectText, timeLeftText,
 } from "@/core/collection-text";
 import { quantitiesText } from "@/core/comparison-text";
 import type { CollectionRun, CollectionSite, ComparisonTable } from "@/core/comparisons-api";
@@ -85,14 +85,33 @@ function RunSites({ run, table, hrefOf }: { run: CollectionRun; table: Compariso
     <ul className="space-y-2 text-sm">
       {run.sites.map((site) => {
         const name = nameIn(table, site.code);
+        const hold = siteHoldText(words, site);
         return (
           <li key={site.code} className="space-y-1">
             <p className="tabular-nums"><span className="font-medium">{name}:</span> {siteProgressText(words, site, run.stoppedAt !== null)}</p>
+            {hold ? <p className="text-muted-foreground">{hold}</p> : null}
             <Failures site={site} source={name} hrefOf={hrefOf} />
           </li>
         );
       })}
     </ul>
+  );
+}
+
+// The bar never goes back: how many prices a page has is learnt as they are read, and a site's pause begins a page anew
+function RunBar({ run }: { run: CollectionRun }) {
+  const words = useWords();
+  const { t } = words;
+  const percent = collectionPercent(run);
+  const [highest, setHighest] = useState(percent);
+  if (percent > highest) setHighest(percent);
+  const shown = Math.max(percent, highest);
+  const text = [t("comparisons.collect.percent", { percent: shown }), timeLeftText(words, run)].filter(Boolean).join(", ");
+  return (
+    <div className="space-y-2">
+      <Progress value={shown} className="**:data-[slot=progress-track]:h-2" aria-label={t("comparisons.collect.progress")} aria-valuetext={text} />
+      <p className="text-sm tabular-nums">{text}</p>
+    </div>
   );
 }
 
@@ -114,7 +133,7 @@ function RunGoing({ run, table, hrefOf, isPollFailing, isStopping, onStop }: Run
     <Card>
       <CardHeader><CardTitle><h2>{t(isStopped ? "comparisons.collect.stopped" : "comparisons.collect.going")}</h2></CardTitle></CardHeader>
       <CardContent className="space-y-4">
-        <Progress value={collectionPercent(run)} className="**:data-[slot=progress-track]:h-2" aria-label={t("comparisons.collect.progress")} />
+        <RunBar key={run.id} run={run} />
         <RunSites run={run} table={table} hrefOf={hrefOf} />
         {note ? <p className="text-sm">{note}</p> : null}
         <div className="flex flex-wrap items-center gap-x-4 gap-y-2">

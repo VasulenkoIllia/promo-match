@@ -28,8 +28,10 @@ const SEND_LIMIT_MS = 10 * MINUTE_MS;
 // The service holds up to 200 products of the project in its queue, up to some 30 minutes each, and each site has a line
 // of its own; past this the order is lost
 const ORDER_LIMIT_MS = 48 * 60 * MINUTE_MS;
-// The tabs that watch one order share a read of the service, which itself renews the progress every 30 s
+// The tabs that watch one order and the timer share a read of the service, which itself renews the progress every 30 s
 const SHARED_READ_MS = 4_000;
+// The timer asks again no sooner for an order whose last read failed: a service that is away gains nothing by its pace
+const FAILED_READ_WAIT_MS = 30_000;
 const AVAILABILITY_MS = 5 * MINUTE_MS;
 const MAX_OPEN_ORDERS = 200;
 const UNIQUE_VIOLATION = "P2002";
@@ -97,8 +99,8 @@ export interface PriceOrdersService {
   read(modelId: number, following?: string): Promise<ProductPrices | null>;
   // Makes an order unless the product has one still going, and reads the product then
   order(modelId: number, body: PriceRequestBody): Promise<ProductPrices | null>;
-  // Takes every open order further: what the timer does while no page is open
-  advanceAll(signal?: AbortSignal): Promise<void>;
+  // Takes every open order further: what the timer does while no page is open. Settles with whether there was one
+  advanceAll(signal?: AbortSignal): Promise<boolean>;
 }
 
 export type CollectedSources = Partial<Record<CompetitorCode, string>>;
@@ -139,6 +141,10 @@ export class PriceOrders implements PriceOrdersService {
   #reads = new Map<number, { atMs: number; isOver: boolean; progress: Promise<OrderProgress | null> }>();
   // What each open order's last read met, so that a service away for hours is one line in the log and not one a read
   #troubles = new Map<number, string>();
+  // When the last read of an open order failed
+  #failedAtMs = new Map<number, number>();
+  // How far each open order is, by its last read; none of one whose last read failed, or before the timer's first run
+  #known = new Map<number, OrderProgress>();
   // The sources the service collects on request, as it last said; null: it has not yet
   #availability: { atMs: number; sources: Set<string> | null } = { atMs: 0, sources: null };
   // The competitors whose settings name a source the service does not collect, as last logged
@@ -215,20 +221,29 @@ export class PriceOrders implements PriceOrdersService {
     return trouble === KEY_REFUSED ? "refused" : "silent";
   }
 
+  // For the same queue: how far an open order is by its last read, with no read of its own; null: not known now
+  lastProgress(orderId: number): OrderProgress | null {
+    return this.#known.get(orderId) ?? null;
+  }
+
   // With no collection service in the env too: an order made before ends past its limit, and a comparison's run with it
-  async advanceAll(signal?: AbortSignal): Promise<void> {
+  async advanceAll(signal?: AbortSignal): Promise<boolean> {
     const orders = await this.db.competitorPriceOrder.findMany({
       where: { finishedAt: null }, orderBy: { createdAt: "asc" }, take: MAX_OPEN_ORDERS, include: { model: { select: ORDERED_MODEL } },
     });
     for (const order of orders) {
-      if (signal?.aborted) return;
+      if (signal?.aborted) break;
+      const failedAtMs = this.#failedAtMs.get(order.id);
+      if (failedAtMs !== undefined && this.now() - failedAtMs < FAILED_READ_WAIT_MS) continue;
       try {
         await this.#progress(order);
       } catch (error) {
+        this.#setFailed(order.id);
         // The others go on
         this.log.error({ orderId: order.id, modelId: order.modelId, err: error }, "competitor prices: the order was not taken further");
       }
     }
+    return orders.length > 0;
   }
 
   async #product(modelId: number): Promise<Product | null> {
@@ -320,7 +335,10 @@ export class PriceOrders implements PriceOrdersService {
       if (collection.finishedAt === null) {
         if (isExpired) return await this.#fail(current, TIMED_OUT);
         if (this.#troubles.delete(order.id)) this.log.info({ orderId: order.id }, "competitor prices: the service answers again");
-        return progressOf(collection);
+        this.#failedAtMs.delete(order.id);
+        const progress = progressOf(collection);
+        this.#known.set(order.id, progress);
+        return progress;
       }
       if (collection.snapshotId === null) return await this.#fail(current, collection.errorCode ?? "unknown", collection.errorMessage);
       return await this.#keep(client, source, current, collection.snapshotId);
@@ -344,7 +362,21 @@ export class PriceOrders implements PriceOrdersService {
     return waitingFor(order.serviceOrderId === null ? "sending" : "silent");
   }
 
+  // The order is over
+  #forget(orderId: number): void {
+    this.#troubles.delete(orderId);
+    this.#failedAtMs.delete(orderId);
+    this.#known.delete(orderId);
+  }
+
+  // What was known of the order before may not be so any more
+  #setFailed(orderId: number): void {
+    this.#failedAtMs.set(orderId, this.now());
+    this.#known.delete(orderId);
+  }
+
   #logTrouble({ id: orderId, serviceOrderId }: OpenOrder, level: "warn" | "error", trouble: string, fields: object = {}): void {
+    this.#setFailed(orderId);
     if (this.#troubles.get(orderId) === trouble) return;
     this.#troubles.set(orderId, trouble);
     this.log[level]({ orderId, serviceOrderId, ...fields }, `competitor prices: ${trouble}`);
@@ -386,7 +418,7 @@ export class PriceOrders implements PriceOrdersService {
         where: { id: orderId, finishedAt: null }, data: { snapshotId: kept.id, finishedAt: new Date(this.now()) },
       });
     });
-    this.#troubles.delete(orderId);
+    this.#forget(orderId);
     this.log.info({ orderId, modelId, serviceOrderId, serviceSnapshotId, isComplete }, "competitor prices: kept");
     return null;
   }
@@ -398,7 +430,7 @@ export class PriceOrders implements PriceOrdersService {
       // serviceOrderId: a step that read the order before another one had it taken does not end it as never taken
       where: { id: orderId, finishedAt: null, serviceOrderId }, data: { errorCode: code, finishedAt: new Date(this.now()) },
     });
-    this.#troubles.delete(orderId);
+    this.#forget(orderId);
     // 0: a step beside this one was first
     const level = code === TOO_LARGE || code === UNREADABLE ? "error" : "warn";
     if (count) this.log[level]({ orderId, modelId, serviceOrderId, code, reason }, "competitor prices: ended without prices");

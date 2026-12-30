@@ -199,6 +199,11 @@ export interface CollectionSite {
   collecting: number;
   // Not ordered yet; of a stopped run, never to be
   waiting: number;
+  // The pages being read this moment, their prices, and how much of those pages that is, in pages: 1.5 of three; null: none
+  // is being read, or it is not known yet
+  now: { pages: number; done: number; expected: number; isExpectedFinal: boolean; pagesDone: number } | null;
+  // Why none is being read though some are to be; null: one is, or it is not known
+  hold: { reason: string; resumeAfter: string | null } | null;
   // reason: a code of core/prices-text.ts
   failures: { modelId: number; name: string; reason: string }[];
 }
@@ -212,6 +217,8 @@ export interface CollectionRun {
   finishedAt: string | null;
   // Why nothing is being ordered though pages wait: the service has no room, refuses the key or does not answer
   pause: "busy" | "refused" | "silent" | null;
+  // About how long the rest takes; null: it is over, or there is nothing to count by
+  leftSeconds: number | null;
   sites: CollectionSite[];
 }
 
