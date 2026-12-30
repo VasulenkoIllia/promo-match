@@ -1,5 +1,5 @@
 import { beforeAll, describe, expect, it } from "vitest";
-import { catalogErrorText, catalogModelErrorText, printNames } from "./catalog-text";
+import { catalogErrorText, catalogModelErrorText, pairErrorText, printNames } from "./catalog-text";
 import type { Words } from "./words";
 import { wordsIn } from "./words-fixture";
 
@@ -27,6 +27,12 @@ describe("catalogErrorText and catalogModelErrorText", () => {
     expect(catalogErrorText({ kind: "status", status: 504, detail: "took too long" }).message(uk)).toMatch(/задовго/);
     expect(catalogErrorText({ kind: "limited", retryAfterSeconds: 12 }).message(uk))
       .toBe("Забагато сторінок каталогу за хвилину. Спробуйте за 12 с.");
+  });
+
+  it("says why a pair could not be put, and any other refusal by its number", () => {
+    expect(pairErrorText({ kind: "status", status: 409, detail: "20 pairs" }).message(uk)).toMatch(/^У товару вже 20 пар/);
+    expect(pairErrorText({ kind: "status", status: 404, detail: null }).message(uk)).toMatch(/^Одного з двох товарів/);
+    expect(pairErrorText({ kind: "status", status: 400, detail: null }).message(uk)).toMatch(/помилкою 400/);
   });
 
   it("says the same in English when the interface is English", () => {

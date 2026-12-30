@@ -13,7 +13,7 @@ import {
   fetchSearchSettings as fetchSearchSettingsCall, saveSearchSettings as saveSearchSettingsCall,
 } from "@/core/search-settings-api";
 import {
-  type CatalogBody, fetchCatalogModel as fetchCatalogModelCall, fetchCatalogPage as fetchCatalogPageCall,
+  type CatalogBody, decideMatch as decideMatchCall, fetchCatalogModel as fetchCatalogModelCall, fetchCatalogPage as fetchCatalogPageCall,
   fetchModelMatches as fetchModelMatchesCall,
 } from "@/core/catalog-api";
 import {
@@ -32,6 +32,13 @@ import {
   changeOwnProduct as changeOwnProductCall, fetchOwnProductCard as fetchOwnProductCardCall,
   fetchOwnProductsPage as fetchOwnProductsPageCall, type OwnProductChange, type OwnProductsQuery,
 } from "@/core/assortment-api";
+import {
+  type AddHow, addToComparison as addToComparisonCall, changeComparison as changeComparisonCall, changeComparisonItem as changeComparisonItemCall,
+  changeComparisonOffer as changeComparisonOfferCall, type ComparisonChange,
+  createComparison as createComparisonCall, fetchComparison as fetchComparisonCall, fetchComparisons as fetchComparisonsCall,
+  fetchCollection as fetchCollectionCall, removeFromComparison as removeFromComparisonCall, startCollection as startCollectionCall,
+  stopCollection as stopCollectionCall,
+} from "@/core/comparisons-api";
 import {
   type CreatedLink, createInvite as createInviteCall, createReset as createResetCall, fetchUsers as fetchUsersCall,
   type LinkKind, setUserActive as setUserActiveCall,
@@ -174,6 +181,8 @@ export const fetchCatalogModel = (modelId: number, signal: AbortSignal) =>
   guarded(() => fetchCatalogModelCall(modelId, signal));
 export const fetchModelMatches = (modelId: number, signal: AbortSignal) =>
   guarded(() => fetchModelMatchesCall(modelId, signal));
+export const decideMatch = (modelId: number, matchedModelId: number, isSame: boolean) =>
+  guarded(() => decideMatchCall(modelId, matchedModelId, isSame));
 export const fetchProductPrices = (modelId: number, signal: AbortSignal, shown?: ProductPrices | null) =>
   guarded(() => fetchProductPricesCall(modelId, signal, shown));
 // Each new collection visits the competitor's site: the screen sends it once and never retries it
@@ -192,6 +201,21 @@ export const fetchOwnProductsPage = (query: OwnProductsQuery, signal: AbortSigna
   guarded(() => fetchOwnProductsPageCall(query, signal));
 export const fetchOwnProductCard = (id: number, signal: AbortSignal) => guarded(() => fetchOwnProductCardCall(id, signal));
 export const changeOwnProduct = (id: number, change: OwnProductChange) => guarded(() => changeOwnProductCall(id, change));
+export const fetchComparisons = (signal: AbortSignal) => guarded(() => fetchComparisonsCall(false, signal));
+export const fetchAllComparisons = (signal: AbortSignal) => guarded(() => fetchComparisonsCall(true, signal));
+export const createComparison = (name: string) => guarded(() => createComparisonCall(name));
+export const fetchComparison = (id: number, signal: AbortSignal) => guarded(() => fetchComparisonCall(id, signal));
+export const changeComparison = (id: number, change: ComparisonChange) => guarded(() => changeComparisonCall(id, change));
+export const addToComparison = (id: number, modelId: number, how: AddHow) => guarded(() => addToComparisonCall(id, modelId, how));
+export const changeComparisonItem = (id: number, modelId: number, isPaired: boolean) =>
+  guarded(() => changeComparisonItemCall(id, modelId, isPaired));
+export const changeComparisonOffer = (id: number, modelId: number, offerModelId: number, isShown: boolean) =>
+  guarded(() => changeComparisonOfferCall(id, modelId, offerModelId, isShown));
+export const removeFromComparison = (id: number, modelId: number) => guarded(() => removeFromComparisonCall(id, modelId));
+export const fetchCollection = (id: number, signal: AbortSignal) => guarded(() => fetchCollectionCall(id, signal));
+// Each page of it visits its site and cannot be called back: never retried by the screen
+export const startCollection = (id: number) => guarded(() => startCollectionCall(id));
+export const stopCollection = (id: number) => guarded(() => stopCollectionCall(id));
 export const fetchSearchOptions = (signal: AbortSignal) => guarded(() => fetchOptionsCall(signal));
 // Each search is paid: the screen sends it once and never retries it
 export const search = (body: SearchBody) => guarded(() => checkedSearch(searchCall(body)));

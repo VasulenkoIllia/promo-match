@@ -335,6 +335,30 @@ describe("the service", () => {
     expect(client.collection).not.toHaveBeenCalled();
   });
 
+  it("are given up with no service in the env any more, rather than kept open for ever", async () => {
+    const { service, client, db, orders } = setUp();
+    client.order.mockRejectedValue(new CollectionUnavailable("fetch failed"));
+    await service.order(7, BODY);
+    await new PriceOrders(db, undefined, log, () => START_MS + 11 * MINUTE_MS).advanceAll();
+    expect(orders[0]).toMatchObject({ errorCode: "source_disabled" });
+  });
+
+  it("tells the comparisons' queue what the last read of an order met", async () => {
+    const { service, client, later } = setUp();
+    await service.order(7, BODY);
+    expect(service.troubleOf(1)).toBeNull();
+    client.collection.mockRejectedValueOnce(new CollectionUnavailable("fetch failed")).mockRejectedValueOnce(new CollectionRefused("unauthorized", "401"));
+    later();
+    await service.advanceAll();
+    expect(service.troubleOf(1)).toBe("silent");
+    later();
+    await service.advanceAll();
+    expect(service.troubleOf(1)).toBe("refused");
+    later();
+    await service.advanceAll();
+    expect(service.troubleOf(1)).toBeNull();
+  });
+
   it("takes the other orders further when one cannot be kept", async () => {
     const { service, db } = setUp();
     const open = [1, 2].map((id) => ({

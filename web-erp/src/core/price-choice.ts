@@ -40,7 +40,7 @@ export function withPrint(choice: PriceChoice, form: PriceForm, name: string, is
 
 // null: something in it is not a quantity. A space inside a number is refused rather than guessed: "1 500" is one
 // quantity or two
-function ownQuantities(own: string): number[] | null {
+export function ownQuantities(own: string): number[] | null {
   const parts = own.split(/[,;]/).map((part) => part.trim()).filter((part) => part !== "");
   const numbers = parts.map((part) => (WHOLE_NUMBER.test(part) ? Number(part) : 0));
   return numbers.every((number) => number >= 1 && number <= MAX_QUANTITY) ? [...new Set(numbers)] : null;

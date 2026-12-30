@@ -18,6 +18,8 @@ const OwnProductsPage = lazyWithPreload(() => import("@/pages/OwnProductsPage").
 const SuppliersPage = lazyWithPreload(() => import("@/pages/SuppliersPage").then((m) => m.SuppliersPage));
 const SupplierPage = lazyWithPreload(() => import("@/pages/SupplierPage").then((m) => m.SupplierPage));
 const CatalogPage = lazyWithPreload(() => import("@/pages/CatalogPage").then((m) => m.CatalogPage));
+const ComparisonsPage = lazyWithPreload(() => import("@/pages/ComparisonsPage").then((m) => m.ComparisonsPage));
+const ComparisonPage = lazyWithPreload(() => import("@/pages/ComparisonPage").then((m) => m.ComparisonPage));
 const UsersPage = lazyWithPreload(() => import("@/pages/UsersPage").then((m) => m.UsersPage));
 const SearchSettingsPage = lazyWithPreload(() => import("@/pages/SearchSettingsPage").then((m) => m.SearchSettingsPage));
 const CostsPage = lazyWithPreload(() => import("@/pages/CostsPage").then((m) => m.CostsPage));
@@ -109,6 +111,9 @@ const router = createBrowserRouter(
           { index: true, element: null },
           { path: PATHS.ownProducts, element: <OwnProductsPage /> },
           { path: PATHS.catalog, element: <CatalogPage /> },
+          // For every signed-in role (decision of the owner 2026-12-29)
+          { path: PATHS.comparisons, element: <ComparisonsPage /> },
+          { path: `${PATHS.comparisons}/:comparisonId`, element: <ComparisonPage /> },
           { path: PATHS.suppliers, element: <SuppliersPage /> },
           // A manager sees the card too, its settings without the save (decision 2026-11-29)
           { path: `${PATHS.suppliers}/:code`, element: <SupplierPage /> },

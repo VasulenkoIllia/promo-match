@@ -23,6 +23,8 @@ select line from (
     ('source_category', (select count(*) from source_category)),
     ('own_product', (select count(*) from own_product)),
     ('own_product_link', (select count(*) from own_product_link)),
+    ('price_comparison', (select count(*) from price_comparison)),
+    ('price_comparison_item', (select count(*) from price_comparison_item)),
     ('query_reading', (select count(*) from query_reading)),
     ('app_user', (select count(*) from app_user)),
     ('user_session', (select count(*) from user_session)),
@@ -31,6 +33,8 @@ select line from (
     ('search_journal', (select count(*) from search_journal)),
     ('search_settings', (select count(*) from search_settings)),
     ('competitor_match', (select count(*) from competitor_match)),
+    ('competitor_match_decision', (select count(*) from competitor_match_decision)),
+    ('price_comparison_offer', (select count(*) from price_comparison_offer)),
     ('model_category', (select count(*) from model_category)),
     ('text_translation', (select count(*) from text_translation))
   ) as t (name, n)

@@ -87,9 +87,11 @@
     },
     "matches": {
       "competitors": "At competitors",
-      "competitorsHint": "Found by the supplier's code or by the EAN on a competitor's page. A competitor's price has its own terms, so compare with that in mind.",
+      "competitorsHint": "Found by the supplier's code or the EAN on a competitor's page, or paired by hand. A competitor's price has its own terms, so compare with that in mind.",
+      "competitorsNone": "This product was not found at competitors.",
       "suppliers": "This product at the supplier",
-      "suppliersHint": "Found by the supplier's code or by the EAN on a competitor's page.",
+      "suppliersHint": "Found by the supplier's code or the EAN on a competitor's page, or paired by hand.",
+      "suppliersNone": "No supplier of this product was found.",
       "loading": "Looking for this product at competitors...",
       "failed": "I could not read the competitors' products.",
       "noPrice": "No price",
@@ -105,8 +107,44 @@
         "all-in": "with printing, setup and delivery, without VAT"
       },
       "collectedAt": "collected {{date}}",
-      "page": "Product page",
-      "pageOf": "Open {{name}} on the {{source}} site"
+      "card": "Product card",
+      "cardOf": "Product card: {{name}}, {{source}}",
+      "page": "On the competitor's site",
+      "pageOf": "Open {{name}} on the {{source}} site",
+      "manual": "By hand",
+      "notSame": "Not the same",
+      "notSameOf": "Not the same product: {{name}}, {{source}}, {{code}}",
+      "takenOff": "Pair removed: {{name}}.",
+      "added": "Pair added: {{name}}.",
+      "removed": "Removed pairs",
+      "removedHint": "These are marked as another product: they are shown nowhere, and the nightly import does not bring them back.",
+      "putBack": "Put back",
+      "putBackOf": "Put back the pair: {{name}}, {{source}}, {{code}}"
+    },
+    "pair": {
+      "open": "Add a pair",
+      "openOf": "Add a pair to {{name}}",
+      "hint": "Find the same product. The pair works for everyone: in the price comparison, the cards, the search and Our range.",
+      "textHint": {
+        "competitors": "Up to {{max, number}} words. Each has to be in the code, the SKU or the name on the competitor's site; the names there are in German.",
+        "suppliers": "Up to {{max, number}} words. Each has to be in the supplier's code, SKU or name; the names are in German or English."
+      },
+      "source": {
+        "competitors": "Competitor",
+        "suppliers": "Supplier"
+      },
+      "allSources": "All",
+      "sourcesFailed": "I could not read the list, so I search in all of them.",
+      "find": "Find",
+      "finding": "Searching...",
+      "cancel": "Cancel",
+      "list": "Products found",
+      "found": "Found: {{total}}",
+      "first": "Showing the first {{shown}} of {{total}}. Add a word to narrow them down.",
+      "none": "I found nothing. Try another word or a code.",
+      "same": "Same product",
+      "sameOf": "Same product: {{name}}, {{source}}, {{code}}",
+      "already": "Already paired"
     },
     "prices": {
       "title": "Prices from the site on request",
@@ -247,7 +285,11 @@
       "400": "The server did not accept the filters. Check the fields and try again.",
       "429": "Too many catalogue pages in a minute. Wait a little and try again.",
       "504": "The catalogue page took too long to read. Narrow the filters or try again.",
-      "modelGone": "There is no such model in the catalogue. Close the card and refresh the list."
+      "modelGone": "There is no such model in the catalogue. Close the card and refresh the list.",
+      "pair": {
+        "404": "One of the two products is no longer on sale. Refresh the page.",
+        "409": "The product already has 20 pairs, and that is the most. Remove a wrong one first."
+      }
     }
   }
 }

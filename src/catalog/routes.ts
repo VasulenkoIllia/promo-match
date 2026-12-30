@@ -4,12 +4,18 @@
 //                                        category not known, more than 5 words, a price range upside down;
 //                                        429 past 60 pages a minute for one user, 504 for a read past 4 s
 //   GET  /api/catalog/models/:modelId    one model's card; 404 for none
-//   GET  /api/catalog/models/:modelId/matches  { competitors, suppliers }: the products matched by code or EAN with a
-//                                        supplier's model or a competitor's product (stage 8), empty lists for none
+//   GET  /api/catalog/models/:modelId/matches  { competitors, suppliers, removed }: the products matched by code, EAN or
+//                                        hand with a supplier's model or a competitor's product (stage 8), and those a
+//                                        person took off; empty lists for none
+//   PUT  /api/catalog/models/:modelId/matches/:matchedModelId  { isSame }: a person's word that the two are the same
+//                                        product or are not (owner's decisions 2026-12-30), then the matches as above;
+//                                        400 unless one is a competitor's and the other a supplier's, 404 for one not
+//                                        there or off sale, 409 for one with 20 pairs
 // Behind the login, registered in the signed-in scope of src/app.ts: both roles. No paid call and no vectors.
 import type { FastifyInstance } from "fastify";
 import { RateLimiter } from "../auth/rate-limit.js";
 import { signedInUser } from "../auth/routes.js";
+import { MatchesFull, MatchInputError, MatchNotFound } from "../competitors/match-errors.js";
 import { SearchInputError, SearchTimedOut } from "../search/errors.js";
 import { type CatalogBody, catalogBodySchema, parseCatalogBody } from "./request.js";
 import type { CatalogService } from "./store.js";
@@ -25,8 +31,25 @@ interface ModelParams {
   modelId: number;
 }
 
-const modelParamsSchema = {
-  type: "object", required: ["modelId"], properties: { modelId: { type: "integer", minimum: 1, maximum: 2_147_483_647 } },
+interface PairParams extends ModelParams {
+  matchedModelId: number;
+}
+
+interface DecisionBody {
+  isSame: boolean;
+}
+
+const ID = { type: "integer", minimum: 1, maximum: 2_147_483_647 } as const;
+
+const modelParamsSchema = { type: "object", required: ["modelId"], properties: { modelId: ID } } as const;
+
+const pairParamsSchema = {
+  type: "object", required: ["modelId", "matchedModelId"], properties: { modelId: ID, matchedModelId: ID },
+} as const;
+
+// enum without type: a null or a "false" is refused, not coerced to a word that takes the pair off for everyone
+const decisionBodySchema = {
+  type: "object", additionalProperties: false, required: ["isSame"], properties: { isSame: { enum: [true, false] } },
 } as const;
 
 export function registerCatalogRoutes(app: FastifyInstance, service: CatalogService,
@@ -62,4 +85,18 @@ export function registerCatalogRoutes(app: FastifyInstance, service: CatalogServ
   app.get<{ Params: ModelParams }>("/api/catalog/models/:modelId/matches", {
     schema: { params: modelParamsSchema },
   }, async (request) => service.matches(request.params.modelId));
+
+  app.put<{ Params: PairParams; Body: DecisionBody }>("/api/catalog/models/:modelId/matches/:matchedModelId", {
+    schema: { params: pairParamsSchema, body: decisionBodySchema },
+  }, async (request, reply) => {
+    const { modelId, matchedModelId } = request.params;
+    try {
+      return await service.decide(modelId, matchedModelId, request.body.isSame);
+    } catch (error) {
+      if (error instanceof MatchInputError) return reply.code(400).send({ error: error.message });
+      if (error instanceof MatchNotFound) return reply.code(404).send({ error: error.message });
+      if (error instanceof MatchesFull) return reply.code(409).send({ error: error.message });
+      throw error;
+    }
+  });
 }

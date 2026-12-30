@@ -101,8 +101,8 @@ export function fetchCatalogModel(modelId: number, signal: AbortSignal): Promise
   return call<CatalogModel>(`/api/catalog/models/${modelId}`, {}, CATALOG_TIMEOUT_MS, ["photos", "variants"], signal);
 }
 
-// The products matched by code or EAN (src/catalog/matches.ts): a supplier's model has the competitors' offers, a competitor's
-// product the suppliers' models
+// The products matched by code, EAN or hand (src/catalog/matches.ts): a supplier's model has the competitors' offers, a
+// competitor's product the suppliers' models
 export interface MatchedModel {
   modelId: number;
   source: { code: string; name: string };
@@ -110,7 +110,12 @@ export interface MatchedModel {
   name: string | null;
 }
 
-export interface CompetitorOffer extends MatchedModel {
+export interface PairedModel extends MatchedModel {
+  // A person put the pair: neither the code nor the EAN on the competitor's page gives it
+  isManual: boolean;
+}
+
+export interface CompetitorOffer extends PairedModel {
   pageUrl: string | null;
   price: Price | null;
   priceTerms: PriceTerms | null;
@@ -120,9 +125,20 @@ export interface CompetitorOffer extends MatchedModel {
 
 export interface ModelMatches {
   competitors: CompetitorOffer[];
-  suppliers: MatchedModel[];
+  suppliers: PairedModel[];
+  // Of either side: the pairs a person took off, the last one first
+  removed: MatchedModel[];
 }
 
+const MATCH_LISTS = ["competitors", "suppliers", "removed"];
+
 export function fetchModelMatches(modelId: number, signal: AbortSignal): Promise<ModelMatches> {
-  return call<ModelMatches>(`/api/catalog/models/${modelId}/matches`, {}, CATALOG_TIMEOUT_MS, ["competitors", "suppliers"], signal);
+  return call<ModelMatches>(`/api/catalog/models/${modelId}/matches`, {}, CATALOG_TIMEOUT_MS, MATCH_LISTS, signal);
+}
+
+// A person's word that the two are the same product, or are not, for everyone; the matches of the first after it
+export function decideMatch(modelId: number, matchedModelId: number, isSame: boolean): Promise<ModelMatches> {
+  return call<ModelMatches>(`/api/catalog/models/${modelId}/matches/${matchedModelId}`, {
+    method: "PUT", headers: JSON_HEADERS, body: JSON.stringify({ isSame }),
+  }, CATALOG_TIMEOUT_MS, MATCH_LISTS);
 }

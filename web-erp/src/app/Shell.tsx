@@ -21,11 +21,14 @@ export const PATHS = {
   search: "/",
   catalog: "/catalog",
   ownProducts: "/own-products",
+  comparisons: "/comparisons",
   suppliers: "/suppliers",
   users: "/users",
   searchSettings: "/search-settings",
   costs: "/costs",
 } as const;
+
+export const comparisonPath = (id: number): string => `${PATHS.comparisons}/${id}`;
 
 type PageId = keyof typeof PATHS;
 type Translate = TFunction<"app">;
@@ -47,6 +50,7 @@ function navOf(role: Role, t: Translate, ownCount: number | undefined): NavGroup
         id: "ownProducts", label: t("nav.ownProducts"), shortLabel: t("nav.ownProductsShort"), href: PATHS.ownProducts,
         icon: MODULE_ICONS.F1, badge: ownCount, mobile: true,
       },
+      { id: "comparisons", label: t("nav.comparisons"), href: PATHS.comparisons, icon: MODULE_ICONS.LC12 },
       { id: "suppliers", label: t("nav.suppliers"), shortLabel: t("nav.suppliersShort"), href: PATHS.suppliers, icon: MODULE_ICONS.F4, mobile: true },
     ],
   };

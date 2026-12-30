@@ -147,8 +147,8 @@ export function LinkedRow({ productId, item, onChanged }: LinkedRowProps) {
   );
 }
 
-// A competitor's product matched by code or EAN with one of the product's models: linked in one click with the type the server
-// suggests
+// A competitor's product matched by code, EAN or hand with one of the product's models: linked in one click with the type the
+// server suggests
 export function SuggestionRow({ productId, item, onChanged }: { productId: number; item: SuggestedItem; onChanged: () => Promise<void> }) {
   const words = useWords();
   const { t } = words;

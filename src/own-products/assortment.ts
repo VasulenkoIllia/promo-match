@@ -1,6 +1,6 @@
 // «Наш склад», stage 9 (docs/integrations.md; owner's decision 2026-12-02): a page of own products with their cover and
 // counts of links, and one product's card with its linked models as the catalogue shows them, side by side with the
-// competitors' products matched by code or EAN with its suppliers' models and not linked yet. Purchase prices beside the
+// competitors' products matched by code, EAN or hand with its suppliers' models and not linked yet. Purchase prices beside the
 // competitors' prices of other terms, never a verdict (decision 2026-11-30).
 import { Prisma, type PrismaClient } from "../generated/prisma/client.js";
 import type { OwnProductLinkType } from "../generated/prisma/enums.js";
@@ -57,7 +57,7 @@ export interface LinkedItem extends CatalogItem, OfferFacts {
 export interface SuggestedItem extends CatalogItem, OfferFacts {
   // «same» when one of the product's «same» models is what the competitor sells, «analog» else
   type: OwnProductLinkType;
-  // The product's models the competitor's page names
+  // The product's models the competitor's product is paired with
   forModelIds: number[];
 }
 

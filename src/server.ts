@@ -23,6 +23,8 @@ import { createOwnProductsService } from "./own-products/store.js";
 import { createArchivePhotos } from "./photos/archive.js";
 import { createImageServerPhotos } from "./photos/image-server.js";
 import { createMakitoPhotos, type SupplierPhotos } from "./photos/proxy.js";
+import { PriceCollections } from "./price-comparisons/collection.js";
+import { createPriceComparisonsService } from "./price-comparisons/store.js";
 import { createSearchJournal } from "./search/journal.js";
 import { journalWriter, pruneSearchJournal, scheduleJournalPrune } from "./search/journal-store.js";
 import { FeatureChecker } from "./search/feature-check.js";
@@ -121,6 +123,7 @@ export async function startServer(): Promise<void> {
     error: (fields, message) => app.log.error(fields, message),
   };
   const competitorPrices = new PriceOrders(prisma, "collector" in collections ? collections.collector : undefined, priceLog);
+  const priceCollections = new PriceCollections(prisma, competitorPrices, priceLog, () => priceTimer.runNow());
   // Read once: a broken AI_COST_MARKUP stops the start, before any search is paid for
   const markup = aiCostMarkup();
   const app = buildApp({
@@ -136,6 +139,8 @@ export async function startServer(): Promise<void> {
     costs: createCostsService(prisma, SCHEDULE_TIME_ZONE),
     searchSettings: createSearchSettingsService(prisma),
     ownProducts: createOwnProductsService(prisma),
+    priceComparisons: createPriceComparisonsService(prisma, priceLog, competitorPrices),
+    priceCollections,
     grades: createGradesService(prisma),
     suppliers: createSuppliersService(prisma, supplierSettings),
     supplierSettings,
@@ -159,7 +164,17 @@ export async function startServer(): Promise<void> {
   }
   if ("offReason" in collections) app.log.warn(`competitor prices on request off: ${collections.offReason}`);
   else void logCollectedSources(prisma, priceLog);
-  const priceTimer = startPriceTimer(competitorPrices, priceLog);
+  // The open orders first: those that end make room for the comparisons' next pages
+  const priceTimer = startPriceTimer({
+    async advanceAll(signal) {
+      await competitorPrices.advanceAll(signal);
+      try {
+        await priceCollections.step(signal);
+      } catch (error) {
+        if (!signal?.aborted) priceLog.error({ err: error }, "price comparisons: the queue was not taken further");
+      }
+    },
+  }, priceLog);
   // Before the requests under way are waited for: a call to a collection service that hangs would outlast the shutdown.
   // The order goes on there, and the next start reads it
   app.addHook("preClose", () => {

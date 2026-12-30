@@ -1,4 +1,4 @@
-import { type ReactNode, useCallback, useMemo, useState } from "react";
+import { type ReactNode, type RefObject, useCallback, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { LoadingFallback } from "@/components/erp/page-state";
 import { PhotoGallery } from "@/components/erp/photo-gallery";
@@ -13,7 +13,9 @@ import { errorTextFor } from "@/core/text";
 import { useWords, type Words } from "@/core/words";
 import { fetchCatalogModel } from "@/app/api";
 import { ErrorNote } from "@/app/ErrorNote";
+import { useFinalFocus } from "@/app/use-final-focus";
 import { useLoad } from "@/app/use-load";
+import { AddToComparison } from "@/comparisons/AddToComparison";
 import { variantColumns } from "@/search/variant-columns";
 import { CatalogModelLinks } from "./CatalogModelLinks";
 import { CompetitorBadge, galleryPhoto } from "./CatalogItemCard";
@@ -58,7 +60,18 @@ function Facts({ model }: { model: CatalogModel }) {
   );
 }
 
-function ModelCard({ model, hrefOf }: { model: CatalogModel; hrefOf?: (modelId: number) => string }) {
+interface CardProps {
+  // The address of the page with another model's card open, for the matched models' links
+  hrefOf?: (modelId: number) => string;
+  // The product, or its supplier's model, was added to this comparison
+  onAdded?: (comparisonId: number) => void;
+  // The card was opened to put a pair by hand
+  isPairing?: boolean;
+  // A pair of the product was put or taken off
+  onPaired?: () => void;
+}
+
+function ModelCard({ model, hrefOf, onAdded, isPairing, onPaired }: CardProps & { model: CatalogModel }) {
   const words = useWords();
   const { t } = words;
   const columns = useMemo(() => variantColumns(words), [words]);
@@ -94,9 +107,15 @@ function ModelCard({ model, hrefOf }: { model: CatalogModel; hrefOf?: (modelId: 
             </a>
           ) : null}
         </div>
+        <AddToComparison modelId={model.modelId} modelName={name} onAdded={onAdded} />
         <CatalogModelLinks modelId={model.modelId} modelName={name} />
         {isCompetitor ? <CollectedPrices modelId={model.modelId} name={name} /> : null}
-        <ModelMatches modelId={model.modelId} hrefOf={hrefOf} />
+        <ModelMatches
+          model={{ modelId: model.modelId, name, kind: model.source.kind, isActive: model.isActive }}
+          hrefOf={hrefOf}
+          isPairing={isPairing}
+          onPaired={onPaired}
+        />
         <section className="space-y-2">
           <h3 className="font-medium">{t("catalog.model.facts")}</h3>
           <Facts model={model} />
@@ -122,11 +141,11 @@ function ModelCard({ model, hrefOf }: { model: CatalogModel; hrefOf?: (modelId: 
   );
 }
 
-function ModelBody({ modelId, hrefOf }: { modelId: number; hrefOf?: (modelId: number) => string }) {
+function ModelBody({ modelId, ...card }: CardProps & { modelId: number }) {
   const { t } = useTranslation();
   const load = useCallback((signal: AbortSignal) => fetchCatalogModel(modelId, signal), [modelId]);
   const { state, reload } = useLoad(load);
-  if (state.kind === "ok") return <ModelCard model={state.value} hrefOf={hrefOf} />;
+  if (state.kind === "ok") return <ModelCard model={state.value} {...card} />;
   return (
     <>
       <SheetHeader className="pr-12">
@@ -144,20 +163,24 @@ function ModelBody({ modelId, hrefOf }: { modelId: number; hrefOf?: (modelId: nu
   );
 }
 
-// The card of the model the address names (decision 2026-11-29): a link opens it, Back and the close button close it
-export function ModelSheet({ modelId, onClose, hrefOf }: {
+interface ModelSheetProps extends CardProps {
   modelId: number | null;
   onClose: () => void;
-  // The address of the catalogue with another model's card open, for the matched models' links
-  hrefOf?: (modelId: number) => string;
-}) {
+  // Where the focus goes on close when the link that opened the card has left the page, as one to a pair just changed may
+  fallbackFocus?: RefObject<HTMLElement | null>;
+}
+
+// The card of the model the address names (decision 2026-11-29): a link opens it, Back and the close button close it
+export function ModelSheet({ modelId, onClose, fallbackFocus, ...card }: ModelSheetProps) {
   // The card stays drawn while the panel slides away
   const [shownId, setShownId] = useState(modelId);
   if (modelId !== null && modelId !== shownId) setShownId(modelId);
+  const isOpen = modelId !== null;
+  const finalFocus = useFinalFocus(isOpen, fallbackFocus);
   return (
-    <Sheet open={modelId !== null} onOpenChange={(isOpen) => { if (!isOpen) onClose(); }}>
-      <SheetContent className="data-[side=right]:w-full data-[side=right]:sm:max-w-2xl">
-        {shownId === null ? null : <ModelBody key={shownId} modelId={shownId} hrefOf={hrefOf} />}
+    <Sheet open={isOpen} onOpenChange={(isNowOpen) => { if (!isNowOpen) onClose(); }}>
+      <SheetContent className="data-[side=right]:w-full data-[side=right]:sm:max-w-2xl" finalFocus={finalFocus}>
+        {shownId === null ? null : <ModelBody key={shownId} modelId={shownId} {...card} />}
       </SheetContent>
     </Sheet>
   );

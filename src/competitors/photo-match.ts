@@ -80,11 +80,12 @@ export function measurementLines(code: string, { measured, paired, byThreshold }
   ];
 }
 
+// Without the pairs put by hand: a person picks a pair by its photo too, so the photo would be measured against itself
 async function readPairs(db: PrismaClient, sourceId: number): Promise<Map<number, Set<number>>> {
   const rows = await db.$queryRaw<{ competitorModelId: number; modelId: number }[]>`
     SELECT cm.competitor_model_id AS "competitorModelId", cm.model_id AS "modelId"
     FROM competitor_match cm JOIN product_model c ON c.id = cm.competitor_model_id
-    WHERE c.source_id = ${sourceId} AND c.is_active`;
+    WHERE c.source_id = ${sourceId} AND c.is_active AND cm.method <> 'manual'`;
   const pairs = new Map<number, Set<number>>();
   for (const { competitorModelId, modelId } of rows) pairs.set(competitorModelId, (pairs.get(competitorModelId) ?? new Set()).add(modelId));
   return pairs;

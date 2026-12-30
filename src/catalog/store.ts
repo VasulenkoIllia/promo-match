@@ -2,6 +2,7 @@
 // filters and a few of its own, and one model's card. A variant filter (stock, price, offer) holds on one variant: a
 // model passes when one of its active variants has the stock, the price and the offer asked for. Prices are purchase
 // prices in the supplier's currency (confidential: never in logs, git or dumps).
+import { decideMatch } from "../competitors/match-decisions.js";
 import { onlineDiscountOf, withOnlinePrice } from "../competitors/online-discount.js";
 import { Prisma, type PrismaClient } from "../generated/prisma/client.js";
 import { thumbUrl } from "../photos/thumbs.js";
@@ -105,6 +106,8 @@ export interface CatalogService {
   model(modelId: number): Promise<CatalogModel | null>;
   // Empty lists for a model with no match, or no such model
   matches(modelId: number): Promise<ModelMatches>;
+  // A person's word on a pair of the model, then its matches; MatchNotFound, MatchInputError, MatchesFull
+  decide(modelId: number, matchedModelId: number, isSame: boolean): Promise<ModelMatches>;
 }
 
 // Of variant v: a primary price in the range and an offer asked for
@@ -357,5 +360,9 @@ export function createCatalogService(db: PrismaClient): CatalogService {
   return {
     page: (query) => readPage(db, query), model: (modelId) => readModel(db, modelId),
     matches: (modelId) => readMatches(db, modelId),
+    async decide(modelId, matchedModelId, isSame) {
+      await decideMatch(db, [modelId, matchedModelId], isSame);
+      return readMatches(db, modelId);
+    },
   };
 }

@@ -13,6 +13,9 @@ export interface Loaded<T> {
   // Reads anew and keeps what is on screen meanwhile, after a change the screen made itself; settles with the read. A
   // failed read puts the error on screen with its retry: the list must not stay as it was before the change unsaid
   refresh: () => Promise<void>;
+  // Reads anew in case something changed elsewhere: a failed read leaves the screen as it was, with all that is open on
+  // it, and settles with false
+  recheck: () => Promise<boolean>;
   // The answer of a save, put on screen at once
   replace: (value: T) => void;
 }
@@ -25,18 +28,26 @@ export function useLoad<T>(load: (signal: AbortSignal) => Promise<T>): Loaded<T>
   // Gone with its page: a change that settles later (a save, a sign-out) starts no read of its own then
   const isGone = useRef(false);
 
-  const refresh = useCallback(async () => {
-    if (isGone.current) return;
+  // false: it failed; a read given up for a newer one or with the page did not
+  const read = useCallback(async (isErrorShown: boolean) => {
+    if (isGone.current) return true;
     reading.current?.abort();
     const controller = new AbortController();
     reading.current = controller;
     try {
       const value = await load(controller.signal);
       if (!controller.signal.aborted) setState({ kind: "ok", value, readAt: Date.now() });
+      return true;
     } catch (error) {
-      if (!controller.signal.aborted) setState(() => ({ kind: "error", error }));
+      if (controller.signal.aborted) return true;
+      if (isErrorShown) setState(() => ({ kind: "error", error }));
+      return false;
     }
   }, [load]);
+  const refresh = useCallback(async () => {
+    await read(true);
+  }, [read]);
+  const recheck = useCallback(() => read(false), [read]);
 
   useEffect(() => {
     isGone.current = false;
@@ -57,5 +68,5 @@ export function useLoad<T>(load: (signal: AbortSignal) => Promise<T>): Loaded<T>
     setState({ kind: "ok", value, readAt: Date.now() });
   }, []);
 
-  return { state, reload, refresh, replace };
+  return { state, reload, refresh, recheck, replace };
 }

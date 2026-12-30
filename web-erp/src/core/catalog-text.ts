@@ -10,6 +10,7 @@ const PRINTS = [
 ] as const;
 // The statuses the catalogue names in words of its own (i18n catalog.errors)
 const CATALOG_STATUSES = [400, 429, 504] as const;
+const PAIR_STATUSES = [404, 409] as const;
 
 export function printNames(words: Words, codes: string[]): string {
   return codes.map((code) => (isOneOf(PRINTS, code) ? words.t(`catalog.prints.${code}`) : code)).join(", ");
@@ -28,4 +29,11 @@ export function catalogErrorText(failure: ApiFailure): ErrorText {
 
 export function catalogModelErrorText(failure: ApiFailure): ErrorText {
   return statusErrorText(failure, (status) => (status === 404 ? ({ t }) => t("catalog.errors.modelGone") : defaultStatusText(status)));
+}
+
+// Of a pair put or taken off by hand
+export function pairErrorText(failure: ApiFailure): ErrorText {
+  return statusErrorText(failure, (status) => (isOneOf(PAIR_STATUSES, status)
+    ? ({ t }) => t(`catalog.errors.pair.${status}`)
+    : defaultStatusText(status)));
 }

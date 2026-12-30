@@ -14,6 +14,15 @@ export const cell = (variant: Record<string, string>, quantity: number, unitPric
   unpriced: unitPrice === null ? { reason, site_text: null } : null,
 });
 
+// A cell whose price names its parts, sums of the whole run: the ones not given are not named by the site
+export const partedCell = (variant: Record<string, string>, quantity: number, unitPrice: string, total: string, parts: object) => ({
+  variant, quantity, unpriced: null,
+  price: {
+    unit_price: unitPrice, total, item_unit_price: null, item_total: null, print_unit_price: null, print_total: null, setup_total: null,
+    shipping_total: null, other_components: [], list_total: null, ...parts,
+  },
+});
+
 const FRONT = "Vorne (40x40mm)";
 
 // Two kinds of printing by two quantities; "Vorne" twice under one colour, as two techniques at one position

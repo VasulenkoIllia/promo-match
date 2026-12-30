@@ -17,20 +17,50 @@ const MAX_CELLS = 30_000;
 // More than one card can show: the same grid would come again, so it is not worth another read
 export class GridTooLarge extends ScraperError {}
 
-interface GridAxis {
+// What the site's word for a choice of printing says; each null where it does not tell, and on an axis of another kind
+export interface PrintFacts {
+  isUnprinted: boolean | null;
+  // 0 without printing
+  colors: number | null;
+  isFullColor: boolean | null;
+  // "pad_print", "engraving"; the service's list only grows
+  method: string | null;
+}
+
+export interface GridVariant {
+  key: string;
+  label: string;
+  print: PrintFacts;
+}
+
+export interface GridAxis {
   key: string;
   // What it is a choice of (print_option, article, material); one of a newer service is shown by its label all the same
   type: string;
+  // The axes of one printing share it (the front, the back); null: the axis is of the product itself
+  group: string | null;
   label: string;
-  // isUnprinted: null where the site's word does not tell, and on an axis of another kind
-  variants: { key: string; label: string; isUnprinted: boolean | null }[];
+  variants: GridVariant[];
 }
 
-interface GridCell {
+// Sums for the whole run; null: the site does not name the part
+export interface CellPrice {
+  unitPrice: string;
+  total: string;
+  goods: string | null;
+  print: string | null;
+  setup: string | null;
+  // 0 where the site says it is free
+  delivery: string | null;
+  // The site's other lines, by its own names
+  others: { label: string; total: string }[];
+}
+
+export interface GridCell {
   // Axis key -> variant key; an axis absent does not apply to the cell (no position without printing)
   variant: Record<string, string>;
   quantity: number;
-  price: { unitPrice: string; total: string } | null;
+  price: CellPrice | null;
   // Why it has no price; a reason this code does not know stays as it came
   reason: string | null;
 }
@@ -38,6 +68,8 @@ interface GridCell {
 export interface PriceGrid {
   currency: string;
   isVatIncluded: boolean;
+  // The site names no setup, and one there is stands in the sum of the printing
+  isSetupInPrint: boolean;
   scope: PriceGridScope;
   quantities: number[];
   axes: GridAxis[];
@@ -83,16 +115,49 @@ function fail(what: string): never {
   throw new ScraperError(`the price grid has ${what}`);
 }
 
+const flagOf = (value: unknown): boolean | null => (typeof value === "boolean" ? value : null);
+
+function printFacts(normalized: unknown): PrintFacts {
+  const facts = isRecord(normalized) ? normalized : {};
+  return {
+    isUnprinted: flagOf(facts.is_unprinted),
+    colors: Number.isInteger(facts.print_colors) ? facts.print_colors as number : null,
+    isFullColor: flagOf(facts.is_full_color),
+    method: isText(facts.method_family) ? facts.method_family : null,
+  };
+}
+
+// A part the site does not name is null, and one that is no sum stops the grid: its price would be shown without it
+function partOf(value: unknown): string | null {
+  if (value === null || value === undefined) return null;
+  return isDecimal(value) ? value : fail("a part of a price that is not a decimal");
+}
+
+function cellPrice(price: Record<string, unknown>): CellPrice {
+  if (!isDecimal(price.unit_price) || !isDecimal(price.total)) return fail("a price that is not decimals");
+  const others = price.other_components ?? [];
+  if (!Array.isArray(others)) return fail("other parts of a price that are not a list");
+  return {
+    unitPrice: price.unit_price, total: price.total,
+    goods: partOf(price.item_total), print: partOf(price.print_total), setup: partOf(price.setup_total),
+    delivery: partOf(price.shipping_total),
+    others: others.map((other: unknown) => (isRecord(other) && isText(other.label) && isDecimal(other.total)
+      ? { label: other.label, total: other.total } : fail("a part of a price without its label or sum"))),
+  };
+}
+
 function gridAxis(value: unknown): GridAxis {
   if (!isRecord(value) || !isText(value.key) || !isText(value.label) || !Array.isArray(value.variants)) {
     return fail("an axis without its key, label or variants");
   }
   const variants = value.variants.map((variant: unknown) => {
     if (!isRecord(variant) || !isText(variant.key) || !isText(variant.label)) return fail("a variant without its key or label");
-    const isUnprinted = isRecord(variant.normalized) ? variant.normalized.is_unprinted : null;
-    return { key: variant.key, label: variant.label, isUnprinted: typeof isUnprinted === "boolean" ? isUnprinted : null };
+    return { key: variant.key, label: variant.label, print: printFacts(variant.normalized) };
   });
-  return { key: value.key, type: isText(value.type) ? value.type : value.key, label: value.label, variants };
+  return {
+    key: value.key, type: isText(value.type) ? value.type : value.key, group: isText(value.group) ? value.group : null,
+    label: value.label, variants,
+  };
 }
 
 function gridCell(value: unknown): GridCell {
@@ -104,8 +169,8 @@ function gridCell(value: unknown): GridCell {
     const reason = isRecord(unpriced) && isText(unpriced.reason) ? unpriced.reason : "unknown";
     return { variant: names, quantity, price: null, reason };
   }
-  if (!isRecord(price) || !isDecimal(price.unit_price) || !isDecimal(price.total)) return fail("a price that is not decimals");
-  return { variant: names, quantity, price: { unitPrice: price.unit_price, total: price.total }, reason: null };
+  if (!isRecord(price)) return fail("a price that is not decimals");
+  return { variant: names, quantity, price: cellPrice(price), reason: null };
 }
 
 function gridScope(value: unknown): PriceGridScope {
@@ -132,6 +197,7 @@ export function priceGrid(value: unknown): PriceGrid {
   return {
     currency: value.currency,
     isVatIncluded: value.vat_included,
+    isSetupInPrint: value.setup_in_print_total === true,
     scope: gridScope(value.scope),
     quantities: quantities.map((each: unknown) => (isRecord(each) && isQuantity(each.quantity) ? each.quantity : fail("a quantity that is not a number"))),
     axes: axes.map(gridAxis),
@@ -167,7 +233,9 @@ function byPlaces(left: number[], right: number[]): number {
 
 function tableCell({ price, quantity, reason }: GridCell, onlinePercent: number | null): PriceTableCell {
   if (price === null) return { reason: reason ?? "unknown" };
-  return onlinePercent === null ? price : { ...price, online: onlineRun(price.total, quantity, onlinePercent) };
+  // The two sums the card shows: the parts of thousands of cells would triple its answer
+  const { unitPrice, total } = price;
+  return onlinePercent === null ? { unitPrice, total } : { unitPrice, total, online: onlineRun(total, quantity, onlinePercent) };
 }
 
 interface GridRow {

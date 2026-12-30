@@ -7,6 +7,8 @@ import type { PriceLog, PriceOrdersService } from "./price-orders.js";
 export const ADVANCE_EVERY_MS = 30_000;
 
 export interface PriceTimer {
+  // Does not wait for the next run: an order was just asked for. One still going is not doubled, and the next is due soon
+  runNow(): void;
   // Ends the timer and waits for a run still going, so the database is not closed under it
   stop(): Promise<void>;
 }
@@ -16,15 +18,18 @@ export function startPriceTimer(orders: Pick<PriceOrdersService, "advanceAll">, 
   everyMs = ADVANCE_EVERY_MS): PriceTimer {
   const stopping = new AbortController();
   let running: Promise<void> | undefined;
-  const timer = setInterval(() => {
+  const runNow = () => {
+    if (stopping.signal.aborted) return;
     running ??= orders.advanceAll(stopping.signal).catch((error: unknown) => {
       if (!stopping.signal.aborted) log.error({ err: error }, "competitor prices: the open orders were not read");
     }).finally(() => {
       running = undefined;
     });
-  }, everyMs);
+  };
+  const timer = setInterval(runNow, everyMs);
   timer.unref();
   return {
+    runNow,
     async stop() {
       clearInterval(timer);
       stopping.abort();

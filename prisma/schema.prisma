@@ -245,10 +245,15 @@ model ProductModel {
   // As a competitor's product: the suppliers' models it sells; as a supplier's model: the competitors' products
   supplierMatches   CompetitorMatch[] @relation("competitor_match_competitor")
   competitorMatches CompetitorMatch[] @relation("competitor_match_model")
+  supplierMatchDecisions   CompetitorMatchDecision[] @relation("competitor_match_decision_competitor")
+  competitorMatchDecisions CompetitorMatchDecision[] @relation("competitor_match_decision_model")
   sharedCategory    ModelCategory?
   // As a competitor's product: the prices collected on request
   priceOrders       CompetitorPriceOrder[]
   priceSnapshots    CompetitorPriceSnapshot[]
+  comparisonItems   PriceComparisonItem[]
+  comparisonOffers  PriceComparisonOffer[]
+  collectionItems   PriceCollectionItem[]
 
   // The search's index of active models by source and English path (migration search_index_product_model_category)
   // and the code search's lower(code) (migration code_index_model) are on expressions, which Prisma does not model
@@ -478,12 +483,14 @@ enum MatchMethod {
   code
   // By the EAN of a variant, for a product no code paired (src/competitors/match.ts)
   ean
+  // By a person's word alone (CompetitorMatchDecision): neither its code nor its EAN gives the pair
+  manual
 
   @@map("match_method")
 }
 
-// A competitor's product and a supplier's model it sells, both rows of product_model. The import of the competitor
-// rewrites its pairs of a method after each run (src/competitors/match.ts).
+// A competitor's product and a supplier's model it sells, both rows of product_model. Derived: the import of the
+// competitor brings its pairs to what its pages and the people's decisions say after each run (src/competitors/match.ts).
 model CompetitorMatch {
   competitorModelId Int         @map("competitor_model_id")
   modelId           Int         @map("model_id")
@@ -496,6 +503,24 @@ model CompetitorMatch {
   @@id([competitorModelId, modelId])
   @@index([modelId])
   @@map("competitor_match")
+}
+
+// A person's last word on a pair (owner's decisions 2026-12-29 and 2026-12-30, src/competitors/match-decisions.ts): the
+// same product, or not. Apart from competitor_match, which every import rewrites: a pair put by hand stays, and a wrong
+// one taken off does not come back. Who said it is not kept.
+model CompetitorMatchDecision {
+  competitorModelId Int      @map("competitor_model_id")
+  modelId           Int      @map("model_id")
+  // false: not the same product, whatever the code or the EAN says
+  isSame            Boolean  @map("is_same")
+  decidedAt         DateTime @default(now()) @map("decided_at") @db.Timestamptz
+
+  competitorModel ProductModel @relation("competitor_match_decision_competitor", fields: [competitorModelId], references: [id], onDelete: Restrict)
+  model           ProductModel @relation("competitor_match_decision_model", fields: [modelId], references: [id], onDelete: Restrict)
+
+  @@id([competitorModelId, modelId])
+  @@index([modelId])
+  @@map("competitor_match_decision")
 }
 
 // A collection of a competitor's product prices a user asked for (owner's decision 2026-12-23, docs/integrations.md,
@@ -525,6 +550,7 @@ model CompetitorPriceOrder {
 
   model    ProductModel             @relation(fields: [modelId], references: [id])
   snapshot CompetitorPriceSnapshot? @relation(fields: [snapshotId], references: [id], onDelete: Restrict)
+  collectionItem PriceCollectionItem?
 
   @@index([modelId, createdAt])
   @@index([snapshotId])
@@ -622,6 +648,126 @@ model OwnProductLink {
   @@id([ownProductId, modelId])
   @@index([modelId])
   @@map("own_product_link")
+}
+
+// What a comparison's prices are of (src/price-comparisons/printing.ts says which of a site's own names is which)
+enum ComparisonPrinting {
+  none
+  one_color
+  full_color
+  engraving
+
+  @@map("comparison_printing")
+}
+
+// A comparison of prices a user put together (docs/integrations.md, «Порівняння цін»; owner's decisions 2026-12-29):
+// up to 25 products (src/price-comparisons/store.ts), our purchase price beside the competitors' for the same quantity.
+// Every price is read when the comparison is opened, none is kept here. Who made it is not kept: a login here would be a
+// new kind of personal data. CHECK constraints of migration price_comparisons, which Prisma does not model: 1 to 5
+// quantities, each from a piece up.
+model PriceComparison {
+  id          Int      @id @default(autoincrement())
+  name        String
+  // The run sizes the prices are compared for, ascending
+  quantities  Int[]
+  // The codes of the competitors shown (src/competitors/supplier-codes.ts); empty: every one
+  competitors String[] @default([])
+  // The printing the competitors' prices are shown with, one for the whole comparison
+  printing    ComparisonPrinting @default(none)
+  // Off the list, back by a change; a comparison is never deleted: the orders of stage 10 start from one
+  isArchived  Boolean  @default(false) @map("is_archived")
+  createdAt   DateTime @default(now()) @map("created_at") @db.Timestamptz
+  // Its settings or its products last changed
+  updatedAt   DateTime @default(now()) @updatedAt @map("updated_at") @db.Timestamptz
+
+  items PriceComparisonItem[]
+  collections PriceCollectionRun[]
+
+  @@map("price_comparison")
+}
+
+// A product of a comparison, any supplier's or competitor's: a row of its own. Which competitors sell a paired one is read
+// from competitor_match each time, so a new pair shows without a change here.
+model PriceComparisonItem {
+  comparisonId Int      @map("comparison_id")
+  modelId      Int      @map("model_id")
+  // Shown with the same product at the competitors and its supplier, by the pairs; false: the product alone, with what
+  // people put beside it here (owner's decision 2026-12-30)
+  isPaired     Boolean  @default(true) @map("is_paired")
+  createdAt    DateTime @default(now()) @map("created_at") @db.Timestamptz
+
+  comparison PriceComparison @relation(fields: [comparisonId], references: [id], onDelete: Restrict)
+  model      ProductModel    @relation(fields: [modelId], references: [id], onDelete: Restrict)
+  offers     PriceComparisonOffer[]
+
+  @@id([comparisonId, modelId])
+  @@index([modelId])
+  @@map("price_comparison_item")
+}
+
+// What people changed among the competitors' products beside one of a comparison, in this comparison alone (owner's
+// decision 2026-12-30): one put there with no pair, or one a pair gives taken off. The last word on each; who said it is
+// not kept.
+model PriceComparisonOffer {
+  comparisonId Int      @map("comparison_id")
+  // The comparison's product
+  itemModelId  Int      @map("item_model_id")
+  // The competitor's
+  modelId      Int      @map("model_id")
+  isShown      Boolean  @map("is_shown")
+  decidedAt    DateTime @default(now()) @map("decided_at") @db.Timestamptz
+
+  // Cascade: they mean nothing without their product, and an earlier image, after a rollback, removes it knowing none
+  item  PriceComparisonItem @relation(fields: [comparisonId, itemModelId], references: [comparisonId, modelId], onDelete: Cascade)
+  model ProductModel        @relation(fields: [modelId], references: [id], onDelete: Restrict)
+
+  @@id([comparisonId, itemModelId, modelId])
+  @@index([modelId])
+  @@map("price_comparison_offer")
+}
+
+// «Зібрати всі ціни» of a comparison (stage 3, docs/integrations.md, «Збір для порівняння»; owner's decisions 2026-12-30):
+// the app's own queue before the collection service, which takes so many orders at a time and gives up on none. Who
+// started it is not kept.
+model PriceCollectionRun {
+  id           Int       @id @default(autoincrement())
+  comparisonId Int       @map("comparison_id")
+  // The comparison's when it was started: what every page is asked for
+  quantities   Int[]
+  createdAt    DateTime  @default(now()) @map("created_at") @db.Timestamptz
+  // What was not ordered by then never will be; the orders already made go on to their end
+  stoppedAt    DateTime? @map("stopped_at") @db.Timestamptz
+  // Nothing of it waits or is being collected any more. One run a comparison neither stopped nor finished: a partial
+  // unique index of migration price_collection_runs, which Prisma does not model
+  finishedAt   DateTime? @map("finished_at") @db.Timestamptz
+
+  comparison PriceComparison       @relation(fields: [comparisonId], references: [id], onDelete: Restrict)
+  items      PriceCollectionItem[]
+
+  @@index([comparisonId, id])
+  @@map("price_collection_run")
+}
+
+// A competitor's page of a run, taken in the order of unansweredOrders and id
+model PriceCollectionItem {
+  id               Int     @id @default(autoincrement())
+  runId            Int     @map("run_id")
+  // The competitor's product
+  modelId          Int     @map("model_id")
+  // Its order, whose end is the item's; null: it waits, or the service had no room for the order and it waits again
+  orderId          Int?    @unique @map("order_id")
+  // Why it ended with no order the service took (src/price-comparisons/collection.ts); null: one was taken, or it waits
+  errorCode        String? @map("error_code")
+  // Its orders the service never answered, to their end: such a page waits behind the others, and a few of them end it
+  unansweredOrders Int     @default(0) @map("unanswered_orders")
+
+  run   PriceCollectionRun    @relation(fields: [runId], references: [id], onDelete: Restrict)
+  model ProductModel          @relation(fields: [modelId], references: [id], onDelete: Restrict)
+  order CompetitorPriceOrder? @relation(fields: [orderId], references: [id], onDelete: Restrict)
+
+  @@unique([runId, modelId])
+  @@index([modelId])
+  @@map("price_collection_item")
 }
 
 // admin invites, disables and resets passwords on the «Користувачі» screen; manager searches, grades and links own
