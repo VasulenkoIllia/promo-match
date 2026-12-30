@@ -3,7 +3,8 @@ import type { CatalogItem } from "../catalog/store.js";
 import type { PrismaClient } from "../generated/prisma/client.js";
 import type { ComparisonPrinting } from "../generated/prisma/enums.js";
 import type { VariantRow } from "../search/store.js";
-import { comparisonRow, type OfferRow, type PrintAnswer, readTable, rowPlans, scalesOf, type TableParts } from "./table.js";
+import type { PrintAnswer } from "./print-price.js";
+import { comparisonRow, type OfferRow, readTable, rowPlans, scalesOf, type TableParts } from "./table.js";
 
 vi.mock("../config.js", () => ({ ConfigError: class extends Error {}, required: () => "" }));
 

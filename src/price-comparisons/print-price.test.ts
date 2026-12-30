@@ -3,7 +3,7 @@ import { axis, cell, gridAnswer, partedCell } from "../competitors/price-fixture
 import { priceGrid } from "../competitors/price-grid.js";
 import type { CompetitorCode } from "../competitors/supplier-codes.js";
 import type { ComparisonPrinting } from "../generated/prisma/enums.js";
-import { printPrices } from "./print-price.js";
+import { isInEarlier, type PrintAnswer, printPrices, withEarlier } from "./print-price.js";
 
 const COLLECTED_AT = "2026-12-29T10:00:00.000Z";
 const word = (key: string, normalized: object) => ({ key, label: key, normalized });
@@ -163,5 +163,39 @@ describe("printPrices", () => {
       // And beside a price says that a cheaper printing of the kind may be among the rest
       expect(pricesOf({ axes, cells, scope }, { printing: "engraving" })).toMatchObject([{ kind: "collected", isNarrow: true }]);
     });
+
+    it("says that another collection would bring no more, once the fewest quantities were too many choices", () => {
+      const asked = { competitor: "competitor-f", isComplete: false } as const;
+      const cells = [cell({ print_option: "Laser" }, 250, "2.00")];
+      const own = { quantities: [250], site_quantities: false, axes: null };
+      expect(pricesOf({ axes: [optionAxis(LASER)], cells, scope: own }, asked)).toEqual([{ kind: "print-not-collected", isLeftOut: true }]);
+      // Of the whole scale: fewer quantities leave room for more choices
+      expect(pricesOf({ axes: [optionAxis(LASER)], cells }, asked)).toEqual([{ kind: "print-not-collected" }]);
+      const more = { ...own, quantities: [100, 250] };
+      expect(pricesOf({ axes: [optionAxis(LASER)], cells, scope: more }, asked)).toEqual([{ kind: "print-not-collected" }]);
+      // Cells the service could not read may be read the next time
+      const unread = [...cells, cell({ print_option: "Laser" }, 250, null, "failed")];
+      expect(pricesOf({ axes: [optionAxis(LASER)], cells: unread, scope: own }, asked)).toEqual([{ kind: "print-not-collected" }]);
+    });
+  });
+});
+
+describe("withEarlier", () => {
+  const missing: PrintAnswer = { kind: "quantity-not-collected", quantities: [250], isAll: true };
+  const newer = pricesOf({ cells: [cell({ print_option: "1-farbig" }, 250, "2.00")] }, { quantities: [100, 250, 500] });
+  const earlier = pricesOf({
+    cells: [cell({ print_option: "1-farbig" }, 100, "3.00"), cell({ print_option: "1-farbig" }, 250, "2.90"), cell({ print_option: "1-farbig" }, 10, "9.00")],
+  }, { quantities: [100, 250, 500] });
+
+  it("keeps an earlier price of a quantity the newer collection was not asked for, and no other", () => {
+    expect(isInEarlier(newer)).toBe(true);
+    const answers = withEarlier(newer, earlier);
+    expect(answers).toMatchObject([{ kind: "collected", amount: "3.00" }, { kind: "collected", amount: "2.00" }, missing]);
+  });
+
+  it("does not take an earlier reason of the whole product over the newer one", () => {
+    expect(withEarlier([missing], [{ kind: "print-absent" }])).toEqual([missing]);
+    expect(withEarlier([{ kind: "print-absent" }], [earlier[0] ?? missing])).toEqual([{ kind: "print-absent" }]);
+    expect(isInEarlier([{ kind: "print-absent" }, { kind: "site-reason", reason: "failed" }])).toBe(false);
   });
 });

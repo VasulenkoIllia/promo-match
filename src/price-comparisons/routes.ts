@@ -1,5 +1,6 @@
 // The price comparisons API (docs/integrations.md, «Порівняння цін»), for every signed-in role (owner's decision
-// 2026-12-29). No paid call and no visit to a competitor's site: the prices are the daily ones and those collected before.
+// 2026-12-29). No paid call, and no visit to a competitor's site but by a collection: the prices are the daily ones and
+// those collected before.
 //   GET    /api/price-comparisons?isArchivedShown             the comparisons, the last changed first
 //   POST   /api/price-comparisons                             { name }
 //   GET    /api/price-comparisons/:comparisonId               its products, priced for its quantities and printing
@@ -7,11 +8,16 @@
 //                                                             isArchived? }: the comparison after the change
 //   PUT    /api/price-comparisons/:comparisonId/items/:modelId  adds a product, or says which suppliers' models to pick from
 //   DELETE /api/price-comparisons/:comparisonId/items/:modelId
+//   GET    /api/price-comparisons/:comparisonId/collection    { run }: the last collection of its prices, by site; null: none
+//   POST   /api/price-comparisons/:comparisonId/collection    starts one of every price it lacks, or answers the one going;
+//                                                             409 with nothing to collect. Every page visits its site
+//   DELETE /api/price-comparisons/:comparisonId/collection    orders no more of it; what is ordered goes on
 // Behind the login, registered in the signed-in scope of src/app.ts, and guarded against other sites as the own products
 // (src/own-products/routes.ts).
 import type { FastifyInstance, FastifyReply } from "fastify";
 import { SearchTimedOut } from "../search/errors.js";
-import { ComparisonFull, ComparisonInputError, ComparisonNotFound } from "./errors.js";
+import type { PriceCollectionsService } from "./collection.js";
+import { ComparisonFull, ComparisonInputError, ComparisonNotFound, NothingToCollect } from "./errors.js";
 import {
   changeBodySchema, type ComparisonBody, comparisonBodySchema, type ComparisonChange, type ComparisonParams,
   comparisonParamsSchema, type ItemParams, itemParamsSchema, type ListQuery, listQuerySchema, parseChange, parseComparison,
@@ -21,12 +27,13 @@ import type { PriceComparisonsService } from "./store.js";
 const PATH = "/api/price-comparisons";
 const COMPARISON_PATH = `${PATH}/:comparisonId`;
 const ITEM_PATH = `${COMPARISON_PATH}/items/:modelId`;
+const COLLECTION_PATH = `${COMPARISON_PATH}/collection`;
 const NO_COMPARISON = { error: "no such comparison" };
 
 function sendFailure(reply: FastifyReply, error: unknown): FastifyReply {
   if (error instanceof ComparisonInputError) return reply.code(400).send({ error: error.message });
   if (error instanceof ComparisonNotFound) return reply.code(404).send({ error: error.message });
-  if (error instanceof ComparisonFull) return reply.code(409).send({ error: error.message });
+  if (error instanceof ComparisonFull || error instanceof NothingToCollect) return reply.code(409).send({ error: error.message });
   // The products are read as the catalogue reads them, with its bound (src/catalog/store.ts)
   if (error instanceof SearchTimedOut) return reply.code(504).send({ error: "the comparison took too long" });
   throw error;
@@ -84,4 +91,20 @@ export function registerPriceComparisonRoutes(app: FastifyInstance, service: Pri
   app.delete<{ Params: ItemParams }>(ITEM_PATH, {
     schema: { params: itemParamsSchema },
   }, async (request) => ({ isRemoved: await service.remove(request.params.comparisonId, request.params.modelId) }));
+}
+
+export function registerPriceCollectionRoutes(app: FastifyInstance, service: PriceCollectionsService): void {
+  const schema = { params: comparisonParamsSchema };
+
+  app.get<{ Params: ComparisonParams }>(COLLECTION_PATH, { schema }, async (request) => ({ run: await service.read(request.params.comparisonId) }));
+
+  app.post<{ Params: ComparisonParams }>(COLLECTION_PATH, { schema }, async (request, reply) => {
+    try {
+      return { run: await service.start(request.params.comparisonId) };
+    } catch (error) {
+      return sendFailure(reply, error);
+    }
+  });
+
+  app.delete<{ Params: ComparisonParams }>(COLLECTION_PATH, { schema }, async (request) => ({ run: await service.stop(request.params.comparisonId) }));
 }

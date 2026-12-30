@@ -34,7 +34,8 @@ import {
 import {
   addToComparison as addToComparisonCall, changeComparison as changeComparisonCall, type ComparisonChange,
   createComparison as createComparisonCall, fetchComparison as fetchComparisonCall, fetchComparisons as fetchComparisonsCall,
-  removeFromComparison as removeFromComparisonCall,
+  fetchCollection as fetchCollectionCall, removeFromComparison as removeFromComparisonCall, startCollection as startCollectionCall,
+  stopCollection as stopCollectionCall,
 } from "@/core/comparisons-api";
 import {
   type CreatedLink, createInvite as createInviteCall, createReset as createResetCall, fetchUsers as fetchUsersCall,
@@ -197,6 +198,10 @@ export const fetchComparison = (id: number, signal: AbortSignal) => guarded(() =
 export const changeComparison = (id: number, change: ComparisonChange) => guarded(() => changeComparisonCall(id, change));
 export const addToComparison = (id: number, modelId: number) => guarded(() => addToComparisonCall(id, modelId));
 export const removeFromComparison = (id: number, modelId: number) => guarded(() => removeFromComparisonCall(id, modelId));
+export const fetchCollection = (id: number, signal: AbortSignal) => guarded(() => fetchCollectionCall(id, signal));
+// Each page of it visits its site and cannot be called back: never retried by the screen
+export const startCollection = (id: number) => guarded(() => startCollectionCall(id));
+export const stopCollection = (id: number) => guarded(() => stopCollectionCall(id));
 export const fetchSearchOptions = (signal: AbortSignal) => guarded(() => fetchOptionsCall(signal));
 // Each search is paid: the screen sends it once and never retries it
 export const search = (body: SearchBody) => guarded(() => checkedSearch(searchCall(body)));

@@ -1,40 +1,38 @@
 import { describe, expect, it, vi } from "vitest";
 import type { PrismaClient } from "../generated/prisma/client.js";
 import { gridAnswer } from "./price-fixture.js";
-import { lastGrids } from "./price-snapshots.js";
+import { readGrid, snapshotsOf } from "./price-snapshots.js";
 
 const COLLECTED_AT = new Date("2026-12-29T10:00:00Z");
 
-function fakeDb(snapshotIds: number[], gridOf: (id: number) => unknown = () => gridAnswer()) {
-  const queryRaw = vi.fn(() => Promise.resolve(snapshotIds.map((snapshotId) => ({ snapshotId }))));
-  const findSnapshot = vi.fn(({ where: { id } }: { where: { id: number } }) =>
-    Promise.resolve({ id, modelId: id * 10, collectedAt: COLLECTED_AT, isComplete: id === 1, grid: gridOf(id) }));
-  return { db: { $queryRaw: queryRaw, competitorPriceSnapshot: { findUniqueOrThrow: findSnapshot } } as unknown as PrismaClient, queryRaw, findSnapshot };
-}
-
-describe("lastGrids", () => {
-  it("reads one grid at a time, the next only when the reader is done with the one before", async () => {
-    const { db, findSnapshot } = fakeDb([1, 2]);
-    const reads: unknown[] = [];
-    for await (const last of lastGrids(db, [10, 20, 30], { error: vi.fn() })) {
-      reads.push(last.grid && [last.modelId, last.isComplete, last.collectedAt, last.grid.cells.length]);
-      expect(findSnapshot).toHaveBeenCalledTimes(reads.length);
-    }
-    expect(reads).toEqual([[10, true, "2026-12-29T10:00:00.000Z", 5], [20, false, "2026-12-29T10:00:00.000Z", 5]]);
-  });
-
-  it("says which grid cannot be read, in the log too, and goes on to the next", async () => {
-    const { db } = fakeDb([1, 2], (id) => (id === 1 ? { ...gridAnswer(), currency: null } : gridAnswer()));
-    const error = vi.fn();
-    const reads: [number, boolean][] = [];
-    for await (const { modelId, grid } of lastGrids(db, [10, 20], { error })) reads.push([modelId, grid !== null]);
-    expect(reads).toEqual([[10, false], [20, true]]);
-    expect(error).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ modelId: 10, snapshotId: 1 }), expect.any(String));
+describe("snapshotsOf", () => {
+  it("gives each product's snapshots the newest first, one that answered two orders once", async () => {
+    const rows = [[10, 5], [10, 5], [10, 2], [20, 7]].map(([modelId, snapshotId]) => ({ modelId, snapshotId }));
+    const db = { $queryRaw: vi.fn(() => Promise.resolve(rows)) } as unknown as PrismaClient;
+    expect([...await snapshotsOf(db, [10, 20, 30], [250])]).toEqual([[10, [5, 2]], [20, [7]]]);
   });
 
   it("asks nothing for no products", async () => {
-    const { db, queryRaw } = fakeDb([]);
-    expect((await lastGrids(db, [], { error: vi.fn() }).next()).done).toBe(true);
+    const queryRaw = vi.fn();
+    expect((await snapshotsOf({ $queryRaw: queryRaw }, [], [250])).size).toBe(0);
     expect(queryRaw).not.toHaveBeenCalled();
+  });
+});
+
+describe("readGrid", () => {
+  const dbWith = (grid: unknown) => ({
+    competitorPriceSnapshot: { findUniqueOrThrow: () => Promise.resolve({ id: 1, modelId: 10, collectedAt: COLLECTED_AT, isComplete: true, grid }) },
+  }) as unknown as PrismaClient;
+
+  it("reads a kept grid with its date", async () => {
+    const read = await readGrid(dbWith(gridAnswer()), 1, { error: vi.fn() });
+    expect(read).toMatchObject({ modelId: 10, isComplete: true, collectedAt: "2026-12-29T10:00:00.000Z" });
+    expect(read.grid?.cells).toHaveLength(5);
+  });
+
+  it("says which grid cannot be read, in the log too", async () => {
+    const error = vi.fn();
+    expect(await readGrid(dbWith({ ...gridAnswer(), currency: null }), 1, { error })).toEqual({ modelId: 10, grid: null });
+    expect(error).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ modelId: 10, snapshotId: 1 }), expect.any(String));
   });
 });

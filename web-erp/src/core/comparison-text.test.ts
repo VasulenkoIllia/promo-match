@@ -51,6 +51,8 @@ describe("noPrintPriceText", () => {
     expect(noPrintPriceText(uk, { kind: "not-collected" }, "none")).toBe("Без друку ще не збирали");
     expect(noPrintPriceText(uk, { kind: "not-collected" }, "one_color")).toBe("Ціну з друком ще не збирали");
     expect(noPrintPriceText(uk, { kind: "print-absent" }, "none")).toBe("Ціни без друку сайт не дає");
+    expect(noPrintPriceText(uk, { kind: "print-not-collected", isLeftOut: true }, "one_color"))
+      .toBe("У товару більше варіантів, ніж збирається за раз, цього друку серед зібраних немає");
     expect(noPrintPriceText(uk, { kind: "print-absent" }, "engraving")).toBe("Такого друку для цього товару на сайті немає");
     expect(noPrintPriceText(uk, { kind: "quantity-not-collected", quantities: [100, 500], isAll: true }, "one_color")).toBe("Зібрано лише для 100, 500 шт.");
     expect(noPrintPriceText(uk, { kind: "site-reason", reason: "below_minimum" }, "one_color")).toBe("менше мінімуму сайту");

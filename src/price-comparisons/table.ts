@@ -7,18 +7,16 @@ import type { ComparisonPrinting } from "../generated/prisma/enums.js";
 import { type CatalogItem, readCatalogItems } from "../catalog/store.js";
 import { shownText } from "../catalog/shown-texts.js";
 import { onlineDiscountOf } from "../competitors/online-discount.js";
-import { lastGrids } from "../competitors/price-snapshots.js";
+import { readGrid, snapshotsOf } from "../competitors/price-snapshots.js";
 import type { PriceLog } from "../competitors/price-orders.js";
 import { PRICE_SITES } from "../competitors/price-sites.js";
 import { isCompetitorCode, type PriceTerms, priceTermsOf } from "../competitors/supplier-codes.js";
 import { readFreshRuns, readVariants, type VariantRow } from "../search/store.js";
 import type { SourceKind } from "../suppliers/types.js";
-import { type CollectedPrice, type NoPrintPrice, printPrices } from "./print-price.js";
+import { type CollectedPrice, isInEarlier, type NoPrintPrice, type PrintAnswer, printPrices, withEarlier } from "./print-price.js";
 import {
   isDeliveryIncluded, isGoodsPrice, isUnprintedPrice, type QuantityPrice, quantityPrice, type Scale, stepRuleOf, withDifference,
 } from "./quantity-price.js";
-
-export type PrintAnswer = CollectedPrice | NoPrintPrice;
 
 // A daily price; one of the collected grid; or why there is none with the printing asked for. daily: without printing
 // only, the daily price that holds one or may, shown under the reason (owner's decision 2026-12-29)
@@ -136,7 +134,7 @@ export interface TableParts {
   variants: ReadonlyMap<number, VariantRow[]>;
   // By the supplier's code
   importedAt: ReadonlyMap<string, string>;
-  // Out of the last grid of each product that has one and whose answer it is (isGridAsked)
+  // Out of the collected grids of each product that has one and whose answer they are (isGridAsked)
   collected: ReadonlyMap<number, PrintAnswer[]>;
 }
 
@@ -242,6 +240,8 @@ const UNREADABLE: NoPrintPrice = { kind: "site-reason", reason: "failed" };
 
 type Asked = Pick<TableParts, "quantities" | "printing"> & Pick<ComparisonTable, "competitors">;
 
+// One grid at a time, as some are of megabytes and a comparison may have over a hundred: the prices are taken out of each
+// and it is let go. An earlier one is read only for what the newer was not asked for
 async function readCollected(db: PrismaClient, offers: OfferRow[], { quantities, printing }: Asked, log: Pick<PriceLog, "error">):
   Promise<Map<number, PrintAnswer[]>> {
   const sources = new Map(offers.flatMap((offer) => {
@@ -250,10 +250,18 @@ async function readCollected(db: PrismaClient, offers: OfferRow[], { quantities,
     return [[modelId, { competitor, onlinePercent: onlineDiscountOf(competitor, savedDiscount) }] as const];
   }));
   const collected = new Map<number, PrintAnswer[]>();
-  for await (const last of lastGrids(db, [...sources.keys()], log)) {
-    const source = sources.get(last.modelId);
+  for (const [modelId, snapshotIds] of await snapshotsOf(db, [...sources.keys()], quantities)) {
+    const source = sources.get(modelId);
     if (!source) continue;
-    collected.set(last.modelId, last.grid ? printPrices(last, { ...source, printing, quantities }) : quantities.map(() => UNREADABLE));
+    for (const id of snapshotIds) {
+      const newer = collected.get(modelId);
+      if (newer && !isInEarlier(newer)) break;
+      const kept = await readGrid(db, id, log);
+      // It says nothing of what the newer one lacks, and an earlier one may still have it
+      if (!kept.grid && newer) continue;
+      const answers = kept.grid ? printPrices(kept, { ...source, printing, quantities }) : quantities.map(() => UNREADABLE);
+      collected.set(modelId, newer ? withEarlier(newer, answers) : answers);
+    }
   }
   return collected;
 }

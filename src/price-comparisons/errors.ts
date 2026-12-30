@@ -11,6 +11,11 @@ export class ComparisonNotFound extends Error {
   override name = "ComparisonNotFound";
 }
 
+// Every price of the comparison is there and recent, or no competitor's can be collected now
+export class NothingToCollect extends Error {
+  override name = "NothingToCollect";
+}
+
 // The comparison holds as many products as it may
 export class ComparisonFull extends Error {
   override name = "ComparisonFull";

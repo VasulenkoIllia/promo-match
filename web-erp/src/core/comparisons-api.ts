@@ -1,6 +1,6 @@
 // «Порівняння цін» (src/price-comparisons/routes.ts, docs/integrations.md, «Порівняння цін»): the shapes copied from
-// src/price-comparisons/store.ts, table.ts, quantity-price.ts and print-price.ts rather than imported. No paid call and
-// no visit to a competitor's site: the prices are the daily ones and those collected before.
+// src/price-comparisons/store.ts, table.ts, quantity-price.ts, print-price.ts, collection-plan.ts and collection.ts
+// rather than imported. No paid call; a competitor's site is visited by a collection alone.
 import { call, JSON_HEADERS, type OnlinePrice, type PriceTerms } from "./api";
 import type { CatalogItem, MatchedModel } from "./catalog-api";
 
@@ -85,7 +85,8 @@ export interface CollectedPrice {
 // Why there is no price with the comparison's printing
 export type NoPrintPrice =
   | { kind: "not-collected" }
-  | { kind: "print-not-collected" }
+  // isLeftOut: the product has more choices than one collection takes, and another would bring no more
+  | { kind: "print-not-collected"; isLeftOut?: true }
   // The site's names that do not tell; empty: it has none
   | { kind: "print-unnamed"; prints: string[] }
   | { kind: "print-absent" }
@@ -135,6 +136,40 @@ export interface ComparisonTable {
   updatedAt: string;
   sources: { code: string; name: string }[];
   rows: ComparisonRow[];
+  // The pages a collection would ask for now, by site
+  toCollect: SiteToCollect[];
+}
+
+export interface SiteToCollect {
+  code: string;
+  pages: number;
+  // How long a collection takes there
+  pace: "quick" | "minutes" | "long";
+  // false: its prices cannot be collected now
+  canCollect: boolean;
+}
+
+export interface CollectionSite {
+  code: string;
+  pages: number;
+  done: number;
+  collecting: number;
+  // Not ordered yet; of a stopped run, never to be
+  waiting: number;
+  // reason: a code of core/prices-text.ts
+  failures: { modelId: number; name: string; reason: string }[];
+}
+
+export interface CollectionRun {
+  id: number;
+  quantities: number[];
+  createdAt: string;
+  stoppedAt: string | null;
+  // null: some of its pages wait or are being collected
+  finishedAt: string | null;
+  // Why nothing is being ordered though pages wait: the service has no room, refuses the key or does not answer
+  pause: "busy" | "refused" | "silent" | null;
+  sites: CollectionSite[];
 }
 
 export interface ComparisonChange {
@@ -159,7 +194,7 @@ export function createComparison(name: string): Promise<ComparisonSummary> {
     COMPARISONS_TIMEOUT_MS, ["quantities"]);
 }
 
-const TABLE_LISTS = ["quantities", "competitors", "sources", "rows"];
+const TABLE_LISTS = ["quantities", "competitors", "sources", "rows", "toCollect"];
 
 export function fetchComparison(id: number, signal: AbortSignal): Promise<ComparisonTable> {
   return call<ComparisonTable>(`${PATH}/${id}`, {}, COMPARISONS_TIMEOUT_MS, TABLE_LISTS, signal);
@@ -176,4 +211,19 @@ export function addToComparison(id: number, modelId: number): Promise<AddedItem>
 
 export async function removeFromComparison(id: number, modelId: number): Promise<void> {
   await call(`${PATH}/${id}/items/${modelId}`, { method: "DELETE" }, COMPARISONS_TIMEOUT_MS, []);
+}
+
+type RunAnswer = { run: CollectionRun | null };
+
+// The last collection of the comparison's prices, whoever started it; null: none was
+export async function fetchCollection(id: number, signal: AbortSignal): Promise<CollectionRun | null> {
+  return (await call<RunAnswer>(`${PATH}/${id}/collection`, {}, COMPARISONS_TIMEOUT_MS, [], signal)).run;
+}
+
+export async function startCollection(id: number): Promise<CollectionRun | null> {
+  return (await call<RunAnswer>(`${PATH}/${id}/collection`, { method: "POST" }, COMPARISONS_TIMEOUT_MS, [])).run;
+}
+
+export async function stopCollection(id: number): Promise<CollectionRun | null> {
+  return (await call<RunAnswer>(`${PATH}/${id}/collection`, { method: "DELETE" }, COMPARISONS_TIMEOUT_MS, [])).run;
 }

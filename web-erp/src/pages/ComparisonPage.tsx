@@ -19,6 +19,7 @@ import { PATHS } from "@/app/Shell";
 import { useLoad } from "@/app/use-load";
 import { isFromList } from "@/catalog/model-link";
 import { ModelSheet } from "@/catalog/ModelSheet";
+import { CollectPrices } from "@/comparisons/CollectPrices";
 import { ComparisonPrices } from "@/comparisons/ComparisonPrices";
 import { ComparisonPickers, EditForm } from "@/comparisons/ComparisonSettings";
 
@@ -77,7 +78,7 @@ function ActionError({ error }: { error: ErrorText }) {
 }
 
 // The card of a competitor's product may have collected its prices: once it closes, the table is read again
-function useRecheckAfterCard({ rows }: ComparisonTable, modelId: number | null, onRecheck: () => Promise<void>) {
+function useRecheckAfterCard({ rows }: ComparisonTable, modelId: number | null, onRecheck: () => Promise<boolean>) {
   const shown = useRef(modelId);
   useEffect(() => {
     const closed = shown.current;
@@ -92,9 +93,9 @@ interface ComparisonProps {
   heading: RefObject<HTMLHeadingElement | null>;
   // Throws the call's error
   onChange: (change: ComparisonChange) => Promise<void>;
-  // After a change made here, and in case of one made in a card
+  // After a change made here, and in case of one made in a card or by a collection
   onReread: () => Promise<void>;
-  onRecheck: () => Promise<void>;
+  onRecheck: () => Promise<boolean>;
 }
 
 function NoProducts() {
@@ -184,6 +185,7 @@ function Comparison({ table, heading, onChange, onReread, onRecheck }: Compariso
             onCompetitors={(competitors) => void run(() => onChange({ competitors }))}
             onPrinting={(printing) => void run(() => onChange({ printing }))}
           />
+          <CollectPrices table={table} hrefOf={hrefOf} isBusy={isBusy} onCollected={onRecheck} />
           <section ref={section} tabIndex={-1} aria-label={t("comparisons.title")} className="min-w-0 outline-none">
             <ComparisonPrices
               table={table}

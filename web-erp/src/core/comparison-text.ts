@@ -71,7 +71,7 @@ export function noPrintPriceText(words: Words, reason: NoPrintPrice, printing: P
     case "not-collected":
       return t(`comparisons.notCollected.${asked}`);
     case "print-not-collected":
-      return t(`comparisons.printNotCollected.${asked}`);
+      return t(`comparisons.${reason.isLeftOut ? "printLeftOut" : "printNotCollected"}.${asked}`);
     case "print-unnamed":
       return t(reason.prints.length ? `comparisons.unnamedPrints.${printing}` : `comparisons.noPrintNames.${asked}`);
     case "print-absent":

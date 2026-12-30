@@ -2,8 +2,9 @@
 // and never deleted. What a comparison shows is read by src/price-comparisons/table.ts.
 import type { PrismaClient } from "../generated/prisma/client.js";
 import { type MatchedModel, readMatches } from "../catalog/matches.js";
-import type { PriceLog } from "../competitors/price-orders.js";
+import type { PriceLog, PriceOrders } from "../competitors/price-orders.js";
 import { prismaCode } from "../own-products/store.js";
+import { pagesToCollect, type SiteToCollect, sitesToCollect } from "./collection-plan.js";
 import { ComparisonFull, ComparisonNotFound } from "./errors.js";
 import type { ComparisonChange, NewComparison } from "./request.js";
 import { type ComparisonTable, readAnchors, readTable, rowPlans } from "./table.js";
@@ -38,11 +39,14 @@ export type AddedItem =
   // The competitor's product is several suppliers' models: the user picks one, and that one is added
   | { isAdded: false; suppliers: MatchedModel[] };
 
+// toCollect: what «Зібрати всі ціни» would ask for now, by site (src/price-comparisons/collection.ts)
+export type ComparisonAnswer = ComparisonTable & { toCollect: SiteToCollect[] };
+
 export interface PriceComparisonsService {
   list(isArchivedShown: boolean): Promise<ComparisonList>;
   create(input: NewComparison): Promise<ComparisonSummary>;
   // null: no such comparison
-  table(id: number): Promise<ComparisonTable | null>;
+  table(id: number): Promise<ComparisonAnswer | null>;
   // ComparisonNotFound
   change(id: number, change: ComparisonChange): Promise<void>;
   // ComparisonNotFound for the comparison or the product, ComparisonFull past MAX_ITEMS
@@ -113,13 +117,20 @@ async function remove(db: PrismaClient, comparisonId: number, modelId: number): 
   return count > 0;
 }
 
-export function createPriceComparisonsService(db: PrismaClient, log: Pick<PriceLog, "error">): PriceComparisonsService {
+async function answer(db: PrismaClient, id: number, log: Pick<PriceLog, "error">, orders: Pick<PriceOrders, "canCollect">):
+  Promise<ComparisonAnswer | null> {
+  const table = await readTable(db, id, log);
+  return table && { ...table, toCollect: await sitesToCollect(pagesToCollect(table.rows, Date.now()), (code) => orders.canCollect(code)) };
+}
+
+export function createPriceComparisonsService(db: PrismaClient, log: Pick<PriceLog, "error">, orders: Pick<PriceOrders, "canCollect">):
+  PriceComparisonsService {
   return {
     list: (isArchivedShown) => list(db, isArchivedShown),
     async create(input) {
       return summaryOf(await db.priceComparison.create({ data: input, select: SUMMARY }));
     },
-    table: (id) => readTable(db, id, log),
+    table: (id) => answer(db, id, log, orders),
     async change(id, change) {
       try {
         await db.priceComparison.update({ where: { id }, data: change, select: { id: true } });

@@ -2,16 +2,16 @@ import { afterEach, describe, expect, it } from "vitest";
 import { buildApp } from "../app.js";
 import type { AuthOptions } from "../auth/routes.js";
 import { SearchTimedOut } from "../search/errors.js";
-import { ComparisonFull, ComparisonNotFound } from "./errors.js";
+import type { CollectionRun, PriceCollectionsService } from "./collection.js";
+import { ComparisonFull, ComparisonNotFound, NothingToCollect } from "./errors.js";
 import type { ComparisonChange, NewComparison } from "./request.js";
-import type { ComparisonSummary, PriceComparisonsService } from "./store.js";
-import type { ComparisonTable } from "./table.js";
+import type { ComparisonAnswer, ComparisonSummary, PriceComparisonsService } from "./store.js";
 
 const DATES = { createdAt: "2026-12-29T10:00:00.000Z", updatedAt: "2026-12-29T10:00:00.000Z" };
 const SUMMARY: ComparisonSummary = { id: 5, name: "Кружки", quantities: [100, 250, 500], products: 0, isArchived: false, ...DATES };
-const TABLE: ComparisonTable = {
+const TABLE: ComparisonAnswer = {
   id: 5, name: "Кружки", quantities: [100, 250, 500], competitors: [], printing: "none", isArchived: false, ...DATES,
-  sources: [{ code: "competitor-a", name: "Shop" }], rows: [],
+  sources: [{ code: "competitor-a", name: "Shop" }], rows: [], toCollect: [{ code: "competitor-a", pages: 2, pace: "minutes", canCollect: true }],
 };
 
 function fakeService(overrides: Partial<PriceComparisonsService> = {}) {
@@ -142,5 +142,48 @@ describe("the price comparisons API", () => {
     expect((await send(full.service, "PUT", `${PATH}/5/items/7`)).statusCode).toBe(409);
     const missing = fakeService({ add: () => Promise.reject(new ComparisonNotFound("no such product")) });
     expect((await send(missing.service, "PUT", `${PATH}/5/items/7`)).statusCode).toBe(404);
+  });
+});
+
+describe("the collections of a comparison's prices", () => {
+  const RUN: CollectionRun = {
+    id: 3, quantities: [250], createdAt: DATES.createdAt, stoppedAt: null, finishedAt: null, pause: null,
+    sites: [{ code: "competitor-a", pages: 2, done: 0, collecting: 1, waiting: 1, failures: [] }],
+  };
+  const COLLECTION = `${PATH}/5/collection`;
+
+  function call(method: Method, url: string, overrides: Partial<PriceCollectionsService> = {}, cookie = "session=t1") {
+    const service: PriceCollectionsService = {
+      read: (id) => Promise.resolve(id === 5 ? RUN : null), start: () => Promise.resolve(RUN),
+      stop: () => Promise.resolve({ ...RUN, stoppedAt: DATES.createdAt }), step: () => Promise.resolve(), ...overrides,
+    };
+    app = buildApp({ auth, priceCollections: service });
+    return app.inject({ method, url, headers: { cookie } });
+  }
+
+  it("reads, starts and stops the comparison's run", async () => {
+    expect((await call("GET", COLLECTION)).json()).toEqual({ run: RUN });
+    expect((await call("GET", `${PATH}/6/collection`)).json()).toEqual({ run: null });
+    expect((await call("POST", COLLECTION)).json()).toEqual({ run: RUN });
+    expect((await call("DELETE", COLLECTION)).json()).toEqual({ run: { ...RUN, stoppedAt: DATES.createdAt } });
+  });
+
+  it("is behind the login and guarded against other sites", async () => {
+    let started = 0;
+    const start = () => {
+      started += 1;
+      return Promise.resolve(RUN);
+    };
+    expect((await call("POST", COLLECTION, { start }, "session=other")).statusCode).toBe(401);
+    app = buildApp({ auth, priceCollections: { start } as unknown as PriceCollectionsService });
+    const crossed = await app.inject({ method: "POST", url: COLLECTION, headers: { cookie: "session=t1", "sec-fetch-site": "cross-site" } });
+    expect(crossed.statusCode).toBe(403);
+    expect(started).toBe(0);
+  });
+
+  it("says when there is nothing to collect, or no such comparison", async () => {
+    expect((await call("POST", COLLECTION, { start: () => Promise.reject(new NothingToCollect("none")) })).statusCode).toBe(409);
+    expect((await call("POST", COLLECTION, { start: () => Promise.reject(new ComparisonNotFound("no such comparison")) })).statusCode).toBe(404);
+    expect((await call("POST", `${PATH}/0/collection`)).statusCode).toBe(400);
   });
 });

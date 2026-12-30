@@ -39,6 +39,7 @@ const SOURCE_DISABLED = "source_disabled";
 // This app's own codes beside the service's: the prices are there and cannot be shown, which is for a developer to mend
 const TOO_LARGE = "too_large";
 const UNREADABLE = "unreadable";
+const KEY_REFUSED = "the service refuses the key";
 
 export interface OrderProgress {
   // sending: the service has not taken the order yet; silent: it took it, and how far it is cannot be learnt now
@@ -51,6 +52,11 @@ export interface OrderProgress {
 }
 
 type AskedScope = Pick<PriceRequest, "quantities" | "isSiteQuantities" | "printOptions">;
+
+// The row of a new order, with a key of its own. isRenewed: a new collection whatever was collected a moment ago
+export function newOrder(modelId: number, asked: AskedScope, isRenewed: boolean): Prisma.CompetitorPriceOrderUncheckedCreateInput {
+  return { modelId, idempotencyKey: randomUUID(), ...asked, maxAgeSeconds: isRenewed ? 0 : FRESH_SECONDS };
+}
 
 export interface ProductPrices {
   // Whether a new collection can be asked for now
@@ -177,9 +183,7 @@ export class PriceOrders implements PriceOrdersService {
     const open = await this.#openOrder(modelId);
     if (!open || await this.#progress(open) === null) {
       try {
-        const order = await this.db.competitorPriceOrder.create({
-          data: { modelId, idempotencyKey: randomUUID(), ...asked, maxAgeSeconds: isRenewed ? 0 : FRESH_SECONDS },
-        });
+        const order = await this.db.competitorPriceOrder.create({ data: newOrder(modelId, asked, isRenewed) });
         this.log.info({ orderId: order.id, modelId, ...asked, isRenewed }, "competitor prices: ordered");
       } catch (error) {
         // Another press was first, its order is shown
@@ -189,8 +193,28 @@ export class PriceOrders implements PriceOrdersService {
     return this.read(modelId);
   }
 
+  // For the comparisons' queue (src/price-comparisons/collection.ts): whether this competitor's prices can be ordered now
+  canCollect(code: CompetitorCode): Promise<boolean> {
+    return Promise.resolve(this.#canCollect(code));
+  }
+
+  // Sends an order the queue has made, rather than leave it to the timer's next step; the order's row says how it went
+  async send(orderId: number): Promise<void> {
+    const order = await this.db.competitorPriceOrder.findFirst({
+      where: { id: orderId, finishedAt: null }, include: { model: { select: ORDERED_MODEL } },
+    });
+    if (order) await this.#progress(order);
+  }
+
+  // For the same queue: what the last read of an open order met; null: the service answered, or it was not read yet
+  troubleOf(orderId: number): "refused" | "silent" | null {
+    const trouble = this.#troubles.get(orderId);
+    if (trouble === undefined) return null;
+    return trouble === KEY_REFUSED ? "refused" : "silent";
+  }
+
+  // With no collection service in the env too: an order made before ends past its limit, and a comparison's run with it
   async advanceAll(signal?: AbortSignal): Promise<void> {
-    if (!this.collector) return;
     const orders = await this.db.competitorPriceOrder.findMany({
       where: { finishedAt: null }, orderBy: { createdAt: "asc" }, take: MAX_OPEN_ORDERS, include: { model: { select: ORDERED_MODEL } },
     });
@@ -311,7 +335,7 @@ export class PriceOrders implements PriceOrdersService {
       return this.#fail(order, error.code, error.message);
     }
     if (isExpired) return this.#fail(order, isKeyRefused ? UNAUTHORIZED : TIMED_OUT, error.message);
-    const trouble = isKeyRefused ? "the service refuses the key"
+    const trouble = isKeyRefused ? KEY_REFUSED
       : error instanceof CollectionUnavailable ? "the service does not answer" : "the service's answer cannot be read";
     this.#logTrouble(order, error instanceof CollectionUnavailable ? "warn" : "error", trouble, { error: error.message });
     return waitingFor(order.serviceOrderId === null ? "sending" : "silent");

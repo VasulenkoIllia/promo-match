@@ -20,7 +20,8 @@ import { registerGradeRoutes } from "./grades/routes.js";
 import type { GradesService } from "./grades/store.js";
 import { registerOwnProductRoutes } from "./own-products/routes.js";
 import type { SupplierPhotos } from "./photos/proxy.js";
-import { registerPriceComparisonRoutes } from "./price-comparisons/routes.js";
+import type { PriceCollectionsService } from "./price-comparisons/collection.js";
+import { registerPriceCollectionRoutes, registerPriceComparisonRoutes } from "./price-comparisons/routes.js";
 import type { PriceComparisonsService } from "./price-comparisons/store.js";
 import { ARCHIVE_PHOTO_PATH, IMAGE_SERVER_PHOTO_PATH, registerPhotoRoutes, registerStoredPhotoRoute } from "./photos/routes.js";
 import type { OwnProductsService } from "./own-products/store.js";
@@ -63,6 +64,8 @@ export interface AppOptions {
   ownProducts?: OwnProductsService;
   // The price comparisons (/api/price-comparisons), for every signed-in role; unset, the app has none
   priceComparisons?: PriceComparisonsService;
+  // The collections of a comparison's prices (/api/price-comparisons/:comparisonId/collection); unset, the app has none
+  priceCollections?: PriceCollectionsService;
   // The grades of found models (/api/search/grades); unset, the app has none
   grades?: GradesService;
   // The «Постачальники» screen's overview and cards (/api/suppliers), for every signed-in role; unset, the app has none
@@ -181,7 +184,7 @@ export function buildApp(options: AppOptions = {}): FastifyInstance {
   }
 
   const {
-    auth, users, search, searchSettings, ownProducts, priceComparisons, grades, suppliers, supplierSettings, catalog, supplierPhotos,
+    auth, users, search, searchSettings, ownProducts, priceComparisons, priceCollections, grades, suppliers, supplierSettings, catalog, supplierPhotos,
     archivePhotos, imageServerPhotos, photoStoreDir, costs, competitorPrices, onlineDiscounts,
   } = options;
   if (auth) {
@@ -204,6 +207,7 @@ export function buildApp(options: AppOptions = {}): FastifyInstance {
       if (searchSettings) registerSettingsRoutes(signedIn, searchSettings);
       if (ownProducts) registerOwnProductRoutes(signedIn, ownProducts);
       if (priceComparisons) registerPriceComparisonRoutes(signedIn, priceComparisons);
+      if (priceCollections) registerPriceCollectionRoutes(signedIn, priceCollections);
       if (grades) registerGradeRoutes(signedIn, grades);
       if (suppliers) registerSupplierRoutes(signedIn, suppliers);
       if (catalog) registerCatalogRoutes(signedIn, catalog);

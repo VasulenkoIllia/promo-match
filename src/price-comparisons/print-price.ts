@@ -4,6 +4,7 @@
 import { perPiece } from "../competitors/competitor-f.js";
 import { type OnlinePrice, onlineRun } from "../competitors/online-discount.js";
 import type { CellPrice, GridCell, PriceGrid } from "../competitors/price-grid.js";
+import { gridGap } from "../competitors/price-sites.js";
 import type { LastGrid } from "../competitors/price-snapshots.js";
 import type { CompetitorCode } from "../competitors/supplier-codes.js";
 import type { ComparisonPrinting } from "../generated/prisma/enums.js";
@@ -50,8 +51,9 @@ export interface CollectedPrice {
 export type NoPrintPrice =
   // No grid of the product yet
   | { kind: "not-collected" }
-  // The grid is of other printings alone, or is not whole
-  | { kind: "print-not-collected" }
+  // The grid is of other printings alone, or is not whole. isLeftOut: the product has more choices than one collection
+  // takes, and this one was of the fewest quantities already, so another would bring no more
+  | { kind: "print-not-collected"; isLeftOut?: true }
   // prints: the site's names that do not tell; empty: it has none
   | { kind: "print-unnamed"; prints: string[] }
   // The whole grid has no such printing
@@ -60,6 +62,8 @@ export type NoPrintPrice =
   | { kind: "quantity-not-collected"; quantities: number[]; isAll: boolean }
   // The collection service's word (src/competitors/price-grid.ts)
   | { kind: "site-reason"; reason: string };
+
+export type PrintAnswer = CollectedPrice | NoPrintPrice;
 
 export interface PrintQuestion {
   competitor: CompetitorCode;
@@ -122,7 +126,7 @@ function unpricedAt(cells: GridCell[], quantity: number): NoPrintPrice {
 }
 
 // One answer for each of the quantities, in their order
-export function printPrices({ grid, collectedAt, isComplete }: Omit<LastGrid, "modelId">, question: PrintQuestion): (CollectedPrice | NoPrintPrice)[] {
+export function printPrices({ grid, collectedAt, isComplete }: Omit<LastGrid, "modelId">, question: PrintQuestion): PrintAnswer[] {
   const { competitor, printing, quantities, onlinePercent } = question;
   const axes = indexedAxes(grid.axes);
   const answers = Map.groupBy(grid.cells, (cell) => isOfPrinting(printing, cell, axes));
@@ -134,7 +138,13 @@ export function printPrices({ grid, collectedAt, isComplete }: Omit<LastGrid, "m
     if (general.length === grid.cells.length) {
       return general.some(isPriced) ? { kind: "print-unnamed", prints: [] } : unpricedAt(general, quantity);
     }
-    if (grid.scope.variants.length || !isComplete) return { kind: "print-not-collected" };
+    if (grid.scope.variants.length || !isComplete) {
+      const { variants, isSiteQuantities, quantities: asked } = grid.scope;
+      // A collection of fewer quantities has room for more choices
+      const isAsNarrow = !variants.length && !isSiteQuantities && asked.length <= quantities.length;
+      const isLeftOut = isAsNarrow && gridGap(competitor, isComplete, grid) === "left-out";
+      return { kind: "print-not-collected", ...(isLeftOut ? { isLeftOut } : {}) };
+    }
     const unnamed = answers.get(null) ?? [];
     if (unnamed.length) return { kind: "print-unnamed", prints: [...new Set(unnamed.map((cell) => printLabels(cell, axes).join(", ")))] };
     return { kind: "print-absent" };
@@ -176,5 +186,20 @@ export function printPrices({ grid, collectedAt, isComplete }: Omit<LastGrid, "m
     if (reasons.length) return siteReason(reasons);
     const others = matching.filter(isPriced).map((cell) => cell.quantity);
     return others.length ? { kind: "quantity-not-collected", ...pricedQuantities(others, quantity) } : unpricedAt(matching, quantity);
+  });
+}
+
+// Kinds an earlier grid may have the answer to: this one was asked for less
+const NOT_IN_GRID: readonly string[] = ["quantity-not-collected", "print-not-collected"];
+const TOLD: readonly string[] = ["collected", "site-reason"];
+
+export const isInEarlier = (answers: PrintAnswer[]): boolean => answers.some(({ kind }) => NOT_IN_GRID.includes(kind));
+
+// The answers of a product's newer grid, and where it was not asked, those of an earlier one: a collection of a
+// comparison asks for its own quantities alone (owner's decision 2026-12-30), and the prices of the others must stay
+export function withEarlier(answers: PrintAnswer[], earlier: PrintAnswer[]): PrintAnswer[] {
+  return answers.map((answer, index) => {
+    const other = earlier[index];
+    return other && NOT_IN_GRID.includes(answer.kind) && TOLD.includes(other.kind) ? other : answer;
   });
 }

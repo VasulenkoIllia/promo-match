@@ -222,6 +222,7 @@ model ProductModel {
   priceOrders       CompetitorPriceOrder[]
   priceSnapshots    CompetitorPriceSnapshot[]
   comparisonItems   PriceComparisonItem[]
+  collectionItems   PriceCollectionItem[]
 
   // The search's index of active models by source and English path (migration search_index_product_model_category)
   // and the code search's lower(code) (migration code_index_model) are on expressions, which Prisma does not model
@@ -498,6 +499,7 @@ model CompetitorPriceOrder {
 
   model    ProductModel             @relation(fields: [modelId], references: [id])
   snapshot CompetitorPriceSnapshot? @relation(fields: [snapshotId], references: [id], onDelete: Restrict)
+  collectionItem PriceCollectionItem?
 
   @@index([modelId, createdAt])
   @@index([snapshotId])
@@ -628,6 +630,7 @@ model PriceComparison {
   updatedAt   DateTime @default(now()) @updatedAt @map("updated_at") @db.Timestamptz
 
   items PriceComparisonItem[]
+  collections PriceCollectionRun[]
 
   @@map("price_comparison")
 }
@@ -645,6 +648,50 @@ model PriceComparisonItem {
   @@id([comparisonId, modelId])
   @@index([modelId])
   @@map("price_comparison_item")
+}
+
+// «Зібрати всі ціни» of a comparison (stage 3, docs/integrations.md, «Збір для порівняння»; owner's decisions 2026-12-30):
+// the app's own queue before the collection service, which takes so many orders at a time and gives up on none. Who
+// started it is not kept.
+model PriceCollectionRun {
+  id           Int       @id @default(autoincrement())
+  comparisonId Int       @map("comparison_id")
+  // The comparison's when it was started: what every page is asked for
+  quantities   Int[]
+  createdAt    DateTime  @default(now()) @map("created_at") @db.Timestamptz
+  // What was not ordered by then never will be; the orders already made go on to their end
+  stoppedAt    DateTime? @map("stopped_at") @db.Timestamptz
+  // Nothing of it waits or is being collected any more. One run a comparison neither stopped nor finished: a partial
+  // unique index of migration price_collection_runs, which Prisma does not model
+  finishedAt   DateTime? @map("finished_at") @db.Timestamptz
+
+  comparison PriceComparison       @relation(fields: [comparisonId], references: [id], onDelete: Restrict)
+  items      PriceCollectionItem[]
+
+  @@index([comparisonId, id])
+  @@map("price_collection_run")
+}
+
+// A competitor's page of a run, taken in the order of unansweredOrders and id
+model PriceCollectionItem {
+  id               Int     @id @default(autoincrement())
+  runId            Int     @map("run_id")
+  // The competitor's product
+  modelId          Int     @map("model_id")
+  // Its order, whose end is the item's; null: it waits, or the service had no room for the order and it waits again
+  orderId          Int?    @unique @map("order_id")
+  // Why it ended with no order the service took (src/price-comparisons/collection.ts); null: one was taken, or it waits
+  errorCode        String? @map("error_code")
+  // Its orders the service never answered, to their end: such a page waits behind the others, and a few of them end it
+  unansweredOrders Int     @default(0) @map("unanswered_orders")
+
+  run   PriceCollectionRun    @relation(fields: [runId], references: [id], onDelete: Restrict)
+  model ProductModel          @relation(fields: [modelId], references: [id], onDelete: Restrict)
+  order CompetitorPriceOrder? @relation(fields: [orderId], references: [id], onDelete: Restrict)
+
+  @@unique([runId, modelId])
+  @@index([modelId])
+  @@map("price_collection_item")
 }
 
 // admin invites, disables and resets passwords on the «Користувачі» screen; manager searches, grades and links own

@@ -11,6 +11,7 @@ const matches = vi.hoisted(() => ({ read: vi.fn<() => Promise<ModelMatches>>() }
 vi.mock("../catalog/matches.js", () => ({ readMatches: matches.read }));
 
 const LOG = { error: vi.fn() };
+const ORDERS = { canCollect: () => Promise.resolve(true) };
 const supplier = (modelId: number) => ({ modelId, source: { code: "midocean", name: "Midocean" }, code: `MO${modelId}`, name: "Mug" });
 const prismaError = (code: string) => new Prisma.PrismaClientKnownRequestError("failed", { code, clientVersion: "7.10.0" });
 
@@ -26,7 +27,7 @@ function dbWith(modelIds: number[], {
     priceComparisonItem: { findMany: () => Promise.resolve(modelIds.map((modelId) => ({ modelId }))), create },
   };
   const db = { $transaction: (run: (client: typeof tx) => unknown) => run(tx) } as unknown as PrismaClient;
-  return { service: createPriceComparisonsService(db, LOG), create, update };
+  return { service: createPriceComparisonsService(db, LOG, ORDERS), create, update };
 }
 
 describe("adding a product", () => {
@@ -92,7 +93,7 @@ describe("the list and the changes", () => {
 
   it("counts the products, leaves the archive out unless asked, and says when the list is cut", async () => {
     const findMany = vi.fn(() => Promise.resolve(Array.from({ length: 201 }, (_item, index) => row(index + 1))));
-    const service = createPriceComparisonsService({ priceComparison: { findMany } } as unknown as PrismaClient, LOG);
+    const service = createPriceComparisonsService({ priceComparison: { findMany } } as unknown as PrismaClient, LOG, ORDERS);
     const list = await service.list(false);
     expect(findMany).toHaveBeenLastCalledWith(expect.objectContaining({ where: { isArchived: false } }));
     expect(list.comparisons).toHaveLength(200);
@@ -107,7 +108,7 @@ describe("the list and the changes", () => {
   it("says when the comparison to change is not there", async () => {
     const service = createPriceComparisonsService({
       priceComparison: { update: () => Promise.reject(prismaError("P2025")) },
-    } as unknown as PrismaClient, LOG);
+    } as unknown as PrismaClient, LOG, ORDERS);
     await expect(service.change(5, { isArchived: true })).rejects.toThrow(ComparisonNotFound);
   });
 
@@ -116,9 +117,9 @@ describe("the list and the changes", () => {
     const dbRemoving = (count: number) => ({
       priceComparisonItem: { deleteMany: () => Promise.resolve({ count }) }, priceComparison: { updateMany },
     }) as unknown as PrismaClient;
-    await expect(createPriceComparisonsService(dbRemoving(0), LOG).remove(5, 7)).resolves.toBe(false);
+    await expect(createPriceComparisonsService(dbRemoving(0), LOG, ORDERS).remove(5, 7)).resolves.toBe(false);
     expect(updateMany).not.toHaveBeenCalled();
-    await expect(createPriceComparisonsService(dbRemoving(1), LOG).remove(5, 7)).resolves.toBe(true);
+    await expect(createPriceComparisonsService(dbRemoving(1), LOG, ORDERS).remove(5, 7)).resolves.toBe(true);
     expect(updateMany).toHaveBeenCalledOnce();
   });
 });
