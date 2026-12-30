@@ -2,11 +2,11 @@ import { useMemo, useRef } from "react";
 import { Card, CardContent } from "@/components/ui/card";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { remPx, useElementSize } from "@/hooks/use-element-size";
-import { competitorColumns } from "@/core/comparison-query";
+import { competitorColumns, offersOf } from "@/core/comparison-query";
 import { piecesText } from "@/core/comparison-text";
 import type { ComparisonRow, ComparisonTable } from "@/core/comparisons-api";
 import { useWords } from "@/core/words";
-import { OffersCell, ProductCell, PurchaseCell } from "./PriceCells";
+import { NotFound, OffersCell, ProductCell, PurchaseCell } from "./PriceCells";
 import type { AskedPrice } from "./PrintPrice";
 
 // Narrower than this, a product is a card with its prices one under another, as the kit's own tables do
@@ -31,15 +31,15 @@ interface PricesProps {
 interface RowsProps extends Omit<PricesProps, "table" | "quantity"> {
   rows: ComparisonRow[];
   columns: Columns;
+  // The competitors that sell none of the products
+  without: Columns;
   asked: AskedPrice;
 }
 
 // Beside prices with printing the purchase price, which never holds one, says so
 const purchaseKey = ({ printing }: AskedPrice) => (printing === "none" ? "comparisons.purchase" : "comparisons.purchaseUnprinted");
 
-const offersOf = (row: ComparisonRow, code: string) => row.offers.filter((offer) => offer.source.code === code);
-
-function PricesTable({ rows, columns, asked, hrefOf, isBusy, onRemove, label }: RowsProps & { label: string }) {
+function PricesTable({ rows, columns, without, asked, hrefOf, isBusy, onRemove, label }: RowsProps & { label: string }) {
   const { t } = useWords();
   return (
     <Table label={label} aria-label={label}>
@@ -54,11 +54,13 @@ function PricesTable({ rows, columns, asked, hrefOf, isBusy, onRemove, label }: 
         {rows.map((row) => (
           <TableRow key={row.modelId}>
             <TableHead scope="row" className={`${FIRST_COLUMN} py-2 align-top`}>
-              <ProductCell row={row} hrefOf={hrefOf} isBusy={isBusy} onRemove={onRemove} />
+              <ProductCell row={row} without={without} hrefOf={hrefOf} isBusy={isBusy} onRemove={onRemove} />
             </TableHead>
-            <TableCell className={CELL}><PurchaseCell purchase={row.purchase} index={asked.index} /></TableCell>
-            {columns.map(({ code }) => (
-              <TableCell key={code} className={CELL}><OffersCell offers={offersOf(row, code)} asked={asked} hrefOf={hrefOf} /></TableCell>
+            <TableCell className={CELL}><PurchaseCell row={row} index={asked.index} hrefOf={hrefOf} /></TableCell>
+            {columns.map((competitor) => (
+              <TableCell key={competitor.code} className={CELL}>
+                <OffersCell row={row} competitor={competitor} asked={asked} hrefOf={hrefOf} />
+              </TableCell>
             ))}
           </TableRow>
         ))}
@@ -67,32 +69,35 @@ function PricesTable({ rows, columns, asked, hrefOf, isBusy, onRemove, label }: 
   );
 }
 
-function PricesCards({ rows, columns, asked, hrefOf, isBusy, onRemove, label }: RowsProps & { label: string }) {
+function PricesCards({ rows, columns, without, asked, hrefOf, isBusy, onRemove, label }: RowsProps & { label: string }) {
   const { t } = useWords();
   return (
     <ul aria-label={label} className="space-y-3">
       {rows.map((row) => {
-        const missing = columns.filter(({ code }) => !offersOf(row, code).length);
+        const missing = [...columns, ...without].filter(({ code }) => !offersOf(row, code).length);
         return (
           <li key={row.modelId}>
             <Card>
               <CardContent className="space-y-3 text-sm">
-                <ProductCell row={row} hrefOf={hrefOf} isBusy={isBusy} onRemove={onRemove} />
+                <ProductCell row={row} without={[]} hrefOf={hrefOf} isBusy={isBusy} onRemove={onRemove} />
                 <dl className="divide-y *:space-y-1 *:py-2">
                   <div>
                     <dt className="text-xs text-muted-foreground">{t(purchaseKey(asked))}</dt>
-                    <dd><PurchaseCell purchase={row.purchase} index={asked.index} /></dd>
+                    <dd><PurchaseCell row={row} index={asked.index} hrefOf={hrefOf} /></dd>
                   </div>
-                  {columns.filter((column) => !missing.includes(column)).map(({ code, name }) => (
-                    <div key={code}>
-                      <dt className="text-xs text-muted-foreground">{name}</dt>
-                      <dd><OffersCell offers={offersOf(row, code)} asked={asked} hrefOf={hrefOf} /></dd>
+                  {columns.filter((column) => !missing.includes(column)).map((competitor) => (
+                    <div key={competitor.code}>
+                      <dt className="text-xs text-muted-foreground">{competitor.name}</dt>
+                      <dd><OffersCell row={row} competitor={competitor} asked={asked} hrefOf={hrefOf} /></dd>
                     </div>
                   ))}
                   {missing.length ? (
                     <div>
                       <dt className="text-xs text-muted-foreground">{t("comparisons.notFound")}</dt>
-                      <dd>{missing.map(({ name }) => name).join(", ")}</dd>
+                      <dd>
+                        <p>{missing.map(({ name }) => name).join(", ")}</p>
+                        <NotFound row={row} competitors={missing} hrefOf={hrefOf} />
+                      </dd>
                     </div>
                   ) : null}
                 </dl>
@@ -115,7 +120,7 @@ export function ComparisonPrices({ table, quantity, ...rest }: PricesProps) {
   const pieces = piecesText(words, quantity);
   const { printing } = table;
   const rows: RowsProps & { label: string } = {
-    ...rest, rows: table.rows, columns: shown, asked: { quantity, index: table.quantities.indexOf(quantity), printing },
+    ...rest, rows: table.rows, columns: shown, without, asked: { quantity, index: table.quantities.indexOf(quantity), printing },
     label: t("comparisons.tableLabel", { pieces, printing: t(`comparisons.printings.${printing}`) }),
   };
   return (

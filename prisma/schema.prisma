@@ -217,6 +217,8 @@ model ProductModel {
   // As a competitor's product: the suppliers' models it sells; as a supplier's model: the competitors' products
   supplierMatches   CompetitorMatch[] @relation("competitor_match_competitor")
   competitorMatches CompetitorMatch[] @relation("competitor_match_model")
+  supplierMatchDecisions   CompetitorMatchDecision[] @relation("competitor_match_decision_competitor")
+  competitorMatchDecisions CompetitorMatchDecision[] @relation("competitor_match_decision_model")
   sharedCategory    ModelCategory?
   // As a competitor's product: the prices collected on request
   priceOrders       CompetitorPriceOrder[]
@@ -452,12 +454,14 @@ enum MatchMethod {
   code
   // By the EAN of a variant, for a product no code paired (src/competitors/match.ts)
   ean
+  // By a person's word alone (CompetitorMatchDecision): neither its code nor its EAN gives the pair
+  manual
 
   @@map("match_method")
 }
 
-// A competitor's product and a supplier's model it sells, both rows of product_model. The import of the competitor
-// rewrites its pairs of a method after each run (src/competitors/match.ts).
+// A competitor's product and a supplier's model it sells, both rows of product_model. Derived: the import of the
+// competitor brings its pairs to what its pages and the people's decisions say after each run (src/competitors/match.ts).
 model CompetitorMatch {
   competitorModelId Int         @map("competitor_model_id")
   modelId           Int         @map("model_id")
@@ -470,6 +474,24 @@ model CompetitorMatch {
   @@id([competitorModelId, modelId])
   @@index([modelId])
   @@map("competitor_match")
+}
+
+// A person's last word on a pair (owner's decisions 2026-12-29 and 2026-12-30, src/competitors/match-decisions.ts): the
+// same product, or not. Apart from competitor_match, which every import rewrites: a pair put by hand stays, and a wrong
+// one taken off does not come back. Who said it is not kept.
+model CompetitorMatchDecision {
+  competitorModelId Int      @map("competitor_model_id")
+  modelId           Int      @map("model_id")
+  // false: not the same product, whatever the code or the EAN says
+  isSame            Boolean  @map("is_same")
+  decidedAt         DateTime @default(now()) @map("decided_at") @db.Timestamptz
+
+  competitorModel ProductModel @relation("competitor_match_decision_competitor", fields: [competitorModelId], references: [id], onDelete: Restrict)
+  model           ProductModel @relation("competitor_match_decision_model", fields: [modelId], references: [id], onDelete: Restrict)
+
+  @@id([competitorModelId, modelId])
+  @@index([modelId])
+  @@map("competitor_match_decision")
 }
 
 // A collection of a competitor's product prices a user asked for (owner's decision 2026-12-23, docs/integrations.md,

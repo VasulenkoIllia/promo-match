@@ -1,6 +1,6 @@
 // What a price comparison on screen is set to: the quantity and the card of the address, the quantities as typed and the
 // competitors chosen. Pure.
-import type { ComparisonTable } from "./comparisons-api";
+import type { ComparisonOffer, ComparisonRow, ComparisonTable } from "./comparisons-api";
 import { wholeIn } from "./catalog-query";
 import { ownQuantities } from "./price-choice";
 
@@ -64,6 +64,11 @@ export function toggledCompetitor(choice: Choice, code: string): string[] | null
     .filter((each) => (each === code ? !chosen.includes(code) : chosen.includes(each)));
   if (!next.length) return null;
   return next.length === choice.sources.length ? [] : next;
+}
+
+// Every page of one competitor that sells the row's product
+export function offersOf(row: Pick<ComparisonRow, "offers">, code: string): ComparisonOffer[] {
+  return row.offers.filter((offer) => offer.source.code === code);
 }
 
 interface Source {

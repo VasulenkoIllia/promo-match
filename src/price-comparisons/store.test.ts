@@ -12,7 +12,7 @@ vi.mock("../catalog/matches.js", () => ({ readMatches: matches.read }));
 
 const LOG = { error: vi.fn() };
 const ORDERS = { canCollect: () => Promise.resolve(true) };
-const supplier = (modelId: number) => ({ modelId, source: { code: "midocean", name: "Midocean" }, code: `MO${modelId}`, name: "Mug" });
+const supplier = (modelId: number) => ({ modelId, source: { code: "midocean", name: "Midocean" }, code: `MO${modelId}`, name: "Mug", isManual: false });
 const prismaError = (code: string) => new Prisma.PrismaClientKnownRequestError("failed", { code, clientVersion: "7.10.0" });
 
 const anchorOf = (modelId: number): AnchorRow => ({ modelId, sourceKind: "supplier", supplierIds: [] });
@@ -32,7 +32,7 @@ function dbWith(modelIds: number[], {
 
 describe("adding a product", () => {
   it("keeps a supplier's model as it is and marks the comparison changed", async () => {
-    matches.read.mockResolvedValue({ competitors: [], suppliers: [] });
+    matches.read.mockResolvedValue({ competitors: [], suppliers: [], removed: [] });
     const { service, create, update } = dbWith([1]);
     await expect(service.add(5, 7)).resolves.toEqual({ isAdded: true, modelId: 7, isNew: true });
     expect(create).toHaveBeenCalledExactlyOnceWith({ data: { comparisonId: 5, modelId: 7 } });
@@ -40,7 +40,7 @@ describe("adding a product", () => {
   });
 
   it("keeps the supplier's model of a competitor's product with a single pair", async () => {
-    matches.read.mockResolvedValue({ competitors: [], suppliers: [supplier(3)] });
+    matches.read.mockResolvedValue({ competitors: [], suppliers: [supplier(3)], removed: [] });
     const { service, create } = dbWith([]);
     await expect(service.add(5, 21)).resolves.toEqual({ isAdded: true, modelId: 3, isNew: true });
     expect(create).toHaveBeenCalledExactlyOnceWith({ data: { comparisonId: 5, modelId: 3 } });
@@ -48,14 +48,14 @@ describe("adding a product", () => {
 
   it("asks which model when the competitor's product is several suppliers', and adds nothing", async () => {
     const suppliers = [supplier(3), supplier(4)];
-    matches.read.mockResolvedValue({ competitors: [], suppliers });
+    matches.read.mockResolvedValue({ competitors: [], suppliers, removed: [] });
     const { service, create } = dbWith([]);
     await expect(service.add(5, 21)).resolves.toEqual({ isAdded: false, suppliers });
     expect(create).not.toHaveBeenCalled();
   });
 
   it("adds a product once, a full comparison's own product too", async () => {
-    matches.read.mockResolvedValue({ competitors: [], suppliers: [] });
+    matches.read.mockResolvedValue({ competitors: [], suppliers: [], removed: [] });
     const { service, create, update } = dbWith(Array.from({ length: MAX_ITEMS }, (_item, index) => index + 1));
     await expect(service.add(5, 7)).resolves.toEqual({ isAdded: true, modelId: 7, isNew: false });
     expect(create).not.toHaveBeenCalled();
@@ -63,7 +63,7 @@ describe("adding a product", () => {
   });
 
   it("does not add a supplier's model beside a competitor's product paired with it since", async () => {
-    matches.read.mockResolvedValue({ competitors: [], suppliers: [] });
+    matches.read.mockResolvedValue({ competitors: [], suppliers: [], removed: [] });
     const paired = (supplierIds: number[]): AnchorRow[] => [{ modelId: 21, sourceKind: "competitor", supplierIds }];
     const { service, create } = dbWith([21], { anchors: paired([3]) });
     await expect(service.add(5, 3)).resolves.toEqual({ isAdded: true, modelId: 3, isNew: false });
@@ -73,14 +73,14 @@ describe("adding a product", () => {
   });
 
   it("refuses a product past the bound", async () => {
-    matches.read.mockResolvedValue({ competitors: [], suppliers: [] });
+    matches.read.mockResolvedValue({ competitors: [], suppliers: [], removed: [] });
     const { service, create } = dbWith(Array.from({ length: MAX_ITEMS }, (_item, index) => index + 1));
     await expect(service.add(5, 100)).rejects.toThrow(ComparisonFull);
     expect(create).not.toHaveBeenCalled();
   });
 
   it("says when the comparison or the product is not there, and passes other errors on", async () => {
-    matches.read.mockResolvedValue({ competitors: [], suppliers: [] });
+    matches.read.mockResolvedValue({ competitors: [], suppliers: [], removed: [] });
     await expect(dbWith([], { locked: [] }).service.add(5, 7)).rejects.toThrow(ComparisonNotFound);
     await expect(dbWith([], { create: vi.fn(() => Promise.reject(prismaError("P2003"))) }).service.add(5, 7)).rejects.toThrow(ComparisonNotFound);
     await expect(dbWith([], { create: vi.fn(() => Promise.reject(new Error("down"))) }).service.add(5, 7)).rejects.toThrow("down");

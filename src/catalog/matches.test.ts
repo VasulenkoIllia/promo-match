@@ -4,7 +4,7 @@ import { competitorOffer } from "./matches.js";
 const row = {
   modelId: 7, sourceCode: "competitor-b", sourceName: "Shop B", code: "300001", name: "Kugelschreiber",
   pageUrl: "https://shop-b.example/p", priceAmount: "0.26", priceCurrency: "EUR", priceMinQuantity: 400,
-  priceTerms: "unprinted-net", savedDiscount: 0, collectedAt: "2026-11-16T08:00:00.000Z",
+  priceTerms: "unprinted-net", savedDiscount: 0, isManual: false, collectedAt: "2026-11-16T08:00:00.000Z",
 };
 
 describe("competitorOffer", () => {
@@ -12,8 +12,9 @@ describe("competitorOffer", () => {
     expect(competitorOffer(row)).toEqual({
       modelId: 7, source: { code: "competitor-b", name: "Shop B" }, code: "300001", name: "Kugelschreiber",
       pageUrl: "https://shop-b.example/p", price: { amount: "0.26", currency: "EUR", minQuantity: 400 },
-      priceTerms: "unprinted-net", collectedAt: "2026-11-16T08:00:00.000Z",
+      priceTerms: "unprinted-net", isManual: false, collectedAt: "2026-11-16T08:00:00.000Z",
     });
+    expect(competitorOffer({ ...row, isManual: true })).toMatchObject({ modelId: 7, isManual: true });
   });
 
   it("sets the price of an order placed online beside the site's own", () => {

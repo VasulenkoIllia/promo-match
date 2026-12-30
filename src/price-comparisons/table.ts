@@ -1,7 +1,7 @@
 // What a price comparison shows (docs/integrations.md, «Порівняння цін»): of each of its products our purchase price
 // and every page of the competitors that sell it, for each of the comparison's quantities and with its printing. Out of
 // the daily prices and the grids collected before, read each time; the pairs too, so a pair found by last night's import
-// is in the answer.
+// or put by hand a moment ago is in the answer.
 import type { PrismaClient } from "../generated/prisma/client.js";
 import type { ComparisonPrinting } from "../generated/prisma/enums.js";
 import { type CatalogItem, readCatalogItems } from "../catalog/store.js";

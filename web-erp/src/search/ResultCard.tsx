@@ -204,9 +204,10 @@ export const ResultCard = memo(function ResultCard({ result, grade, links, quant
             getRowId={(variant) => variant.sku}
             label={t("results.variantsOf", { name })}
           >
-            {/* The competitors that sell this model, by the code or EAN on their pages (stage 8). No router links here: the kit
-                closes the panel only on popstate and hashchange, and the search stays mounted under other pages */}
-            <ModelMatches modelId={result.modelId} />
+            {/* The competitors that sell this model, by the code or EAN on their pages or by hand (stage 8). No router links here:
+                the kit closes the panel only on popstate and hashchange, and the search stays mounted under other pages. The
+                search finds what is on sale alone */}
+            <ModelMatches model={{ modelId: result.modelId, name, kind: result.source.kind, isActive: true }} />
           </ProductVariants>
         ) : null
       }

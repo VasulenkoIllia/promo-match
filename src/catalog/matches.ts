@@ -1,15 +1,14 @@
-// The other side of a model's matches by code or EAN (docs/integrations.md, «Каталог», «Конкуренти»; decision 2026-11-30): for
-// a supplier's model, the competitors' products that sell it, each with its price as the site gives it and when the
-// collection service last saw the page; for a competitor's product, the suppliers' models it is. Prices side by side, never
-// a verdict: the competitors' prices hold other terms than a purchase price (with printing, a quantity, VAT).
+// The other side of a model's matches by code, EAN or a person's word (docs/integrations.md, «Каталог», «Конкуренти»; decisions
+// 2026-11-30 and 2026-12-30): for a supplier's model, the competitors' products that sell it, each with its price as the site
+// gives it and when the collection service last saw the page; for a competitor's product, the suppliers' models it is; for
+// both, the pairs taken off by hand. Prices side by side, never a verdict: the competitors' prices hold other terms than a
+// purchase price (with printing, a quantity, VAT).
 import type { PrismaClient } from "../generated/prisma/client.js";
+import { MAX_MATCHES } from "../competitors/match-decisions.js";
 import { onlineDiscountOf, withOnlinePrice } from "../competitors/online-discount.js";
 import { type PriceTerms, priceTermsOf } from "../competitors/supplier-codes.js";
 import type { ShownPrice } from "../search/results.js";
 import { shownText } from "./shown-texts.js";
-
-// A product is one or two suppliers' models, and a model is sold by a few competitors at most
-const MAX_MATCHES = 20;
 
 export interface MatchedModel {
   modelId: number;
@@ -19,7 +18,12 @@ export interface MatchedModel {
   name: string | null;
 }
 
-export interface CompetitorOffer extends MatchedModel {
+export interface PairedModel extends MatchedModel {
+  // A person put the pair: neither the code nor the EAN on the competitor's page gives it
+  isManual: boolean;
+}
+
+export interface CompetitorOffer extends PairedModel {
   // The competitor's own page
   pageUrl: string | null;
   // The lowest primary price of an active variant
@@ -31,7 +35,9 @@ export interface CompetitorOffer extends MatchedModel {
 
 export interface ModelMatches {
   competitors: CompetitorOffer[];
-  suppliers: MatchedModel[];
+  suppliers: PairedModel[];
+  // Of either side: what a person said is not the same product, the last taken off first. Off sale left out, as above
+  removed: MatchedModel[];
 }
 
 interface ModelRow {
@@ -42,7 +48,11 @@ interface ModelRow {
   name: string | null;
 }
 
-interface OfferRow extends ModelRow {
+interface PairedRow extends ModelRow {
+  isManual: boolean;
+}
+
+interface OfferRow extends PairedRow {
   pageUrl: string | null;
   priceAmount: string | null;
   priceCurrency: string | null;
@@ -57,10 +67,12 @@ interface OfferRow extends ModelRow {
 const matchedModel = ({ modelId, sourceCode, sourceName, code, name }: ModelRow): MatchedModel =>
   ({ modelId, source: { code: sourceCode, name: sourceName }, code, name });
 
+const pairedModel = (row: PairedRow): PairedModel => ({ ...matchedModel(row), isManual: row.isManual });
+
 export function competitorOffer(row: OfferRow): CompetitorOffer {
   const { priceAmount, priceCurrency, priceMinQuantity } = row;
   return {
-    ...matchedModel(row),
+    ...pairedModel(row),
     pageUrl: row.pageUrl,
     price: priceAmount !== null && priceCurrency !== null && priceMinQuantity !== null
       ? withOnlinePrice({ amount: priceAmount, currency: priceCurrency, minQuantity: priceMinQuantity },
@@ -72,10 +84,10 @@ export function competitorOffer(row: OfferRow): CompetitorOffer {
 
 export async function readMatches(db: PrismaClient, modelId: number): Promise<ModelMatches> {
   // Both through the pair's keys: the primary key (competitor_model_id, model_id) and the index on model_id
-  const [offers, suppliers] = await Promise.all([
+  const [offers, suppliers, removed] = await Promise.all([
     db.$queryRaw<OfferRow[]>`
       SELECT c.id AS "modelId", cs.code AS "sourceCode", cs.name AS "sourceName", c.code,
-        ${shownText("c.name")} AS name, c.attributes->>'pageUrl' AS "pageUrl",
+        ${shownText("c.name")} AS name, cm.method = 'manual' AS "isManual", c.attributes->>'pageUrl' AS "pageUrl",
         low.amount::text AS "priceAmount", low.currency AS "priceCurrency", low.min_quantity AS "priceMinQuantity",
         c.attributes->>'priceTerms' AS "priceTerms", ss.discount_percent::integer AS "savedDiscount",
         c.attributes->>'seenAt' AS "collectedAt"
@@ -89,15 +101,24 @@ export async function readMatches(db: PrismaClient, modelId: number): Promise<Mo
       WHERE cm.model_id = ${modelId}
       ORDER BY cs.code, low.amount NULLS LAST, c.code
       LIMIT ${MAX_MATCHES}`,
-    db.$queryRaw<ModelRow[]>`
+    db.$queryRaw<PairedRow[]>`
       SELECT m.id AS "modelId", s.code AS "sourceCode", s.name AS "sourceName", m.code,
-        ${shownText("m.name")} AS name
+        ${shownText("m.name")} AS name, cm.method = 'manual' AS "isManual"
       FROM competitor_match cm
       JOIN product_model m ON m.id = cm.model_id AND m.is_active
       JOIN source s ON s.id = m.source_id
       WHERE cm.competitor_model_id = ${modelId}
       ORDER BY s.code, m.code
       LIMIT ${MAX_MATCHES}`,
+    db.$queryRaw<ModelRow[]>`
+      SELECT o.id AS "modelId", s.code AS "sourceCode", s.name AS "sourceName", o.code,
+        ${shownText("o.name")} AS name
+      FROM competitor_match_decision d
+      JOIN product_model o ON o.id = CASE WHEN d.model_id = ${modelId} THEN d.competitor_model_id ELSE d.model_id END AND o.is_active
+      JOIN source s ON s.id = o.source_id
+      WHERE (d.model_id = ${modelId} OR d.competitor_model_id = ${modelId}) AND NOT d.is_same
+      ORDER BY d.decided_at DESC, o.id
+      LIMIT ${MAX_MATCHES}`,
   ]);
-  return { competitors: offers.map(competitorOffer), suppliers: suppliers.map(matchedModel) };
+  return { competitors: offers.map(competitorOffer), suppliers: suppliers.map(pairedModel), removed: removed.map(matchedModel) };
 }

@@ -1,17 +1,48 @@
 import { Link } from "react-router";
-import type { ComparisonOffer, ComparisonRow, Purchase } from "@/core/comparisons-api";
+import type { CatalogItem } from "@/core/catalog-api";
+import { offersOf } from "@/core/comparison-query";
+import type { ComparisonOffer, ComparisonRow } from "@/core/comparisons-api";
 import { CatalogPhoto } from "@/core/CatalogPhoto";
 import { useWords } from "@/core/words";
 import { Button } from "@/components/ui/button";
 import { ItemBadges } from "@/catalog/CatalogItemCard";
-import { FROM_LIST } from "@/catalog/model-link";
+import { forPairing, FROM_LIST } from "@/catalog/model-link";
 import { type AskedPrice, DailyPrice, OfferPriceView } from "./PrintPrice";
 
 const LINK = "inline-flex min-h-6 items-center text-primary underline-offset-4 hover:underline pointer-coarse:min-h-touch";
 
-export function PurchaseCell({ purchase, index }: { purchase: Purchase | null; index: number }) {
+type HrefOf = (modelId: number) => string;
+
+// To the card's form that pairs the product by hand (owner's decision 2026-12-30). competitor: whose product is looked
+// for; absent: any of several will do
+function PairLink({ item, competitor, hrefOf }: { item: CatalogItem; competitor?: { code: string; name: string }; hrefOf: HrefOf }) {
+  const { t } = useWords();
+  if (!item.isActive) return null;
+  const name = item.name ?? item.code;
+  return (
+    <Link to={hrefOf(item.modelId)} state={forPairing(competitor?.code ?? null)} className={`${LINK} text-xs`}
+      aria-label={competitor ? t("comparisons.addPairIn", { name, source: competitor.name }) : t("comparisons.addPairOf", { name })}>
+      {t("comparisons.addPair")}
+    </Link>
+  );
+}
+
+export function PurchaseCell({ row: { purchase, item }, index, hrefOf }: { row: ComparisonRow; index: number; hrefOf: HrefOf }) {
   const { t, format } = useWords();
-  if (!purchase) return <p className="text-muted-foreground">{t("comparisons.noPair")}</p>;
+  if (!purchase) {
+    return (
+      <>
+        <p className="text-muted-foreground">{t("comparisons.noPair")}</p>
+        {/* One supplier too many is taken off in the same place where a missing one is put */}
+        {item.isActive ? (
+          <Link to={hrefOf(item.modelId)} state={forPairing(null)} className={`${LINK} text-xs`}
+            aria-label={t("comparisons.changePairsOf", { name: item.name ?? item.code })}>
+            {t("comparisons.changePairs")}
+          </Link>
+        ) : null}
+      </>
+    );
+  }
   return (
     <div className="space-y-0.5">
       <DailyPrice price={purchase.prices[index]} />
@@ -27,7 +58,7 @@ interface OfferProps {
   asked: AskedPrice;
   // Several pages of one competitor are told apart by name
   isNamed: boolean;
-  hrefOf: (modelId: number) => string;
+  hrefOf: HrefOf;
 }
 
 function Offer({ offer, asked, isNamed, hrefOf }: OfferProps) {
@@ -59,10 +90,28 @@ function Offer({ offer, asked, isNamed, hrefOf }: OfferProps) {
   );
 }
 
+// The competitors that are not found to sell the product; a row of a competitor's own product has no other side to pair
+export function NotFound({ row, competitors, hrefOf }: { row: ComparisonRow; competitors: { code: string; name: string }[]; hrefOf: HrefOf }) {
+  return row.purchase ? <PairLink item={row.item} competitor={competitors.length === 1 ? competitors[0] : undefined} hrefOf={hrefOf} /> : null;
+}
+
+interface OffersProps extends Omit<OfferProps, "offer" | "isNamed"> {
+  row: ComparisonRow;
+  competitor: { code: string; name: string };
+}
+
 // Every page of one competitor that sells the product, all at once (owner's decision 2026-12-29)
-export function OffersCell({ offers, asked, hrefOf }: { offers: ComparisonOffer[]; asked: AskedPrice; hrefOf: OfferProps["hrefOf"] }) {
+export function OffersCell({ row, competitor, asked, hrefOf }: OffersProps) {
   const { t } = useWords();
-  if (!offers.length) return <p className="text-muted-foreground">{t("comparisons.notFound")}</p>;
+  const offers = offersOf(row, competitor.code);
+  if (!offers.length) {
+    return (
+      <>
+        <p className="text-muted-foreground">{t("comparisons.notFound")}</p>
+        <NotFound row={row} competitors={[competitor]} hrefOf={hrefOf} />
+      </>
+    );
+  }
   return (
     <ul className="space-y-3">
       {offers.map((offer) => <Offer key={offer.modelId} offer={offer} asked={asked} isNamed={offers.length > 1} hrefOf={hrefOf} />)}
@@ -72,12 +121,14 @@ export function OffersCell({ offers, asked, hrefOf }: { offers: ComparisonOffer[
 
 interface ProductCellProps {
   row: ComparisonRow;
+  // The competitors with no column of their own to pair the product in: none of the products is found there
+  without: { code: string; name: string }[];
   hrefOf: OfferProps["hrefOf"];
   isBusy: boolean;
   onRemove: (row: ComparisonRow) => void;
 }
 
-export function ProductCell({ row, hrefOf, isBusy, onRemove }: ProductCellProps) {
+export function ProductCell({ row, without, hrefOf, isBusy, onRemove }: ProductCellProps) {
   const { t } = useWords();
   const { item } = row;
   const name = item.name ?? item.code;
@@ -98,17 +149,20 @@ export function ProductCell({ row, hrefOf, isBusy, onRemove }: ProductCellProps)
         </Link>
         <p className="text-xs font-normal break-words text-muted-foreground">{item.source.name} · {item.code}</p>
         <div className="flex flex-wrap gap-1"><ItemBadges item={{ ...item, offers: [] }} /></div>
-        <Button
-          variant="ghost"
-          size="sm"
-          className="-ml-2.5"
-          disabled={isBusy}
-          focusableWhenDisabled
-          aria-label={t("comparisons.removeOf", { name })}
-          onClick={() => onRemove(row)}
-        >
-          {t("comparisons.remove")}
-        </Button>
+        <div className="flex flex-wrap items-center gap-x-3 font-normal">
+          <Button
+            variant="ghost"
+            size="sm"
+            className="-ml-2.5"
+            disabled={isBusy}
+            focusableWhenDisabled
+            aria-label={t("comparisons.removeOf", { name })}
+            onClick={() => onRemove(row)}
+          >
+            {t("comparisons.remove")}
+          </Button>
+          {without.length ? <NotFound row={row} competitors={without} hrefOf={hrefOf} /> : null}
+        </div>
       </div>
     </div>
   );

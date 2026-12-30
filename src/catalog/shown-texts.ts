@@ -10,7 +10,7 @@ export type TextLanguage = (typeof SHOWN_LANGUAGES)[number];
 
 // The jsonb columns of texts by language the screen reads, by their alias in the queries: names fixed at compile time,
 // so the raw SQL below never carries an outside value
-type TextColumn = "m.name" | "m.description" | "m.material" | "v.color" | "c.name";
+type TextColumn = "m.name" | "m.description" | "m.material" | "v.color" | "c.name" | "o.name";
 
 // The language the label falls back to when a column has none of them
 const FALLBACK = SHOWN_LANGUAGES.at(-1) ?? "en";

@@ -17,7 +17,7 @@ import { ErrorNote } from "@/app/ErrorNote";
 import { usePageHeading } from "@/app/page-heading";
 import { PATHS } from "@/app/Shell";
 import { useLoad } from "@/app/use-load";
-import { isFromList } from "@/catalog/model-link";
+import { isFromList, pairingOf } from "@/catalog/model-link";
 import { ModelSheet } from "@/catalog/ModelSheet";
 import { CollectPrices } from "@/comparisons/CollectPrices";
 import { ComparisonPrices } from "@/comparisons/ComparisonPrices";
@@ -37,7 +37,7 @@ function useComparisonAddress(quantities: number[]) {
     if (isFromList(location.state)) void navigate(-1);
     else show({ ...view, modelId: null });
   };
-  return { view, show, hrefOf, closeModel };
+  return { view, show, hrefOf, closeModel, pairing: pairingOf(location.state) };
 }
 
 // One change at a time, whichever button it came from: the answers of two at once would put each other's table back.
@@ -113,7 +113,7 @@ function NoProducts() {
 
 function Comparison({ table, heading, onChange, onReread, onRecheck }: ComparisonProps) {
   const { t } = useWords();
-  const { view, show, hrefOf, closeModel } = useComparisonAddress(table.quantities);
+  const { view, show, hrefOf, closeModel, pairing } = useComparisonAddress(table.quantities);
   useRecheckAfterCard(table, view.modelId, onRecheck);
   const { isBusy, error, hold, run } = useAction();
   const [isEditing, setIsEditing] = useState(false);
@@ -204,6 +204,9 @@ function Comparison({ table, heading, onChange, onReread, onRecheck }: Compariso
         onAdded={(comparisonId) => {
           if (comparisonId === table.id) void onReread();
         }}
+        pairing={pairing}
+        onPaired={() => void onReread()}
+        fallbackFocus={section}
       />
     </div>
   );

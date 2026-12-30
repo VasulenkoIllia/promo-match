@@ -1,4 +1,4 @@
-import { type ReactNode, useCallback, useMemo, useState } from "react";
+import { type ReactNode, type RefObject, useCallback, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { LoadingFallback } from "@/components/erp/page-state";
 import { PhotoGallery } from "@/components/erp/photo-gallery";
@@ -19,6 +19,7 @@ import { variantColumns } from "@/search/variant-columns";
 import { CatalogModelLinks } from "./CatalogModelLinks";
 import { CompetitorBadge, galleryPhoto } from "./CatalogItemCard";
 import { CollectedPrices } from "./CollectedPrices";
+import type { Pairing } from "./model-link";
 import { ModelMatches } from "./ModelMatches";
 
 // The panel's own scroll: a focusable region, so the keys scroll a long card too
@@ -64,9 +65,13 @@ interface CardProps {
   hrefOf?: (modelId: number) => string;
   // The product, or its supplier's model, was added to this comparison
   onAdded?: (comparisonId: number) => void;
+  // The card was opened to put a pair by hand
+  pairing?: Pairing | null;
+  // A pair of the product was put or taken off
+  onPaired?: () => void;
 }
 
-function ModelCard({ model, hrefOf, onAdded }: CardProps & { model: CatalogModel }) {
+function ModelCard({ model, hrefOf, onAdded, pairing, onPaired }: CardProps & { model: CatalogModel }) {
   const words = useWords();
   const { t } = words;
   const columns = useMemo(() => variantColumns(words), [words]);
@@ -105,7 +110,12 @@ function ModelCard({ model, hrefOf, onAdded }: CardProps & { model: CatalogModel
         <AddToComparison modelId={model.modelId} modelName={name} onAdded={onAdded} />
         <CatalogModelLinks modelId={model.modelId} modelName={name} />
         {isCompetitor ? <CollectedPrices modelId={model.modelId} name={name} /> : null}
-        <ModelMatches modelId={model.modelId} hrefOf={hrefOf} />
+        <ModelMatches
+          model={{ modelId: model.modelId, name, kind: model.source.kind, isActive: model.isActive }}
+          hrefOf={hrefOf}
+          pairing={pairing}
+          onPaired={onPaired}
+        />
         <section className="space-y-2">
           <h3 className="font-medium">{t("catalog.model.facts")}</h3>
           <Facts model={model} />
@@ -153,14 +163,28 @@ function ModelBody({ modelId, ...card }: CardProps & { modelId: number }) {
   );
 }
 
+interface ModelSheetProps extends CardProps {
+  modelId: number | null;
+  onClose: () => void;
+  // Where the focus goes on close when the link that opened the card has left the page, as «Додати пару» does with its pair
+  fallbackFocus?: RefObject<HTMLElement | null>;
+}
+
 // The card of the model the address names (decision 2026-11-29): a link opens it, Back and the close button close it
-export function ModelSheet({ modelId, onClose, ...card }: CardProps & { modelId: number | null; onClose: () => void }) {
+export function ModelSheet({ modelId, onClose, fallbackFocus, ...card }: ModelSheetProps) {
   // The card stays drawn while the panel slides away
   const [shownId, setShownId] = useState(modelId);
   if (modelId !== null && modelId !== shownId) setShownId(modelId);
+  const isOpen = modelId !== null;
+  // As the card of our own product (own-products/ProductSheet.tsx): taken before the panel moves the focus in
+  const opener = useRef<Element | null>(null);
+  useLayoutEffect(() => {
+    if (isOpen) opener.current = document.activeElement;
+  }, [isOpen]);
+  const finalFocus = () => (opener.current?.isConnected === false ? fallbackFocus?.current ?? true : true);
   return (
-    <Sheet open={modelId !== null} onOpenChange={(isOpen) => { if (!isOpen) onClose(); }}>
-      <SheetContent className="data-[side=right]:w-full data-[side=right]:sm:max-w-2xl">
+    <Sheet open={isOpen} onOpenChange={(isNowOpen) => { if (!isNowOpen) onClose(); }}>
+      <SheetContent className="data-[side=right]:w-full data-[side=right]:sm:max-w-2xl" finalFocus={finalFocus}>
         {shownId === null ? null : <ModelBody key={shownId} modelId={shownId} {...card} />}
       </SheetContent>
     </Sheet>

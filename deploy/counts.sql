@@ -33,6 +33,7 @@ select line from (
     ('search_journal', (select count(*) from search_journal)),
     ('search_settings', (select count(*) from search_settings)),
     ('competitor_match', (select count(*) from competitor_match)),
+    ('competitor_match_decision', (select count(*) from competitor_match_decision)),
     ('model_category', (select count(*) from model_category)),
     ('text_translation', (select count(*) from text_translation))
   ) as t (name, n)

@@ -110,7 +110,7 @@ async function readAndPlan(db: PrismaClient, adapter: SupplierAdapter, sourceId:
   return { rows: { ...rows, raw: changedRaw(state, rows) }, isComplete };
 }
 
-// A competitor's products paired with our suppliers' models by code or EAN (src/competitors/match.ts). The
+// A competitor's products paired with our suppliers' models by code, EAN or a person's word (src/competitors/match.ts). The
 // catalogue is written by then, which a failure here says, so nobody takes the import itself for failed.
 async function matchCompetitor(db: PrismaClient, sourceId: number, log: (line: string) => void, code: string):
   Promise<MatchCounts & { warning?: string }> {
@@ -119,7 +119,7 @@ async function matchCompetitor(db: PrismaClient, sourceId: number, log: (line: s
   });
   const { pairs } = matches;
   log(`${code}: ${matches.matched} products matched, ${matches.named} name our suppliers; pairs by code ${pairs.byCode},`
-    + ` by EAN ${pairs.byEan} (${matches.added} added, ${matches.removed} removed)`);
+    + ` by EAN ${pairs.byEan}, by hand alone ${matches.manual} (${matches.added} added, ${matches.removed} removed)`);
   const warning = matchWarning(matches);
   if (warning) log(`${code}: warning: ${warning}`);
   return warning ? { ...matches, warning } : matches;

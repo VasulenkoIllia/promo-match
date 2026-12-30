@@ -13,7 +13,7 @@ import {
   fetchSearchSettings as fetchSearchSettingsCall, saveSearchSettings as saveSearchSettingsCall,
 } from "@/core/search-settings-api";
 import {
-  type CatalogBody, fetchCatalogModel as fetchCatalogModelCall, fetchCatalogPage as fetchCatalogPageCall,
+  type CatalogBody, decideMatch as decideMatchCall, fetchCatalogModel as fetchCatalogModelCall, fetchCatalogPage as fetchCatalogPageCall,
   fetchModelMatches as fetchModelMatchesCall,
 } from "@/core/catalog-api";
 import {
@@ -173,6 +173,8 @@ export const fetchCatalogModel = (modelId: number, signal: AbortSignal) =>
   guarded(() => fetchCatalogModelCall(modelId, signal));
 export const fetchModelMatches = (modelId: number, signal: AbortSignal) =>
   guarded(() => fetchModelMatchesCall(modelId, signal));
+export const decideMatch = (modelId: number, matchedModelId: number, isSame: boolean) =>
+  guarded(() => decideMatchCall(modelId, matchedModelId, isSame));
 export const fetchProductPrices = (modelId: number, signal: AbortSignal, shown?: ProductPrices | null) =>
   guarded(() => fetchProductPricesCall(modelId, signal, shown));
 // Each new collection visits the competitor's site: the screen sends it once and never retries it

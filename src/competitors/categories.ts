@@ -1,6 +1,6 @@
 // WORKER=competitor-categories (docs/integrations.md, «Конкуренти», decision of the owner 2026-11-30): the shared
 // category of each active competitor's model, in model_category. A model paired
-// with a supplier's by code or EAN takes that supplier's model's category (method code). Any other takes the category most of the nearest suppliers'
+// with a supplier's by code, EAN or a person's word takes that supplier's model's category (method code). Any other takes the category most of the nearest suppliers'
 // models are in, by the text vectors (method nearest), when at least MIN_SHARE of them agree: no file of the
 // competitors' breadcrumbs (1502 of them, some with the site's name, in a public repository) and no paid call.
 // A dry run writes nothing and measures the nearest vote on the models the code settles, their own pairs left out.
@@ -49,7 +49,7 @@ interface CodeRow {
   models: number;
 }
 
-// The category of the suppliers' models each competitor's model is paired with by code or EAN; several pairs vote by models,
+// The category of the suppliers' models each competitor's model is paired with, by code, EAN or hand; several pairs vote by models,
 // a tie to the smaller id (in practice a code names one model: none of 6498 pairs disagreed, 2026-11-30)
 export function codeChoices(rows: CodeRow[]): Map<number, CategoryChoice> {
   const byModel = Map.groupBy(rows, (row) => row.modelId);
