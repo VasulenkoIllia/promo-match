@@ -9,16 +9,17 @@ import { ACTION_ICONS, STATUS_ICONS } from "@/lib/icons";
 import { ApiError } from "@/core/api";
 import { comparisonIdOf, comparisonParamsOf, type ComparisonView, comparisonViewOf } from "@/core/comparison-query";
 import { comparisonErrorOf } from "@/core/comparison-text";
-import type { ComparisonChange, ComparisonRow, ComparisonTable } from "@/core/comparisons-api";
+import type { ComparisonChange, ComparisonOffer, ComparisonRow, ComparisonTable } from "@/core/comparisons-api";
 import type { ErrorText } from "@/core/text";
 import { useWords } from "@/core/words";
-import { changeComparison, fetchComparison, removeFromComparison } from "@/app/api";
+import { changeComparison, changeComparisonOffer, fetchComparison, removeFromComparison } from "@/app/api";
 import { ErrorNote } from "@/app/ErrorNote";
 import { usePageHeading } from "@/app/page-heading";
 import { PATHS } from "@/app/Shell";
 import { useLoad } from "@/app/use-load";
-import { isFromList, pairingOf } from "@/catalog/model-link";
+import { isFromList, isPairing } from "@/catalog/model-link";
 import { ModelSheet } from "@/catalog/ModelSheet";
+import { type Adding, AddProducts } from "@/comparisons/AddProducts";
 import { CollectPrices } from "@/comparisons/CollectPrices";
 import { ComparisonPrices } from "@/comparisons/ComparisonPrices";
 import { ComparisonPickers, EditForm } from "@/comparisons/ComparisonSettings";
@@ -37,7 +38,7 @@ function useComparisonAddress(quantities: number[]) {
     if (isFromList(location.state)) void navigate(-1);
     else show({ ...view, modelId: null });
   };
-  return { view, show, hrefOf, closeModel, pairing: pairingOf(location.state) };
+  return { view, show, hrefOf, closeModel, isPairing: isPairing(location.state) };
 }
 
 // One change at a time, whichever button it came from: the answers of two at once would put each other's table back.
@@ -93,12 +94,14 @@ interface ComparisonProps {
   heading: RefObject<HTMLHeadingElement | null>;
   // Throws the call's error
   onChange: (change: ComparisonChange) => Promise<void>;
+  // The answer of a change made here, put on screen at once
+  onTable: (table: ComparisonTable) => void;
   // After a change made here, and in case of one made in a card or by a collection
   onReread: () => Promise<void>;
   onRecheck: () => Promise<boolean>;
 }
 
-function NoProducts() {
+function NoProducts({ isBusy, onAdd }: { isBusy: boolean; onAdd: () => void }) {
   const { t } = useWords();
   return (
     <PageState
@@ -106,17 +109,23 @@ function NoProducts() {
       compact
       title={t("comparisons.noProducts")}
       description={t("comparisons.noProductsHint")}
-      action={<Link to={PATHS.catalog} className={buttonVariants({ variant: "outline" })}>{t("comparisons.toCatalog")}</Link>}
+      action={(
+        <div className="flex flex-wrap gap-2">
+          <Button disabled={isBusy} focusableWhenDisabled onClick={onAdd}>{t("comparisons.addProducts.open")}</Button>
+          <Link to={PATHS.catalog} className={buttonVariants({ variant: "outline" })}>{t("comparisons.toCatalog")}</Link>
+        </div>
+      )}
     />
   );
 }
 
-function Comparison({ table, heading, onChange, onReread, onRecheck }: ComparisonProps) {
+function Comparison({ table, heading, onChange, onTable, onReread, onRecheck }: ComparisonProps) {
   const { t } = useWords();
-  const { view, show, hrefOf, closeModel, pairing } = useComparisonAddress(table.quantities);
+  const { view, show, hrefOf, closeModel, isPairing: isPairingOpen } = useComparisonAddress(table.quantities);
   useRecheckAfterCard(table, view.modelId, onRecheck);
   const { isBusy, error, hold, run } = useAction();
   const [isEditing, setIsEditing] = useState(false);
+  const [adding, setAdding] = useState<Adding | null>(null);
   const section = useRef<HTMLElement>(null);
   const editButton = useRef<HTMLButtonElement>(null);
   const Info = STATUS_ICONS.info;
@@ -128,6 +137,12 @@ function Comparison({ table, heading, onChange, onReread, onRecheck }: Compariso
     announce(t("comparisons.removed", { name: row.item.name ?? row.item.code }));
     (table.rows.length > 1 ? section : heading).current?.focus();
   });
+  const takeOff = (row: ComparisonRow, offer: ComparisonOffer) => void run(async () => {
+    onTable(await changeComparisonOffer(table.id, row.modelId, offer.modelId, false));
+    announce(t(offer.isAddedHere ? "comparisons.beside.takenOffAdded" : "comparisons.beside.takenOff", { name: offer.name ?? offer.code }));
+    section.current?.focus();
+  });
+  const addProducts = () => setAdding({ rowId: null, source: null });
   const archive = () => void run(async () => {
     await onChange({ isArchived: !table.isArchived });
     announce(t(table.isArchived ? "comparisons.unarchivedDone" : "comparisons.archivedDone"));
@@ -140,6 +155,15 @@ function Comparison({ table, heading, onChange, onReread, onRecheck }: Compariso
         headingRef={heading}
         description={<Link to={PATHS.comparisons} className="relative touch-target text-sm text-primary underline-offset-4 hover:underline">{t("comparisons.toList")}</Link>}
         actions={[
+          // An empty comparison has the button in its place, where the products will be
+          ...(table.rows.length ? [{
+            id: "add",
+            node: (
+              <Button disabled={isBusy} focusableWhenDisabled onClick={addProducts}>
+                <ACTION_ICONS.create aria-hidden />{t("comparisons.addProducts.open")}
+              </Button>
+            ),
+          }] : []),
           {
             id: "edit",
             node: (
@@ -190,13 +214,14 @@ function Comparison({ table, heading, onChange, onReread, onRecheck }: Compariso
             <ComparisonPrices
               table={table}
               quantity={view.quantity}
-              hrefOf={hrefOf}
-              isBusy={isBusy}
-              onRemove={remove}
+              actions={{
+                hrefOf, isBusy, onRemove: remove, onTakeOff: takeOff,
+                onAdd: (row, competitor) => setAdding({ rowId: row.modelId, source: competitor?.code ?? null }),
+              }}
             />
           </section>
         </>
-      ) : <NoProducts />}
+      ) : <NoProducts isBusy={isBusy} onAdd={addProducts} />}
       <ModelSheet
         modelId={view.modelId}
         onClose={closeModel}
@@ -204,10 +229,12 @@ function Comparison({ table, heading, onChange, onReread, onRecheck }: Compariso
         onAdded={(comparisonId) => {
           if (comparisonId === table.id) void onReread();
         }}
-        pairing={pairing}
+        isPairing={isPairingOpen}
         onPaired={() => void onReread()}
         fallbackFocus={section}
       />
+      <AddProducts table={table} adding={adding} isBusy={isBusy} hold={hold} onClose={() => setAdding(null)} onTable={onTable} onReread={onReread}
+        fallbackFocus={table.rows.length ? section : heading} />
     </div>
   );
 }
@@ -230,6 +257,7 @@ function ComparisonLoader({ id }: { id: number }) {
       table={state.value}
       heading={heading}
       onChange={async (change) => replace(await changeComparison(id, change))}
+      onTable={replace}
       onReread={refresh}
       onRecheck={recheck}
     />

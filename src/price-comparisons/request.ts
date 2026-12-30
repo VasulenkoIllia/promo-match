@@ -32,6 +32,44 @@ export interface ItemParams extends ComparisonParams {
   modelId: number;
 }
 
+// enum without type: Fastify would read a null or a "false" as false, and a product would stand alone or go unasked
+const FLAG = { enum: [true, false] } as const;
+
+// PUT of a product. No body, as a page opened before this sends it: with its pairs. supplierModelId: whose purchase price
+// a competitor's product of several suppliers is compared with
+export const newItemBodySchema = {
+  type: ["object", "null"], additionalProperties: false, properties: { isPaired: FLAG, supplierModelId: ID },
+} as const;
+
+export interface NewItemBody {
+  isPaired?: boolean;
+  supplierModelId?: number;
+}
+
+export const itemBodySchema = {
+  type: "object", additionalProperties: false, required: ["isPaired"], properties: { isPaired: FLAG },
+} as const;
+
+export interface ItemBody {
+  isPaired: boolean;
+}
+
+export const offerParamsSchema = {
+  type: "object", required: ["comparisonId", "modelId", "offerModelId"], properties: { comparisonId: ID, modelId: ID, offerModelId: ID },
+} as const;
+
+export interface OfferParams extends ItemParams {
+  offerModelId: number;
+}
+
+export const offerBodySchema = {
+  type: "object", additionalProperties: false, required: ["isShown"], properties: { isShown: FLAG },
+} as const;
+
+export interface OfferBody {
+  isShown: boolean;
+}
+
 export const listQuerySchema = {
   type: "object", additionalProperties: false, properties: { isArchivedShown: { type: "boolean" } },
 } as const;

@@ -6,7 +6,7 @@ export class ComparisonInputError extends Error {
   override name = "ComparisonInputError";
 }
 
-// The comparison or the product to add is not in the database
+// The comparison is not there, or a product is not in it, in the database or on sale
 export class ComparisonNotFound extends Error {
   override name = "ComparisonNotFound";
 }
@@ -16,7 +16,12 @@ export class NothingToCollect extends Error {
   override name = "NothingToCollect";
 }
 
-// The comparison holds as many products as it may
+// The comparison, or one row of it, holds as many products as it may
 export class ComparisonFull extends Error {
   override name = "ComparisonFull";
+}
+
+// The supplier's model a row would stand for has a row already
+export class AlreadyCompared extends Error {
+  override name = "AlreadyCompared";
 }

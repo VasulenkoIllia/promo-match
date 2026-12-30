@@ -106,6 +106,8 @@ export interface ComparisonOffer extends MatchedModel {
   collectedAt: string | null;
   // One for each of the comparison's quantities, in their order
   prices: OfferPrice[];
+  // Put beside the product in this comparison, no pair gives it: it may be another product
+  isAddedHere: boolean;
 }
 
 export interface Purchase {
@@ -118,9 +120,13 @@ export interface ComparisonRow {
   // What the row is removed by
   modelId: number;
   item: CatalogItem;
-  // null: the row is of a competitor's product with no supplier's model, or with several
+  // null: the row is of a competitor's product with no supplier's model, with several, or put there alone
   purchase: Purchase | null;
+  // false: the product alone, its pairs not looked at
+  isPaired: boolean;
   offers: ComparisonOffer[];
+  // Those a pair gives and people took off this row
+  removed: MatchedModel[];
 }
 
 export interface ComparisonTable {
@@ -205,8 +211,27 @@ export function changeComparison(id: number, change: ComparisonChange): Promise<
     COMPARISONS_TIMEOUT_MS, TABLE_LISTS);
 }
 
-export function addToComparison(id: number, modelId: number): Promise<AddedItem> {
-  return call<AddedItem>(`${PATH}/${id}/items/${modelId}`, { method: "PUT" }, COMPARISONS_TIMEOUT_MS, []);
+export interface AddHow {
+  // With the same product at the competitors and its supplier, else alone
+  isPaired: boolean;
+  // Picked of the several suppliers the first answer named
+  supplierModelId?: number;
+}
+
+export function addToComparison(id: number, modelId: number, how: AddHow): Promise<AddedItem> {
+  return call<AddedItem>(`${PATH}/${id}/items/${modelId}`, { method: "PUT", headers: JSON_HEADERS, body: JSON.stringify(how) },
+    COMPARISONS_TIMEOUT_MS, []);
+}
+
+export function changeComparisonItem(id: number, modelId: number, isPaired: boolean): Promise<ComparisonTable> {
+  return call<ComparisonTable>(`${PATH}/${id}/items/${modelId}`, { method: "PATCH", headers: JSON_HEADERS, body: JSON.stringify({ isPaired }) },
+    COMPARISONS_TIMEOUT_MS, TABLE_LISTS);
+}
+
+// A competitor's product beside one of the comparison, shown or taken off in it alone
+export function changeComparisonOffer(id: number, modelId: number, offerModelId: number, isShown: boolean): Promise<ComparisonTable> {
+  return call<ComparisonTable>(`${PATH}/${id}/items/${modelId}/offers/${offerModelId}`,
+    { method: "PUT", headers: JSON_HEADERS, body: JSON.stringify({ isShown }) }, COMPARISONS_TIMEOUT_MS, TABLE_LISTS);
 }
 
 export async function removeFromComparison(id: number, modelId: number): Promise<void> {

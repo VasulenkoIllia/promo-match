@@ -34,6 +34,7 @@ select line from (
     ('search_settings', (select count(*) from search_settings)),
     ('competitor_match', (select count(*) from competitor_match)),
     ('competitor_match_decision', (select count(*) from competitor_match_decision)),
+    ('price_comparison_offer', (select count(*) from price_comparison_offer)),
     ('model_category', (select count(*) from model_category)),
     ('text_translation', (select count(*) from text_translation))
   ) as t (name, n)

@@ -9,6 +9,8 @@ const MAX_ID = 2_147_483_647;
 // The API's bounds (src/price-comparisons/request.ts)
 export const MAX_COMPARISON_NAME_CHARS = 120;
 export const MAX_COMPARISON_QUANTITIES = 5;
+// As the server's MAX_ITEMS (src/price-comparisons/store.ts)
+export const MAX_COMPARISON_ITEMS = 25;
 const MAX_QUANTITY = 1_000_000;
 // The quantity nearly every page of competitor-a opens with, the only one its daily price is of
 const FIRST_SHOWN_QUANTITY = 250;
@@ -69,6 +71,11 @@ export function toggledCompetitor(choice: Choice, code: string): string[] | null
 // Every page of one competitor that sells the row's product
 export function offersOf(row: Pick<ComparisonRow, "offers">, code: string): ComparisonOffer[] {
   return row.offers.filter((offer) => offer.source.code === code);
+}
+
+// Whether a product of the competitor was taken off the row in this comparison
+export function isTakenOff(row: Pick<ComparisonRow, "removed">, code: string): boolean {
+  return row.removed.some((model) => model.source.code === code);
 }
 
 interface Source {

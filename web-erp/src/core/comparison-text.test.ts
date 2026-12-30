@@ -1,7 +1,8 @@
 import { beforeAll, describe, expect, it } from "vitest";
+import { ApiError } from "./api";
 import type { CollectedPrice, ComparisonOffer, RunPrice } from "./comparisons-api";
 import {
-  collectedNoteText, comparisonErrorText, differenceText, noPriceText, noPrintPriceText, offerTermsText, partText, printNamesText, runPriceText,
+  collectedNoteText, comparisonErrorText, differenceText, noPriceText, noPrintPriceText, offerTermsText, partText, printNamesText, rowErrorOf, runPriceText,
   runTotalText,
 } from "./comparison-text";
 import type { Words } from "./words";
@@ -102,5 +103,12 @@ describe("comparisonErrorText", () => {
   it("names a full comparison and leaves an unknown status to its number", () => {
     expect(comparisonErrorText({ kind: "status", status: 409, detail: "full" }).message(uk)).toContain("25 товарів");
     expect(comparisonErrorText({ kind: "status", status: 418, detail: "x" }).message(uk)).toContain("418");
+  });
+
+  it("says of a change in one row that it is the row that is full or stands twice", () => {
+    const full = new ApiError({ kind: "status", status: 409, detail: "full" });
+    expect(rowErrorOf(full, "offerFull").message(uk)).toContain("20 товарів");
+    expect(rowErrorOf(full, "rowTwice").message(uk)).toContain("свій рядок");
+    expect(rowErrorOf(new ApiError({ kind: "status", status: 418, detail: "x" }), "offerFull").message(uk)).toContain("418");
   });
 });

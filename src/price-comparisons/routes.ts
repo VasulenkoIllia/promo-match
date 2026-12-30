@@ -6,8 +6,15 @@
 //   GET    /api/price-comparisons/:comparisonId               its products, priced for its quantities and printing
 //   PATCH  /api/price-comparisons/:comparisonId               { name?, quantities?, competitors?, printing?,
 //                                                             isArchived? }: the comparison after the change
-//   PUT    /api/price-comparisons/:comparisonId/items/:modelId  adds a product, or says which suppliers' models to pick from
+//   PUT    /api/price-comparisons/:comparisonId/items/:modelId  { isPaired?, supplierModelId? }: adds any product, by default
+//                                                             with the same one at the competitors and its supplier (of
+//                                                             several it answers which, to be asked again with one),
+//                                                             else alone
+//   PATCH  /api/price-comparisons/:comparisonId/items/:modelId  { isPaired }: the comparison after it
 //   DELETE /api/price-comparisons/:comparisonId/items/:modelId
+//   PUT    /api/price-comparisons/:comparisonId/items/:modelId/offers/:offerModelId  { isShown }: a competitor's product
+//                                                             beside that one, shown or taken off in this comparison
+//                                                             alone; the comparison after it
 //   GET    /api/price-comparisons/:comparisonId/collection    { run }: the last collection of its prices, by site; null: none
 //   POST   /api/price-comparisons/:comparisonId/collection    starts one of every price it lacks, or answers the one going;
 //                                                             409 with nothing to collect. Every page visits its site
@@ -17,23 +24,27 @@
 import type { FastifyInstance, FastifyReply } from "fastify";
 import { SearchTimedOut } from "../search/errors.js";
 import type { PriceCollectionsService } from "./collection.js";
-import { ComparisonFull, ComparisonInputError, ComparisonNotFound, NothingToCollect } from "./errors.js";
+import { AlreadyCompared, ComparisonFull, ComparisonInputError, ComparisonNotFound, NothingToCollect } from "./errors.js";
 import {
   changeBodySchema, type ComparisonBody, comparisonBodySchema, type ComparisonChange, type ComparisonParams,
-  comparisonParamsSchema, type ItemParams, itemParamsSchema, type ListQuery, listQuerySchema, parseChange, parseComparison,
+  comparisonParamsSchema, type ItemBody, itemBodySchema, type ItemParams, itemParamsSchema, type ListQuery, listQuerySchema,
+  type NewItemBody, newItemBodySchema, type OfferBody, offerBodySchema, type OfferParams, offerParamsSchema, parseChange, parseComparison,
 } from "./request.js";
 import type { PriceComparisonsService } from "./store.js";
 
 const PATH = "/api/price-comparisons";
 const COMPARISON_PATH = `${PATH}/:comparisonId`;
 const ITEM_PATH = `${COMPARISON_PATH}/items/:modelId`;
+const OFFER_PATH = `${ITEM_PATH}/offers/:offerModelId`;
 const COLLECTION_PATH = `${COMPARISON_PATH}/collection`;
 const NO_COMPARISON = { error: "no such comparison" };
 
 function sendFailure(reply: FastifyReply, error: unknown): FastifyReply {
   if (error instanceof ComparisonInputError) return reply.code(400).send({ error: error.message });
   if (error instanceof ComparisonNotFound) return reply.code(404).send({ error: error.message });
-  if (error instanceof ComparisonFull || error instanceof NothingToCollect) return reply.code(409).send({ error: error.message });
+  if (error instanceof ComparisonFull || error instanceof AlreadyCompared || error instanceof NothingToCollect) {
+    return reply.code(409).send({ error: error.message });
+  }
   // The products are read as the catalogue reads them, with its bound (src/catalog/store.ts)
   if (error instanceof SearchTimedOut) return reply.code(504).send({ error: "the comparison took too long" });
   throw error;
@@ -78,11 +89,36 @@ export function registerPriceComparisonRoutes(app: FastifyInstance, service: Pri
     }
   });
 
-  app.put<{ Params: ItemParams }>(ITEM_PATH, {
-    schema: { params: itemParamsSchema },
+  app.put<{ Params: ItemParams; Body: NewItemBody | null }>(ITEM_PATH, {
+    schema: { params: itemParamsSchema, body: newItemBodySchema },
   }, async (request, reply) => {
+    const { comparisonId, modelId } = request.params;
     try {
-      return await service.add(request.params.comparisonId, request.params.modelId);
+      return await service.add(comparisonId, modelId, request.body?.isPaired ?? true, request.body?.supplierModelId);
+    } catch (error) {
+      return sendFailure(reply, error);
+    }
+  });
+
+  app.patch<{ Params: ItemParams; Body: ItemBody }>(ITEM_PATH, {
+    schema: { params: itemParamsSchema, body: itemBodySchema },
+  }, async (request, reply) => {
+    const { comparisonId, modelId } = request.params;
+    try {
+      await service.setPaired(comparisonId, modelId, request.body.isPaired);
+      return await sendTable(comparisonId, reply);
+    } catch (error) {
+      return sendFailure(reply, error);
+    }
+  });
+
+  app.put<{ Params: OfferParams; Body: OfferBody }>(OFFER_PATH, {
+    schema: { params: offerParamsSchema, body: offerBodySchema },
+  }, async (request, reply) => {
+    const { comparisonId, modelId, offerModelId } = request.params;
+    try {
+      await service.setOffer(comparisonId, modelId, offerModelId, request.body.isShown);
+      return await sendTable(comparisonId, reply);
     } catch (error) {
       return sendFailure(reply, error);
     }

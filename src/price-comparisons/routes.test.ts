@@ -3,7 +3,7 @@ import { buildApp } from "../app.js";
 import type { AuthOptions } from "../auth/routes.js";
 import { SearchTimedOut } from "../search/errors.js";
 import type { CollectionRun, PriceCollectionsService } from "./collection.js";
-import { ComparisonFull, ComparisonNotFound, NothingToCollect } from "./errors.js";
+import { AlreadyCompared, ComparisonFull, ComparisonInputError, ComparisonNotFound, NothingToCollect } from "./errors.js";
 import type { ComparisonChange, NewComparison } from "./request.js";
 import type { ComparisonAnswer, ComparisonSummary, PriceComparisonsService } from "./store.js";
 
@@ -17,7 +17,7 @@ const TABLE: ComparisonAnswer = {
 function fakeService(overrides: Partial<PriceComparisonsService> = {}) {
   const calls = {
     lists: [] as boolean[], created: [] as NewComparison[], changed: [] as [number, ComparisonChange][],
-    added: [] as number[][], removed: [] as number[][],
+    added: [] as unknown[][], removed: [] as number[][], paired: [] as unknown[][], offers: [] as unknown[][],
   };
   const service: PriceComparisonsService = {
     list: (isArchivedShown) => {
@@ -36,6 +36,14 @@ function fakeService(overrides: Partial<PriceComparisonsService> = {}) {
     add: (...args) => {
       calls.added.push(args);
       return Promise.resolve({ isAdded: true, modelId: 7, isNew: true });
+    },
+    setPaired: (...args) => {
+      calls.paired.push(args);
+      return Promise.resolve();
+    },
+    setOffer: (...args) => {
+      calls.offers.push(args);
+      return Promise.resolve();
     },
     remove: (...args) => {
       calls.removed.push(args);
@@ -133,8 +141,34 @@ describe("the price comparisons API", () => {
     const { service, calls } = fakeService();
     expect((await send(service, "PUT", `${PATH}/5/items/7`)).json()).toEqual({ isAdded: true, modelId: 7, isNew: true });
     expect((await send(service, "DELETE", `${PATH}/5/items/7`)).json()).toEqual({ isRemoved: true });
-    expect(calls.added).toEqual([[5, 7]]);
+    // Alone when asked; no body, as a page opened before the choice sends it, is with its pairs
+    await send(service, "PUT", `${PATH}/5/items/8`, { isPaired: false });
+    await send(service, "PUT", `${PATH}/5/items/9`, {});
+    await send(service, "PUT", `${PATH}/5/items/21`, { isPaired: true, supplierModelId: 3 });
+    expect(calls.added).toEqual([[5, 7, true, undefined], [5, 8, false, undefined], [5, 9, true, undefined], [5, 21, true, 3]]);
     expect(calls.removed).toEqual([[5, 7]]);
+  });
+
+  it("changes one product of the comparison and answers with the table", async () => {
+    const { service, calls } = fakeService();
+    expect((await send(service, "PATCH", `${PATH}/5/items/7`, { isPaired: true })).json()).toEqual(TABLE);
+    expect((await send(service, "PUT", `${PATH}/5/items/7/offers/21`, { isShown: false })).json()).toEqual(TABLE);
+    expect(calls.paired).toEqual([[5, 7, true]]);
+    expect(calls.offers).toEqual([[5, 7, 21, false]]);
+  });
+
+  it("takes nothing but true and false for them, and says why a product cannot stand there", async () => {
+    const { service, calls } = fakeService();
+    for (const value of [null, 0, "false", undefined]) {
+      expect((await send(service, "PATCH", `${PATH}/5/items/7`, { isPaired: value })).statusCode).toBe(400);
+      expect((await send(service, "PUT", `${PATH}/5/items/7/offers/21`, { isShown: value })).statusCode).toBe(400);
+    }
+    expect((await send(service, "PUT", `${PATH}/5/items/7`, { isPaired: null })).statusCode).toBe(400);
+    expect([calls.added, calls.paired, calls.offers]).toEqual([[], [], []]);
+    for (const [error, status] of [[new ComparisonInputError("no"), 400], [new ComparisonNotFound("no"), 404], [new ComparisonFull("no"), 409], [new AlreadyCompared("no"), 409]] as const) {
+      const failing = fakeService({ setOffer: () => Promise.reject(error) });
+      expect((await send(failing.service, "PUT", `${PATH}/5/items/7/offers/21`, { isShown: true })).statusCode).toBe(status);
+    }
   });
 
   it("says a comparison is full, or that it or the product is not there", async () => {

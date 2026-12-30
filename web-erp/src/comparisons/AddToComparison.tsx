@@ -14,6 +14,7 @@ import { announce } from "@/lib/announce";
 import { addToComparison, createComparison, fetchComparisons } from "@/app/api";
 import { comparisonPath } from "@/app/Shell";
 import { useLoad } from "@/app/use-load";
+import { PairsTick } from "./PairsTick";
 
 // The value of the choice that makes a new comparison; the others are ids
 const NEW_COMPARISON = "new";
@@ -52,13 +53,14 @@ function AddForm({ id, modelId, modelName, isPending, onPending, onCreated, onAd
   const [name, setName] = useState(() => t("comparisons.defaultName", { date: format.date(Date.now(), "date") }));
   const [suppliers, setSuppliers] = useState<MatchedModel[]>([]);
   const [supplierId, setSupplierId] = useState<number | null>(null);
+  const [isPaired, setIsPaired] = useState(true);
   const [error, setError] = useState<ErrorText | null>(null);
   const select = useRef<HTMLButtonElement>(null);
   const supplierSelect = useRef<HTMLButtonElement>(null);
   const ids = { comparison: useId(), name: useId(), supplier: useId() };
   const choice = picked ?? (state.kind === "ok" ? String(comparisons[0]?.id ?? NEW_COMPARISON) : null);
   const isNew = choice === NEW_COMPARISON;
-  const canSubmit = choice !== null && (!isNew || Boolean(name.trim())) && (!suppliers.length || supplierId !== null);
+  const canSubmit = choice !== null && (!isNew || Boolean(name.trim())) && (!suppliers.length || !isPaired || supplierId !== null);
 
   useEffect(() => select.current?.focus(), []);
   // The question the add came back with; its hint, why it is asked, is read with the field
@@ -80,12 +82,13 @@ function AddForm({ id, modelId, modelName, isPending, onPending, onCreated, onAd
         setPicked(String(comparison.id));
         onCreated(comparison);
       }
-      const answer = await addToComparison(comparison.id, supplierId ?? modelId);
+      const answer = await addToComparison(comparison.id, modelId, { isPaired, ...(isPaired && supplierId !== null ? { supplierModelId: supplierId } : {}) });
       if (answer.isAdded) {
         onAdded(comparison, answer.isNew);
         return;
       }
       setSuppliers(answer.suppliers);
+      setSupplierId(null);
       onPending(false);
     } catch (caught) {
       setError(comparisonErrorOf(caught));
@@ -128,7 +131,8 @@ function AddForm({ id, modelId, modelName, isPending, onPending, onCreated, onAd
             <FieldDescription id={`${ids.name}-hint`}>{t("comparisons.nameHint")}</FieldDescription>
           </Field>
         ) : null}
-        {suppliers.length ? (
+        <PairsTick isTicked={isPaired} label={t("comparisons.addProducts.paired")} hint={t("comparisons.addProducts.pairedHint")} onTick={setIsPaired} />
+        {suppliers.length && isPaired ? (
           <Field>
             <FieldLabel htmlFor={ids.supplier}>{t("comparisons.supplier")}</FieldLabel>
             <FormSelect<number | null>
@@ -217,7 +221,8 @@ export function AddToComparison({ modelId, modelName, onAdded }: {
             setOutcome({ comparison, kind });
             close();
             announce(`${t(`comparisons.${kind}`)} ${comparison.name}`);
-            if (isNew) onAdded?.(comparison.id);
+            // One there already may have been brought into sight
+            onAdded?.(comparison.id);
           }}
           onClose={close}
         />

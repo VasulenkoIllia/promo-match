@@ -1,10 +1,12 @@
 // What a price comparison shows (docs/integrations.md, «Порівняння цін»): of each of its products our purchase price
 // and every page of the competitors that sell it, for each of the comparison's quantities and with its printing. Out of
 // the daily prices and the grids collected before, read each time; the pairs too, so a pair found by last night's import
-// or put by hand a moment ago is in the answer.
+// or put by hand a moment ago is in the answer. Beside them what people put or took off in this comparison alone (owner's
+// decision 2026-12-30).
 import type { PrismaClient } from "../generated/prisma/client.js";
 import type { ComparisonPrinting } from "../generated/prisma/enums.js";
 import { type CatalogItem, readCatalogItems } from "../catalog/store.js";
+import type { MatchedModel } from "../catalog/matches.js";
 import { shownText } from "../catalog/shown-texts.js";
 import { onlineDiscountOf } from "../competitors/online-discount.js";
 import { readGrid, snapshotsOf } from "../competitors/price-snapshots.js";
@@ -37,6 +39,8 @@ export interface ComparisonOffer {
   collectedAt: string | null;
   // One for each of the comparison's quantities, in their order
   prices: OfferPrice[];
+  // Put beside the product in this comparison, no pair gives it: it may be another product
+  isAddedHere: boolean;
 }
 
 export interface Purchase {
@@ -49,12 +53,17 @@ export interface Purchase {
 export interface ComparisonRow {
   // The product kept in the comparison: what the row is removed by
   modelId: number;
-  // The supplier's model the row compares, or the competitor's product itself while no single model is its pair
+  // The supplier's model the row compares, or the competitor's product itself: put alone, or with no single pair
   item: CatalogItem;
   // null: the row is of a competitor's product
   purchase: Purchase | null;
-  // Of the competitors chosen, by competitor, then by code: several pages of one all stand here (owner's decision 2026-12-29)
+  // false: the product alone, its pairs not looked at
+  isPaired: boolean;
+  // Of the competitors chosen, by competitor, then by code, then those added here as they were added: several pages of one
+  // all stand here (owner's decision 2026-12-29)
   offers: ComparisonOffer[];
+  // Of the same competitors, those a pair gives and people took off this row
+  removed: MatchedModel[];
 }
 
 export interface ComparisonTable {
@@ -101,22 +110,45 @@ export interface AnchorRow {
   supplierIds: number[];
 }
 
+// A product of the comparison
+export interface KeptItem {
+  modelId: number;
+  isPaired: boolean;
+}
+
+// What people said of a competitor's product in one row
+export interface OfferChoice {
+  itemModelId: number;
+  modelId: number;
+  isShown: boolean;
+}
+
 // A row before its prices: the product kept, the supplier's model it stands for and the competitors' products
 export interface RowPlan {
   modelId: number;
   supplierId: number | null;
+  isPaired: boolean;
   offerIds: number[];
+  // Of offerIds, those no pair gives
+  addedIds: number[];
+  // Those a pair gives and people took off
+  removedIds: number[];
 }
 
-// A competitor's product kept in the comparison becomes its supplier's row as soon as it has a single pair
-export function rowPlans(anchors: AnchorRow[], pairs: PairRow[]): RowPlan[] {
+// A competitor's product kept in the comparison becomes its supplier's row as soon as it has a single pair, unless it was
+// put there alone. The row's own product is always in it: to be rid of it, the row goes
+export function rowPlans(anchors: AnchorRow[], pairs: PairRow[], items: KeptItem[], choices: OfferChoice[]): RowPlan[] {
+  const alone = new Set(items.filter((item) => !item.isPaired).map((item) => item.modelId));
   return anchors.map(({ modelId, sourceKind, supplierIds }) => {
-    const supplierId = sourceKind === "supplier" ? modelId : supplierIds.length === 1 ? supplierIds[0] ?? null : null;
-    if (supplierId === null) return { modelId, supplierId, offerIds: [modelId] };
-    return {
-      modelId, supplierId,
-      offerIds: pairs.filter((pair) => pair.supplierModelId === supplierId).map((pair) => pair.competitorModelId),
-    };
+    const isPaired = !alone.has(modelId);
+    const single = isPaired && supplierIds.length === 1 ? supplierIds[0] ?? null : null;
+    const supplierId = sourceKind === "supplier" ? modelId : single;
+    const paired = isPaired ? pairs.filter((pair) => pair.supplierModelId === supplierId).map((pair) => pair.competitorModelId) : [];
+    const said = choices.filter((choice) => choice.itemModelId === modelId);
+    const refused = new Set(said.filter((choice) => !choice.isShown).map((choice) => choice.modelId));
+    const known = supplierId === null ? [modelId] : paired.filter((id) => !refused.has(id));
+    const addedIds = said.filter((choice) => choice.isShown && !known.includes(choice.modelId)).map((choice) => choice.modelId);
+    return { modelId, supplierId, isPaired, offerIds: [...known, ...addedIds], addedIds, removedIds: paired.filter((id) => refused.has(id)) };
   });
 }
 
@@ -154,7 +186,7 @@ function printAnswers(row: OfferRow, { quantities, printing, collected }: TableP
   return collected.get(row.modelId) ?? quantities.map(() => reason);
 }
 
-function offerOf(row: OfferRow, parts: TableParts, purchase: Purchase | null): ComparisonOffer {
+function offerOf(row: OfferRow, parts: TableParts, purchase: Purchase | null, isAddedHere: boolean): ComparisonOffer {
   const { sourceCode, sourceName, savedDiscount, isAnyQuantity, quantityStep, deliveryPrice, priceTerms, ...facts } = row;
   const competitor = isCompetitorCode(sourceCode) ? sourceCode : null;
   const terms = priceTermsOf(sourceCode, priceTerms);
@@ -172,7 +204,7 @@ function offerOf(row: OfferRow, parts: TableParts, purchase: Purchase | null): C
       const daily = dailyOf(quantity);
       return daily.kind === "no-price" ? price : { ...price, daily };
     });
-  return { ...facts, source: { code: sourceCode, name: sourceName }, priceTerms: terms, isDeliveryIncluded: isWithDelivery, prices };
+  return { ...facts, source: { code: sourceCode, name: sourceName }, priceTerms: terms, isDeliveryIncluded: isWithDelivery, prices, isAddedHere };
 }
 
 function purchaseOf(item: CatalogItem, parts: TableParts): Purchase {
@@ -191,9 +223,13 @@ export function comparisonRow(plan: RowPlan, parts: TableParts): ComparisonRow {
   const purchase = plan.supplierId === null ? null : purchaseOf(item, parts);
   const offers = plan.offerIds.flatMap((id) => {
     const row = parts.offers.get(id);
-    return row ? [offerOf(row, parts, purchase)] : [];
+    return row ? [offerOf(row, parts, purchase, plan.addedIds.includes(id))] : [];
   });
-  return { modelId: plan.modelId, item, purchase, offers };
+  const removed = plan.removedIds.flatMap((id) => {
+    const row = parts.offers.get(id);
+    return row ? [{ modelId: id, source: { code: row.sourceCode, name: row.sourceName }, code: row.code, name: row.name }] : [];
+  });
+  return { modelId: plan.modelId, item, purchase, isPaired: plan.isPaired, offers, removed };
 }
 
 export function readAnchors(db: Pick<PrismaClient, "$queryRaw">, modelIds: number[]): Promise<AnchorRow[]> {
@@ -266,21 +302,32 @@ async function readCollected(db: PrismaClient, offers: OfferRow[], { quantities,
   return collected;
 }
 
-async function readRows(db: PrismaClient, modelIds: number[], asked: Asked, log: Pick<PriceLog, "error">): Promise<ComparisonRow[]> {
-  if (!modelIds.length) return [];
-  const anchors = await readAnchors(db, modelIds);
+// As the paired products, of those on sale only: the choice stays, and shows its product again once it is back
+function readChoices(db: PrismaClient, comparisonId: number): Promise<OfferChoice[]> {
+  return db.priceComparisonOffer.findMany({
+    where: { comparisonId, model: { isActive: true } }, select: { itemModelId: true, modelId: true, isShown: true },
+    orderBy: [{ decidedAt: "asc" }, { modelId: "asc" }],
+  });
+}
+
+async function readRows(db: PrismaClient, id: number, kept: KeptItem[], asked: Asked, log: Pick<PriceLog, "error">): Promise<ComparisonRow[]> {
+  if (!kept.length) return [];
+  const [anchors, choices] = await Promise.all([readAnchors(db, kept.map((item) => item.modelId)), readChoices(db, id)]);
   const supplierIds = anchors.flatMap((anchor) => (anchor.sourceKind === "supplier" ? [anchor.modelId] : anchor.supplierIds));
-  const plans = rowPlans(anchors, await readPairs(db, supplierIds));
+  const plans = rowPlans(anchors, await readPairs(db, supplierIds), kept, choices);
   const itemIds = [...new Set(plans.map((plan) => plan.supplierId ?? plan.modelId))];
   const offerIds = [...new Set(plans.flatMap((plan) => plan.offerIds))];
   const [items, offers, variants, importedAt] = await Promise.all([
     readCatalogItems(db, itemIds),
-    readOffers(db, offerIds, asked.competitors),
+    readOffers(db, [...new Set([...offerIds, ...plans.flatMap((plan) => plan.removedIds)])], asked.competitors),
     readFreshRuns(db).then((freshRuns) => readVariants(db, [...new Set([...itemIds, ...offerIds])], freshRuns)),
     readImportTimes(db),
   ]);
+  // The grids are read for what is shown: a product taken off one row may stand in another
+  const shown = new Set(offerIds);
   const parts: TableParts = {
-    quantities: asked.quantities, printing: asked.printing, items, importedAt, collected: await readCollected(db, offers, asked, log),
+    quantities: asked.quantities, printing: asked.printing, items, importedAt,
+    collected: await readCollected(db, offers.filter((offer) => shown.has(offer.modelId)), asked, log),
     offers: new Map(offers.map((offer) => [offer.modelId, offer])),
     variants: Map.groupBy(variants, (variant) => variant.modelId),
   };
@@ -289,13 +336,13 @@ async function readRows(db: PrismaClient, modelIds: number[], asked: Asked, log:
 
 export async function readTable(db: PrismaClient, id: number, log: Pick<PriceLog, "error">): Promise<ComparisonTable | null> {
   const comparison = await db.priceComparison.findUnique({
-    where: { id }, include: { items: { select: { modelId: true }, orderBy: [{ createdAt: "asc" }, { modelId: "asc" }] } },
+    where: { id }, include: { items: { select: { modelId: true, isPaired: true }, orderBy: [{ createdAt: "asc" }, { modelId: "asc" }] } },
   });
   if (!comparison) return null;
   const { items, createdAt, updatedAt, ...head } = comparison;
   const sources = await db.source.findMany({ where: { kind: "competitor" }, select: { code: true, name: true }, orderBy: { code: "asc" } });
   // As the screen reads the choice (chosenCompetitors in web-erp/src/core/comparison-query.ts): of those still there
   const competitors = sources.map((source) => source.code).filter((code) => comparison.competitors.includes(code));
-  const rows = await readRows(db, items.map((item) => item.modelId), { ...comparison, competitors }, log);
+  const rows = await readRows(db, id, items, { ...comparison, competitors }, log);
   return { ...head, createdAt: createdAt.toISOString(), updatedAt: updatedAt.toISOString(), sources, rows };
 }

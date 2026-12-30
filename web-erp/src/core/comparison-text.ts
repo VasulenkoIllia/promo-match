@@ -23,6 +23,13 @@ export function comparisonErrorOf(error: unknown): ErrorText {
   return errorTextFor(error, comparisonErrorText);
 }
 
+// Of a change in one row, where 409 is not of the whole comparison: offerFull of a product put beside the row's own,
+// rowTwice of its pairs turned on
+export function rowErrorOf(error: unknown, conflict: "offerFull" | "rowTwice"): ErrorText {
+  return errorTextFor(error, (failure) => (failure.kind === "status" && failure.status === 409
+    ? statusErrorText(failure, () => ({ t }) => t(`comparisons.errors.${conflict}`)) : comparisonErrorText(failure)));
+}
+
 export function piecesText({ t, format }: Words, quantity: number): string {
   return t("comparisons.pieces", { formatted: format.number(quantity) });
 }

@@ -224,6 +224,7 @@ model ProductModel {
   priceOrders       CompetitorPriceOrder[]
   priceSnapshots    CompetitorPriceSnapshot[]
   comparisonItems   PriceComparisonItem[]
+  comparisonOffers  PriceComparisonOffer[]
   collectionItems   PriceCollectionItem[]
 
   // The search's index of active models by source and English path (migration search_index_product_model_category)
@@ -657,19 +658,44 @@ model PriceComparison {
   @@map("price_comparison")
 }
 
-// A product of a comparison: a supplier's model, or a competitor's product no supplier's model is paired with. Which
-// competitors sell it is read from competitor_match each time, so a new pair shows without a change here.
+// A product of a comparison, any supplier's or competitor's: a row of its own. Which competitors sell a paired one is read
+// from competitor_match each time, so a new pair shows without a change here.
 model PriceComparisonItem {
   comparisonId Int      @map("comparison_id")
   modelId      Int      @map("model_id")
+  // Shown with the same product at the competitors and its supplier, by the pairs; false: the product alone, with what
+  // people put beside it here (owner's decision 2026-12-30)
+  isPaired     Boolean  @default(true) @map("is_paired")
   createdAt    DateTime @default(now()) @map("created_at") @db.Timestamptz
 
   comparison PriceComparison @relation(fields: [comparisonId], references: [id], onDelete: Restrict)
   model      ProductModel    @relation(fields: [modelId], references: [id], onDelete: Restrict)
+  offers     PriceComparisonOffer[]
 
   @@id([comparisonId, modelId])
   @@index([modelId])
   @@map("price_comparison_item")
+}
+
+// What people changed among the competitors' products beside one of a comparison, in this comparison alone (owner's
+// decision 2026-12-30): one put there with no pair, or one a pair gives taken off. The last word on each; who said it is
+// not kept.
+model PriceComparisonOffer {
+  comparisonId Int      @map("comparison_id")
+  // The comparison's product
+  itemModelId  Int      @map("item_model_id")
+  // The competitor's
+  modelId      Int      @map("model_id")
+  isShown      Boolean  @map("is_shown")
+  decidedAt    DateTime @default(now()) @map("decided_at") @db.Timestamptz
+
+  // Cascade: they mean nothing without their product, and an earlier image, after a rollback, removes it knowing none
+  item  PriceComparisonItem @relation(fields: [comparisonId, itemModelId], references: [comparisonId, modelId], onDelete: Cascade)
+  model ProductModel        @relation(fields: [modelId], references: [id], onDelete: Restrict)
+
+  @@id([comparisonId, itemModelId, modelId])
+  @@index([modelId])
+  @@map("price_comparison_offer")
 }
 
 // «Зібрати всі ціни» of a comparison (stage 3, docs/integrations.md, «Збір для порівняння»; owner's decisions 2026-12-30):

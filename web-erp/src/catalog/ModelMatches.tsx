@@ -11,7 +11,7 @@ import { useWords } from "@/core/words";
 import { announce } from "@/lib/announce";
 import { ErrorNote } from "@/app/ErrorNote";
 import { AddPair } from "./AddPair";
-import { cardUrlOf, type Pairing } from "./model-link";
+import { cardUrlOf } from "./model-link";
 import { OnlinePriceLine } from "./OnlinePriceLine";
 import { type OtherModel, type Pairs, usePairs } from "./use-pairs";
 
@@ -159,12 +159,13 @@ interface ModelMatchesProps {
   model: CardProduct;
   // The address of the catalogue with another model's card open; absent outside the catalogue (the search's panel)
   hrefOf?: HrefOf;
-  pairing?: Pairing | null;
+  // The card was opened to put a pair by hand
+  isPairing?: boolean;
   // A pair was put or taken off
   onPaired?: () => void;
 }
 
-function MatchesSection({ model, matches, pairs, hrefOf, pairing }: Omit<ModelMatchesProps, "onPaired"> & { matches: Matches; pairs: Pairs }) {
+function MatchesSection({ model, matches, pairs, hrefOf, isPairing = false }: Omit<ModelMatchesProps, "onPaired"> & { matches: Matches; pairs: Pairs }) {
   const { t } = useTranslation();
   const section = useRef<HTMLElement>(null);
   const { competitors, suppliers, removed } = matches;
@@ -195,7 +196,7 @@ function MatchesSection({ model, matches, pairs, hrefOf, pairing }: Omit<ModelMa
         </ul>
       ) : null}
       {model.isActive ? (
-        <AddPair modelName={model.name} kind={model.kind} pairing={pairing ?? null} paired={new Set(shown.map(({ modelId }) => modelId))}
+        <AddPair modelName={model.name} kind={model.kind} isPairing={isPairing} paired={new Set(shown.map(({ modelId }) => modelId))}
           pairs={pairs} onAdded={(other) => announce(t("catalog.matches.added", { name: nameOf(other) }))} />
       ) : null}
       {removed.length ? (
