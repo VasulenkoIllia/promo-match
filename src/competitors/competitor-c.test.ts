@@ -105,6 +105,22 @@ describe("competitorCModel", () => {
     ]);
   });
 
+  it("finds an article's photo in the gallery by its file, whatever folder of resized copies the link names", () => {
+    const checks = new Checks();
+    const resized = (name: string, folder = "0123456789abcdef0123456789abcdef") => `https://shop-c.example/media/cache/${folder}/${name}.jpg`;
+    const model = competitorCModel(page({
+      images: [resized("black"), resized("black-2"), resized("blue"), resized("red")],
+      unavailable_articles: [{ article_number: "900.100003", name: "blau", ean: null, color: "blau", image_url: photo("blue") }],
+    }), checks);
+    expect(model?.photos.map((each) => [each.url, each.variantLinks.map((link) => link.sku)])).toEqual([
+      [resized("black"), ["900.100001"]], [resized("black-2"), ["900.100001"]], [resized("blue"), []], [resized("red"), ["900.100002"]],
+    ]);
+    expect(checks.counts).not.toHaveProperty("articles whose photo is not in the gallery");
+    // Another folder is another place of the shop, not a copy
+    competitorCModel(page({ images: [resized("black", "summer"), photo("red")] }), checks);
+    expect(checks.counts).toMatchObject({ "articles whose photo is not in the gallery": 1 });
+  });
+
   it("ties photos before the first article's to the article the page opens with, and one shared by sizes to each", () => {
     const sized = (sku: string, size: string) => article({ article_number: sku, options: [{ label: "Konfektionsgröße", value: size }, { label: "Motiv", value: "A" }] });
     const model = competitorCModel(page({ images: [photo("mood"), photo("black")], variants: [sized("900.100001", "S"), sized("900.100002", "M")] }), new Checks());

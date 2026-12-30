@@ -5,6 +5,7 @@
 // as a code, a model whose name holds the query's words that the descriptions hardly use goes first: such a word names a
 // brand or a model, not a kind of product, a colour or a material. Thresholds come from the catalogue, none names a source
 // or a word. Pure: the reads are in src/search/name-match-store.ts.
+import { setImmediate as othersTurn } from "node:timers/promises";
 import { codeTokens } from "./codes.js";
 import { type FusedModel, tieOrder } from "./rank.js";
 
@@ -23,6 +24,10 @@ const MODELS_PER_DESCRIPTION = 3500;
 const MAX_NAME_HITS = 3;
 // A word of the text past the rare ones the name may lack: «Bavary mug 350 ml» names «Bavary Tasse» in German as well
 const MAX_MISSING_WORDS = 1;
+
+// The models whose texts are read in one go, then the process serves the others: the names of 62 thousand models of the
+// competitors take 0.9 s, several times that on the server, and every other request stood still for it (2026-12-30)
+const MODELS_IN_ONE_GO = 500;
 
 // What the index reads of a model: its names and descriptions in the languages the screen shows (src/catalog/shown-texts.ts)
 export interface NameRow {
@@ -52,24 +57,31 @@ export function descriptionLimitOf(modelCount: number): number {
   return Math.max(MIN_DESCRIPTION_LIMIT, Math.round(modelCount / MODELS_PER_DESCRIPTION));
 }
 
-export function buildNameIndex(rows: NameRow[]): NameIndex {
+async function forEachInTurns<T>(items: readonly T[], read: (item: T) => void): Promise<void> {
+  for (const [index, item] of items.entries()) {
+    if (index && index % MODELS_IN_ONE_GO === 0) await othersTurn();
+    read(item);
+  }
+}
+
+export async function buildNameIndex(rows: readonly NameRow[]): Promise<NameIndex> {
   const wordsOf = new Map<number, ReadonlySet<string>>();
   const modelsOf = new Map<string, number[]>();
-  for (const { modelId, names } of rows) {
+  await forEachInTurns(rows, ({ modelId, names }) => {
     const words = new Set(names.flatMap((name) => (name ? textWords(name) : [])));
-    if (!words.size) continue;
+    if (!words.size) return;
     wordsOf.set(modelId, words);
     for (const word of words) {
       const models = modelsOf.get(word);
       if (models) models.push(modelId);
       else modelsOf.set(word, [modelId]);
     }
-  }
+  });
   const descriptionCounts = new Map<string, number>();
-  for (const { descriptions } of rows) {
+  await forEachInTurns(rows, ({ descriptions }) => {
     const words = new Set(descriptions.flatMap((description) => (description ? textWords(description) : [])));
     for (const word of words) if (modelsOf.has(word)) descriptionCounts.set(word, (descriptionCounts.get(word) ?? 0) + 1);
-  }
+  });
   return { wordsOf, modelsOf, descriptionCounts, descriptionLimit: descriptionLimitOf(rows.length) };
 }
 

@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import { Prisma, type PrismaClient } from "../generated/prisma/client.js";
-import { NameIndexCache, readNameHits } from "./name-match-store.js";
+import { NAME_PAGE, NameIndexCache, readNameHits } from "./name-match-store.js";
 import type { SourceScope } from "./scope.js";
 
 // config.ts reads DATABASE_URL on import; the index does not need it here
@@ -57,6 +57,22 @@ describe("NameIndexCache", () => {
     await expect(cache.read(db, { 1: 10 })).rejects.toThrow("connection lost");
     expect((await cache.read(db, { 1: 10 }))[0]?.modelsOf.has("bavary")).toBe(true);
     expect(db.reads).toBe(2);
+  });
+
+  it("reads a big catalogue page by page, to its last model", async () => {
+    const afterIds: unknown[] = [];
+    const db = {
+      $queryRaw: (strings: readonly string[], ...values: unknown[]) => {
+        const sent = new Prisma.Sql(strings, values).values;
+        const [afterId, limit] = [Number(sent.at(-2)), Number(sent.at(-1))];
+        afterIds.push(afterId);
+        const ids = Array.from({ length: NAME_PAGE + 1 }, (_, index) => index + 1).filter((id) => id > afterId).slice(0, limit);
+        return Promise.resolve(ids.map((modelId) => ({ modelId, sourceId: 1, names: [`Bavary${modelId} mug`], descriptions: [null] })));
+      },
+    } as unknown as PrismaClient;
+    const [index] = await new NameIndexCache().read(db, { 1: 10 });
+    expect(afterIds).toEqual([0, NAME_PAGE]);
+    expect(index?.wordsOf.size).toBe(NAME_PAGE + 1);
   });
 
   it("reads the names of a scope's sources alone, each group once", async () => {

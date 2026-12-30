@@ -27,18 +27,32 @@ const GROUPS_OF_SCOPE: Record<SourceScope, readonly NameGroup[]> = {
 
 type SourceNameRow = NameRow & { sourceId: number };
 
+// In pages: Prisma turns a whole answer into rows in one go, and the process serves nobody meanwhile
+export const NAME_PAGE = 2000;
+
 async function readNameRows(db: PrismaClient, group: NameGroup): Promise<SourceNameRow[]> {
   const conditions = Prisma.join([...scopeFilters(group), Prisma.sql`m.is_active`,
     Prisma.sql`EXISTS (SELECT 1 FROM variant v WHERE v.model_id = m.id AND v.is_active)`], " AND ");
-  return db.$queryRaw<SourceNameRow[]>`
-    SELECT m.id AS "modelId", m.source_id AS "sourceId", ${NAMES} AS "names", ${DESCRIPTIONS} AS "descriptions"
-    FROM product_model m JOIN source s ON s.id = m.source_id
-    WHERE ${conditions}`;
+  const rows: SourceNameRow[] = [];
+  for (let afterId = 0; ;) {
+    const page = await db.$queryRaw<SourceNameRow[]>`
+      SELECT m.id AS "modelId", m.source_id AS "sourceId", ${NAMES} AS "names", ${DESCRIPTIONS} AS "descriptions"
+      FROM product_model m JOIN source s ON s.id = m.source_id
+      WHERE ${conditions} AND m.id > ${afterId}
+      ORDER BY m.id LIMIT ${NAME_PAGE}`;
+    rows.push(...page);
+    const last = page.at(-1);
+    if (!last || page.length < NAME_PAGE) return rows;
+    afterId = last.modelId;
+  }
 }
 
 async function readIndexes(db: PrismaClient, group: NameGroup): Promise<NameIndex[]> {
   const rows = await readNameRows(db, group);
-  return group === "suppliers" ? [buildNameIndex(rows)] : [...Map.groupBy(rows, (row) => row.sourceId).values()].map(buildNameIndex);
+  const together = group === "suppliers" ? [rows] : [...Map.groupBy(rows, (row) => row.sourceId).values()];
+  const indexes: NameIndex[] = [];
+  for (const each of together) indexes.push(await buildNameIndex(each));
+  return indexes;
 }
 
 export class NameIndexCache {

@@ -18,6 +18,8 @@ const SIDES = ["Länge", "Breite", "Höhe"];
 const DIAMETER = "Durchmesser";
 const DIAMETER_SIGN = /^[ø⌀∅]\s*/i;
 const PRINT_CHARGE = "print";
+// The shop's resized copy of a photo: /media/catalog/product/cache/<32 hex digits>/9/0/900.jpg beside /media/catalog/product/9/0/900.jpg
+const RESIZED_FOLDER = /\/cache\/[0-9a-f]{32}\//;
 
 // The article's scale from its smallest order on, for pricesOf. A step holds from its quantity up, and base_price below
 // the first one, even where it is lower: the shop's own calculator asks 1.06 a piece for 48 and 1.59 for 55 (2026-12-28).
@@ -95,6 +97,10 @@ function articlesOf(data: Row, checks: Checks, example: string): PrintedArticle[
   });
 }
 
+// The file a photo's link leads to. Since 2026-12-26 the service gives an article's photo without the folder of the resized
+// copies the gallery's links have: compared as they are, a third of the articles (33 725 of 105 256) lost their photo
+const fileOf = (url: string): string => url.replace(RESIZED_FOLDER, "/");
+
 // The gallery goes article by article: an article's image_url is the first of its photos, and those after it are its own
 // up to the next article's (checked on the photos whose file names an article, 2026-12-28: 205 thousand agree, 404 name
 // another). Photos of an article the shop does not sell are tied to none. competitor-g's gallery is made the same way:
@@ -104,22 +110,24 @@ export function galleryOf(data: Row, articles: Article[], openingSku: string | n
   const urls = [...new Set(images.map(parseUrl).filter((url) => url !== null))];
   if (urls.length < images.length) checks.add("photo links that are not https or repeat", example);
   if (!urls.length) checks.add("products without photos", example);
-  const imageOfLook = new Map(articles.flatMap(({ look, imageUrl }) => (imageUrl ? [[look, imageUrl] as const] : [])).reverse());
+  const files = new Set(urls.map(fileOf));
+  const imageOfLook = new Map(articles.flatMap(({ look, imageUrl }) => (imageUrl ? [[look, fileOf(imageUrl)] as const] : [])).reverse());
   const owners = new Map<string, string[]>();
   for (const { sku, imageUrl, look } of articles) {
-    const first = imageUrl ?? imageOfLook.get(look);
+    const first = imageUrl ? fileOf(imageUrl) : imageOfLook.get(look);
     if (first) owners.set(first, [...owners.get(first) ?? [], sku]);
     else if (urls.length) checks.add("articles without a photo of their own", sku);
-    if (first && !urls.includes(first)) checks.add("articles whose photo is not in the gallery", sku);
+    if (first && !files.has(first)) checks.add("articles whose photo is not in the gallery", sku);
   }
   for (const article of checks.records(data.unavailable_articles, "unavailable articles", example)) {
     const imageUrl = parseUrl(article.image_url);
-    if (imageUrl && !owners.has(imageUrl)) owners.set(imageUrl, []);
+    const file = imageUrl && fileOf(imageUrl);
+    if (file && !owners.has(file)) owners.set(file, []);
   }
   const shown = new Map<string, number>();
   let current = articles.filter(({ sku }) => sku === openingSku).map(({ sku }) => sku);
   return urls.map((url, position) => {
-    current = owners.get(url) ?? current;
+    current = owners.get(fileOf(url)) ?? current;
     const variantLinks = current.map((sku) => {
       const place = shown.get(sku) ?? 0;
       shown.set(sku, place + 1);
