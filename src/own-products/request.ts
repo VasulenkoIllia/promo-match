@@ -174,7 +174,7 @@ export interface OwnProductChange {
 }
 
 // The description keeps its lines: only the spaces at the ends of each go, and runs of blank lines become one
-function tidiedText(text: string): string | null {
+export function tidiedText(text: string): string | null {
   const lines = text.replaceAll("\r\n", "\n").split("\n").map((line) => line.trim());
   return lines.join("\n").replaceAll(/\n{3,}/g, "\n\n").trim() || null;
 }

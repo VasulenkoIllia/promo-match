@@ -82,17 +82,22 @@ function whereOf({ words, status }: OrdersQuery): Prisma.ClientOrderWhereInput {
   };
 }
 
-async function readOrder(db: Prisma.TransactionClient, id: number): Promise<OrderCard> {
+export async function readOrder(db: Prisma.TransactionClient, id: number): Promise<OrderCard> {
   const row = await db.clientOrder.findUnique({ where: { id }, select: SELECT });
   if (!row) throw new OrderNotFound("no such order");
   return orderCard(row);
 }
 
-// One change of an order at a time, so two presses at once cannot go past its bounds; marks the order changed
+// Holds the order until the commit and marks it changed
+export async function holdOrder(tx: Prisma.TransactionClient, id: number): Promise<void> {
+  const { count } = await tx.clientOrder.updateMany({ where: { id }, data: { updatedAt: new Date() } });
+  if (!count) throw new OrderNotFound("no such order");
+}
+
+// One change of an order at a time, so two presses at once cannot go past its bounds
 function withOrderLocked(db: PrismaClient, id: number, work: (tx: Prisma.TransactionClient) => Promise<void>): Promise<OrderCard> {
   return db.$transaction(async (tx) => {
-    const { count } = await tx.clientOrder.updateMany({ where: { id }, data: { updatedAt: new Date() } });
-    if (!count) throw new OrderNotFound("no such order");
+    await holdOrder(tx, id);
     await work(tx);
     return readOrder(tx, id);
   });

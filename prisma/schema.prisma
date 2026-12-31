@@ -328,6 +328,7 @@ model Photo {
   model      ProductModel     @relation(fields: [modelId], references: [id])
   variants   PhotoVariant[]
   embeddings PhotoEmbedding[]
+  offerItems OfferItemPhoto[]
 
   @@unique([modelId, url])
   @@map("photo")
@@ -1247,6 +1248,7 @@ model ClientOrder {
 
   client Client            @relation(fields: [clientId], references: [id], onDelete: Restrict)
   items  ClientOrderItem[]
+  offers Offer[]
 
   @@index([clientId])
   @@map("client_order")
@@ -1279,6 +1281,9 @@ model ClientOrderItem {
   ownProduct OwnProduct?           @relation(fields: [ownProductId], references: [id], onDelete: Restrict)
   variant    Variant?              @relation(fields: [variantId], references: [id], onDelete: Restrict)
   quantities ClientOrderQuantity[]
+  // What its offers say and show of it, in place of the above
+  offerText   OfferItemText?
+  offerPhotos OfferItemPhoto[]
 
   @@index([orderId])
   @@index([ownProductId])
@@ -1313,4 +1318,69 @@ model ClientOrderQuantity {
 
   @@unique([itemId, quantity])
   @@map("client_order_quantity")
+}
+
+// What the offers of an order say of a product where the user changed it (stage 10, step 3, docs/integrations.md,
+// «Пропозиції»). null: as the order or the catalogue has it; empty: left out on purpose. Kept with the order's product, so
+// the next offer starts from it.
+// CHECK constraints of migration client_offers, which Prisma does not model: the length of every text.
+model OfferItemText {
+  itemId          Int     @id @map("item_id")
+  title           String?
+  description     String?
+  // A line each, "Material: Edelstahl"
+  features        String?
+  printNote       String? @map("print_note")
+  // https, to a page of the product the client may open; none unless the user gives one
+  link            String?
+  // true: the photos are those of offer_item_photo, none among them; false: the one the order has
+  arePhotosChosen Boolean @default(false) @map("are_photos_chosen")
+
+  // Cascade: a text means nothing without its product
+  item ClientOrderItem @relation(fields: [itemId], references: [id], onDelete: Cascade)
+
+  @@map("offer_item_text")
+}
+
+// A photo chosen for a product in the offers of its order: one of the supplier's catalogue, or the user's own (a photo of
+// the product or a layout), which is here and not on the photo volume, as no backup holds that one.
+// CHECK constraints of migration client_offers, which Prisma does not model: one of the two, and its size.
+model OfferItemPhoto {
+  id       Int    @id @default(autoincrement())
+  itemId   Int    @map("item_id")
+  // 0 first: the main one
+  position Int    @db.SmallInt
+  photoId  Int?   @map("photo_id")
+  // Made by src/offers/pictures.ts from what the screen sends
+  jpeg     Bytes?
+
+  // Cascade: a photo means nothing without its product
+  item  ClientOrderItem @relation(fields: [itemId], references: [id], onDelete: Cascade)
+  photo Photo?          @relation(fields: [photoId], references: [id], onDelete: Restrict)
+
+  @@index([itemId])
+  @@index([photoId])
+  @@map("offer_item_photo")
+}
+
+// An offer given to a client: never changed, never deleted. A correction is another offer with a number of its own (owner's
+// decision 2026-12-31), so what is here is what the client has, whatever becomes of the order, the client or our details.
+// CHECK constraints of migration client_offers, which Prisma does not model: the dates and the size of the PDF.
+model Offer {
+  id         Int      @id @default(autoincrement())
+  orderId    Int      @map("order_id")
+  // From numbering, in the transaction that writes this row
+  number     String   @unique
+  issuedOn   DateTime @map("issued_on") @db.Date
+  validUntil DateTime @map("valid_until") @db.Date
+  // OfferContent of src/offers/content.ts: every text and price the PDF has, the client's name and address among them.
+  // Never a cost, a markup or a purchase price.
+  content    Json
+  pdf        Bytes
+  createdAt  DateTime @default(now()) @map("created_at") @db.Timestamptz
+
+  order ClientOrder @relation(fields: [orderId], references: [id], onDelete: Restrict)
+
+  @@index([orderId])
+  @@map("offer")
 }

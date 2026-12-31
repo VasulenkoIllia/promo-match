@@ -21,6 +21,8 @@ import { aiCostMarkup } from "./costs/markup.js";
 import { createCostsService } from "./costs/store.js";
 import { createDocumentSettingsService } from "./documents/settings.js";
 import { createGradesService } from "./grades/store.js";
+import { createPictureReader } from "./offers/pictures.js";
+import { createOffersService } from "./offers/store.js";
 import { createOwnProductsService } from "./own-products/store.js";
 import { createArchivePhotos } from "./photos/archive.js";
 import { createImageServerPhotos } from "./photos/image-server.js";
@@ -36,8 +38,8 @@ import { createMessageFromEnv, type QueryParser, queryParserFromEnv, queryParseM
 import { postgresReadings } from "./search/query-readings.js";
 import { createSearchService, dailyBudgetFromEnv, QueryEmbedder, type SearchService } from "./search/search.js";
 import { createSearchSettingsService } from "./search/settings-store.js";
-import { ArchiveReader } from "./suppliers/macma/archive.js";
-import { imageServerLoginFromEnv } from "./suppliers/macma/images.js";
+import { ARCHIVE_ORIGIN, ArchiveReader } from "./suppliers/macma/archive.js";
+import { imageServerLoginFromEnv, imageServerPhotoUrl } from "./suppliers/macma/images.js";
 import { createSuppliersService } from "./suppliers/overview.js";
 import { SCHEDULE_TIME_ZONE } from "./suppliers/settings.js";
 import { createSupplierSettingsService } from "./suppliers/settings.js";
@@ -117,6 +119,13 @@ export async function startServer(): Promise<void> {
   const checker = new FeatureChecker(parser.model, dailyBudgetFromEnv("FEATURE_CHECK_BUDGET_USD"), createMessage);
   const supplierPhotos = makitoPhotos();
   const imageServer = imageServerPhotos();
+  const archivePhotos = createArchivePhotos(new ArchiveReader());
+  // By the start of the photo's link, as web-erp/src/core/format.ts has them for the screen
+  const readOfferPicture = createPictureReader(config.photoStoreDir, [
+    { origin: "https://apis.makito.es/catalog/assets/", photos: supplierPhotos },
+    { origin: `${ARCHIVE_ORIGIN}/`, photos: archivePhotos },
+    { origin: imageServerPhotoUrl(""), photos: "photos" in imageServer ? imageServer.photos : undefined },
+  ]);
   const searchJournal = createSearchJournal(journalWriter(prisma));
   const supplierSettings = createSupplierSettingsService(prisma);
   const closing = new AbortController();
@@ -154,10 +163,11 @@ export async function startServer(): Promise<void> {
     competitorSettings: createCompetitorSettingsService(prisma, runLimitsFromEnv(markup)),
     clients: createClientsService(prisma),
     orders: createOrdersService(prisma),
+    offers: createOffersService(prisma, readOfferPicture, { warn: (fields, message) => app.log.warn(fields, message) }),
     profile: createProfileService(prisma),
     documentSettings: createDocumentSettingsService(prisma),
     supplierPhotos,
-    archivePhotos: createArchivePhotos(new ArchiveReader()),
+    archivePhotos,
     ...("photos" in imageServer ? { imageServerPhotos: imageServer.photos } : {}),
     photoStoreDir: config.photoStoreDir,
   });

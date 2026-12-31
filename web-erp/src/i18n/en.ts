@@ -3,6 +3,7 @@ import catalog from "./en/catalog.json";
 import comparisons from "./en/comparisons.json";
 import documents from "./en/documents.json";
 import errors from "./en/errors.json";
+import offers from "./en/offers.json";
 import orders from "./en/orders.json";
 import own from "./en/own.json";
 import search from "./en/search.json";
@@ -11,4 +12,4 @@ import suppliers from "./en/suppliers.json";
 
 // The screen's own strings in English, the same files and keys as Ukrainian's (src/i18n/uk.ts); loaded as a chunk of its
 // own when the interface turns English (app/i18n.ts)
-export const en = { ...shell, ...errors, ...search, ...own, ...catalog, ...comparisons, ...suppliers, ...admin, ...documents, ...orders };
+export const en = { ...shell, ...errors, ...search, ...own, ...catalog, ...comparisons, ...suppliers, ...admin, ...documents, ...orders, ...offers };

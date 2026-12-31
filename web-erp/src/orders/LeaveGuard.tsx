@@ -17,14 +17,15 @@ export function LeaveGuard({ settled }: LeaveGuardProps) {
   const blocker = useBlocker(({ currentLocation, nextLocation }) => currentLocation.pathname !== nextLocation.pathname && hasUnsavedChanges());
   const [isAsking, setIsAsking] = useState(false);
   // The field left by the browser's «Назад»: the person who stays is back in it
-  const field = useRef<HTMLInputElement | null>(null);
+  const field = useRef<HTMLInputElement | HTMLTextAreaElement | null>(null);
 
   useEffect(() => {
     if (blocker.state !== "blocked") return;
     let isOver = false;
     const leave = async () => {
       // The browser's own «Назад» gives the field no blur, its signal to save
-      field.current = document.activeElement instanceof HTMLInputElement ? document.activeElement : null;
+      const active = document.activeElement;
+      field.current = active instanceof HTMLInputElement || active instanceof HTMLTextAreaElement ? active : null;
       field.current?.blur();
       const isSaved = await settled();
       if (isOver) return;

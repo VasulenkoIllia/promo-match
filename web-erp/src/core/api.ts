@@ -418,8 +418,13 @@ function hasLists(body: unknown, keys: string[]): boolean {
 }
 
 // The caller's own abort is passed on as it is; the rest becomes an ApiError
-export async function call<T>(url: string, init: RequestInit, timeoutMs: number, lists: string[], signal?: AbortSignal):
-  Promise<T> {
+interface Answered {
+  response: Response;
+  // Throws: the caller's own error once it has given the call up, else what went wrong with it
+  fail: (error: unknown, otherwise: ApiFailure) => never;
+}
+
+async function respond(url: string, init: RequestInit, timeoutMs: number, signal?: AbortSignal): Promise<Answered> {
   const timeout = AbortSignal.timeout(timeoutMs);
   const fail = (error: unknown, otherwise: ApiFailure): never => {
     if (signal?.aborted) throw error;
@@ -432,6 +437,12 @@ export async function call<T>(url: string, init: RequestInit, timeoutMs: number,
     return fail(error, { kind: "network" });
   }
   if (!response.ok) return fail(signal?.reason, await failureOf(response));
+  return { response, fail };
+}
+
+export async function call<T>(url: string, init: RequestInit, timeoutMs: number, lists: string[], signal?: AbortSignal):
+  Promise<T> {
+  const { response, fail } = await respond(url, init, timeoutMs, signal);
   let body: unknown;
   try {
     body = await response.json();
@@ -441,6 +452,16 @@ export async function call<T>(url: string, init: RequestInit, timeoutMs: number,
   }
   if (!hasLists(body, lists)) throw new ApiError({ kind: "bad-answer" });
   return body as T;
+}
+
+// The same for an answer that is a file
+export async function callForFile(url: string, init: RequestInit, timeoutMs: number): Promise<Blob> {
+  const { response, fail } = await respond(url, init, timeoutMs);
+  try {
+    return await response.blob();
+  } catch (error) {
+    return fail(error, { kind: "network" });
+  }
 }
 
 export function fetchSignedInUser(signal: AbortSignal): Promise<SignedInUser> {

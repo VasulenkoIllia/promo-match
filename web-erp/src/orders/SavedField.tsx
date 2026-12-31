@@ -1,6 +1,7 @@
-import { type ReactNode, useCallback, useEffect, useId, useLayoutEffect, useRef, useState } from "react";
+import { type ChangeEvent, type ReactNode, useCallback, useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 import { Field, FieldDescription, FieldError, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
+import { Textarea } from "@/components/ui/textarea";
 import { announce } from "@/lib/announce";
 import { holdUnsavedChanges } from "@/lib/page-reload";
 import type { ErrorText } from "@/core/text";
@@ -18,6 +19,10 @@ interface SavedFieldProps<T> {
   errorOf: (error: unknown) => ErrorText;
   hint?: ReactNode;
   className?: string;
+  // A text of several lines, that many of them to start with: Enter starts a line there, and leaving the field saves
+  rows?: number;
+  inputMode?: "decimal" | "text" | "url";
+  maxLength?: number;
 }
 
 // Held from the first key to the save, so leaving the page asks (LeaveGuard.tsx). In a ref: whoever waits for the save
@@ -38,9 +43,11 @@ function useUnsavedHold(isNothingTyped: boolean) {
   return { hold, release };
 }
 
-// A number of an order saved as the person leaves the field or presses Enter, so the sums follow at once. While nothing is
-// typed it shows the order's own value; a value refused stays as typed, with the reason under it.
-export function SavedField<T>({ label, value, parse, invalidText, onSave, errorOf, hint, className }: SavedFieldProps<T>) {
+// A number or a text of an order saved as the person leaves the field or presses Enter, so the sums follow at once. While
+// nothing is typed it shows the order's own value; a value refused stays as typed, with the reason under it.
+export function SavedField<T>({
+  label, value, parse, invalidText, onSave, errorOf, hint, className, rows, inputMode = "decimal", maxLength,
+}: SavedFieldProps<T>) {
   const words = useWords();
   const id = useId();
   // null: nothing typed since the last save
@@ -53,31 +60,36 @@ export function SavedField<T>({ label, value, parse, invalidText, onSave, errorO
   // What is being sent, and what the server did not take; null: nothing
   const sending = useRef<string | null>(null);
   const failed = useRef<string | null>(null);
-  const input = useRef<HTMLInputElement>(null);
+  const input = useRef<HTMLInputElement | HTMLTextAreaElement | null>(null);
+  const setInput = useCallback((element: HTMLInputElement | HTMLTextAreaElement | null) => {
+    input.current = element;
+  }, []);
   const note = isInvalid ? invalidText : error?.message(words);
+  const isNumber = inputMode === "decimal";
 
   // The order got another value by another way (the price list's button, the markup against the price): what failed here
   // before it is out of date
   const [shownValue, setShownValue] = useState(value);
   if (shownValue !== value) {
     setShownValue(value);
-    if (error) {
+    // A text is the person's own work, not a figure the order has a newer one of
+    if (error && isNumber) {
       setDraft(null);
       setError(null);
     }
   }
 
   // The answer of the field before may bring a new value here with the focus already in: selected as Tab had it, or the
-  // next key would be added to its end, a price of 4 becoming one of 1.6704
+  // next key would be added to its end, a price of 4 becoming one of 1.6704. Not a text, which the next key would erase
   useLayoutEffect(() => {
-    if (draft === null && input.current === document.activeElement) input.current?.select();
-  }, [draft, value]);
+    if (isNumber && draft === null && input.current === document.activeElement) input.current?.select();
+  }, [draft, value, isNumber]);
 
   const save = async (isAsked: boolean) => {
     // Enter and then leaving the field is one save
     if (draft === null || draft === sending.current) return;
-    // One that failed goes again when the person asks, not as they pass through: the order may have a newer value
-    if (!isAsked && draft === failed.current) return;
+    // A number that failed goes again when the person asks, not as they pass through: the order may have a newer value
+    if (!isAsked && isNumber && draft === failed.current) return;
     // With a save going on the order's value is about to change, so the draft is sent whatever it is
     if (sending.current === null && draft.trim() === value) {
       setDraft(null);
@@ -111,23 +123,27 @@ export function SavedField<T>({ label, value, parse, invalidText, onSave, errorO
     }
   };
 
+  const control = {
+    ref: setInput, id, maxLength, value: draft ?? value, "aria-invalid": note ? true : undefined, "aria-busy": isSaving || undefined,
+    "aria-describedby": note || hint ? `${id}-note` : undefined,
+    onChange: (event: ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) => {
+      typed.current = event.target.value;
+      failed.current = null;
+      hold();
+      setDraft(event.target.value);
+      setIsInvalid(false);
+      setError(null);
+    },
+    onBlur: () => void save(false),
+  };
   return (
     <Field data-invalid={note ? true : undefined} className={className}>
       <FieldLabel htmlFor={id}>{label}</FieldLabel>
-      <Input ref={input} id={id} inputMode="decimal" autoComplete="off" value={draft ?? value} aria-invalid={note ? true : undefined} aria-busy={isSaving || undefined}
-        aria-describedby={note || hint ? `${id}-note` : undefined}
-        onChange={(event) => {
-          typed.current = event.target.value;
-          failed.current = null;
-          hold();
-          setDraft(event.target.value);
-          setIsInvalid(false);
-          setError(null);
-        }}
-        onBlur={() => void save(false)}
-        onKeyDown={(event) => {
+      {rows === undefined ? (
+        <Input {...control} inputMode={inputMode} autoComplete="off" onKeyDown={(event) => {
           if (event.key === "Enter") void save(true);
         }} />
+      ) : <Textarea {...control} rows={rows} />}
       {note ? <FieldError id={`${id}-note`}>{note}</FieldError> : hint ? <FieldDescription id={`${id}-note`}>{hint}</FieldDescription> : null}
     </Field>
   );

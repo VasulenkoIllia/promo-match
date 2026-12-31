@@ -40,6 +40,8 @@ COPY --from=deps /app/node_modules ./node_modules
 COPY prisma ./prisma
 COPY prisma.config.ts ./
 COPY --from=build /app/dist ./dist
+# The fonts of the documents' PDFs (src/offers/pdf.ts)
+COPY assets ./assets
 # Read out of the image by the deploy, which runs them only once the owner approved their hash (deploy/deploy-entry.sh)
 COPY docker-compose.yml ./
 COPY deploy ./deploy

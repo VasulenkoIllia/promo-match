@@ -1,0 +1,116 @@
+{
+  "offers": {
+    "title": "Offer for order {{number}}",
+    "loading": "Preparing the offer...",
+    "toOrder": "Back to the order",
+    "missing": {
+      "title": "What the offer still needs",
+      "no-items": "The order has no products.",
+      "no-price": "Some quantities have no price.",
+      "no-seller": "The company name is not filled in. An administrator fills it in under \"Document settings\".",
+      "no-manager": "Your name for the documents is not filled in.",
+      "toOrder": "Open the order",
+      "toSettings": "Open the settings",
+      "toAccount": "Open my account"
+    },
+    "products": "Products in the offer",
+    "fields": {
+      "title": "Name",
+      "description": "Description",
+      "features": "Features",
+      "printNote": "Printing note",
+      "link": "Product link"
+    },
+    "hints": {
+      "title": "The client sees this name.",
+      "description": "The client sees this text, so write it in German.",
+      "features": "Each feature on a line of its own.",
+      "printNote": "For example: Tampondruck, 1-farbig, 40 x 20 mm.",
+      "link": "Optional. The address of a page the client can open."
+    },
+    "invalid": {
+      "title": "Fill in the name, up to {{max, number}} characters.",
+      "description": "At most {{max, number}} characters.",
+      "features": "At most {{max, number}} characters.",
+      "printNote": "At most {{max, number}} characters.",
+      "link": "Fill in the full address, starting with https://.",
+      "validUntil": "Pick a date from today to a year ahead.",
+      "image": "This photo could not be read. Pick another one."
+    },
+    "reset": "Put it back",
+    "resetOf": "Put it back: {{field}}, {{name}}",
+    "resetDone": "Put back: {{field}}.",
+    "photos": {
+      "none": "No photo",
+      "main": "Main",
+      "choose": "Choose photos",
+      "chooseOf": "Choose photos: {{name}}",
+      "title": "Photos in the offer",
+      "about": "{{formatted}} of {{max}} chosen. The first one is the main photo.",
+      "chosen": "Chosen",
+      "chosenNth": "Chosen photo {{number}}",
+      "ownNth": "Chosen photo {{number}}, added by you",
+      "makeMain": "Make it the main one",
+      "makeMainOf": "Make photo {{number}} the main one",
+      "remove": "Remove",
+      "removeOf": "Remove photo {{number}}",
+      "ownNote": "A photo you added is gone once removed and has to be picked again.",
+      "catalog": "Supplier's photos",
+      "catalogHint": "Press a photo to add or remove it.",
+      "catalogNth": "Supplier's photo {{number}}",
+      "catalogNone": "The supplier has no photos of this product.",
+      "own": "Your own photo or layout",
+      "ownHint": "For example, a layout with the client's logo.",
+      "add": "Add to the offer",
+      "adding": "Adding...",
+      "full": "A product has at most {{max, number}} photos. Remove one to add another.",
+      "saved": "Photos saved."
+    },
+    "terms": {
+      "title": "Terms and preview",
+      "validUntil": "Valid until",
+      "productionTime": "Production time",
+      "productionTimeHint": "In German, for example: 6-8 Arbeitstage. An empty field is left out of the offer.",
+      "manager": "Contact person: {{name}}.",
+      "noManagerPhoto": "No photo, you can add one in \"My account\".",
+      "withSum": "The total will be at the end.",
+      "noSum": "There will be no total: a product has several quantities.",
+      "preview": "Preview the PDF",
+      "previewing": "Preparing the PDF...",
+      "previewReady": "The PDF is open in a new tab.",
+      "blocked": "The browser did not open a new tab. Allow it for this site and try again.",
+      "unsaved": "A field above was not saved. Correct it and try again.",
+      "give": "Issue the offer",
+      "giving": "Issuing...",
+      "giveTitle": "Issue the offer?",
+      "giveText": "It gets a number and cannot be changed any more. To correct something, issue a new one.",
+      "cancel": "Cancel",
+      "given": "{{number}} issued."
+    },
+    "list": {
+      "title": "Issued offers",
+      "loading": "Reading the offers...",
+      "empty": "No offers yet.",
+      "prepare": "Prepare an offer",
+      "open": "{{number}}, open the PDF",
+      "dates": "of {{issued}}, valid until {{until}}",
+      "gross": "{{sum}} with VAT",
+      "noSum": "without a total"
+    },
+    "conflicts": {
+      "missing": "The offer still needs something. The list is at the top of the page.",
+      "changed": "The order has changed meanwhile and is shown as it is now. Check it and try again.",
+      "photo": "The photo of \"{{name}}\" could not be loaded. Try again or choose another one.",
+      "photos-full": "This product already has as many photos as an offer takes.",
+      "size": "The photos together are too large for one file. Remove some of them."
+    },
+    "errors": {
+      "400": "Not saved. Check the fields and try again.",
+      "403": "The server did not take the request from this page. Reload it and try again.",
+      "404": "This is no longer in the order.",
+      "409": "The order has changed meanwhile. Check it and try again.",
+      "413": "The photo is too large. Pick a smaller one.",
+      "429": "Too many PDFs in a row. Try again in a minute."
+    }
+  }
+}

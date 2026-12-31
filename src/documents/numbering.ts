@@ -1,6 +1,6 @@
 // The series of numbers of the clients and the documents (docs/integrations.md, «Документи»): a prefix and the next
 // number of each, set by the admin. A number is given once and never again.
-import type { Prisma } from "../generated/prisma/client.js";
+import { Prisma } from "../generated/prisma/client.js";
 import type { NumberedKind } from "../generated/prisma/enums.js";
 import { DocumentSettingsError } from "./errors.js";
 
@@ -26,20 +26,23 @@ export async function takeNumber(tx: Prisma.TransactionClient, kind: NumberedKin
   return numberText(prefix, nextNumber - 1);
 }
 
-// The highest number already given with this prefix; null: none. Only the clients have numbers so far: each kind of
-// document adds its own table here with its step of stage 10.
+// Where the numbers of a kind are kept: each kind of document adds its own table here with its step of stage 10
+const NUMBERED_TABLES: Partial<Record<NumberedKind, Prisma.Sql>> = { client: Prisma.sql`client`, offer: Prisma.sql`offer` };
+
+// The highest number already given with this prefix; null: none
 async function highestGiven(tx: Prisma.TransactionClient, kind: NumberedKind, prefix: string): Promise<number | null> {
-  if (kind !== "client") return null;
+  const table = NUMBERED_TABLES[kind];
+  if (!table) return null;
   const start = prefix.length + 1;
   const [row] = await tx.$queryRaw<{ highest: number | null }[]>`
-    SELECT max(substr(number, ${start}::integer)::integer) AS highest FROM client
+    SELECT max(substr(number, ${start}::integer)::integer) AS highest FROM ${table}
     WHERE starts_with(number, ${prefix}) AND substr(number, ${start}::integer) ~ '^[0-9]{1,9}$'`;
   return row?.highest ?? null;
 }
 
 // Sets a series to go on from a number above every one it has given: a lower one would come to a number that is taken
 export async function setSeries(tx: Prisma.TransactionClient, kind: NumberedKind, change: Partial<Series>): Promise<void> {
-  // Before the check: a client being made meanwhile holds this row until its number is there to see
+  // Before the check: a client or a document being made meanwhile holds this row until its number is there to see
   await tx.$queryRaw`SELECT kind FROM numbering WHERE kind = ${kind}::numbered_kind FOR UPDATE`;
   const was = await tx.numbering.findUniqueOrThrow({ where: { kind }, select: { prefix: true, nextNumber: true } });
   const next = { ...was, ...change };

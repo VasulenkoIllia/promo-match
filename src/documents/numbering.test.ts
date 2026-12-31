@@ -3,7 +3,7 @@ import type { Prisma } from "../generated/prisma/client.js";
 import { DocumentSettingsError } from "./errors.js";
 import { type Series, setSeries, takeNumber } from "./numbering.js";
 
-// One series held in memory; highest is what the clients' numbers with its prefix came to
+// One series held in memory; highest is what the numbers given with its prefix came to
 function fakeTransaction(series: Series, highest: number | null = null) {
   const row = { ...series };
   const tx = {
@@ -43,6 +43,8 @@ describe("setSeries", () => {
     const { tx, row } = fakeTransaction({ prefix: "", nextNumber: 1010 }, 1009);
     await expect(setSeries(tx, "client", { nextNumber: 1009 })).rejects.toThrow(DocumentSettingsError);
     expect(row.nextNumber).toBe(1010);
+    // An offer's as much as a client's
+    await expect(setSeries(tx, "offer", { nextNumber: 1009 })).rejects.toThrow("offer: number 1009 is given already");
     await setSeries(tx, "client", { nextNumber: 1010 });
     await setSeries(tx, "client", { nextNumber: 2000 });
     expect(row.nextNumber).toBe(2000);

@@ -14,11 +14,12 @@ import { ORDER_STATUSES, type OrderCard } from "@/core/orders-api";
 import { MAX_ORDER_ITEMS, orderIdOf } from "@/core/orders-form";
 import { moneyText, orderErrorOf, percentText } from "@/core/orders-text";
 import { useWords } from "@/core/words";
-import { changeOrder, fetchOrder } from "@/app/api";
+import { changeOrder, fetchOffers, fetchOrder } from "@/app/api";
 import { ErrorNote } from "@/app/ErrorNote";
 import { usePageHeading } from "@/app/page-heading";
-import { PATHS } from "@/app/Shell";
+import { offerPath, PATHS } from "@/app/Shell";
 import { useLoad } from "@/app/use-load";
+import { OffersCard } from "@/offers/OffersCard";
 import { AddProduct } from "@/orders/AddProduct";
 import { ClientPicker } from "@/orders/ClientPicker";
 import { LeaveGuard } from "@/orders/LeaveGuard";
@@ -108,6 +109,8 @@ interface OrderProps {
 function Order({ order, heading, onOrder, onFailed }: OrderProps) {
   const { t } = useWords();
   const { run, settled } = useOrderChanges(onOrder, onFailed);
+  const { id } = order;
+  const offers = useLoad(useCallback((signal: AbortSignal) => fetchOffers(id, signal), [id]));
   const isFull = order.items.length >= MAX_ORDER_ITEMS;
   const [isAdding, setIsAdding] = useState(false);
   const [isPicking, setIsPicking] = useState(false);
@@ -137,6 +140,9 @@ function Order({ order, heading, onOrder, onFailed }: OrderProps) {
         )) : <PageState kind="empty" compact title={t("orders.products.empty")} description={t("orders.products.emptyHint")} action={addButton} />}
       </section>
       <SumCard order={order} />
+      <OffersCard loaded={offers}>
+        <Link to={offerPath(id)} className={buttonVariants({ variant: "outline" })}>{t("offers.list.prepare")}</Link>
+      </OffersCard>
       <AddProduct order={order} isOpen={isAdding} run={run} onClose={() => setIsAdding(false)} fallbackFocus={products} />
       <ClientPicker isOpen={isPicking} chosenId={order.client.id} onClose={() => setIsPicking(false)} onPick={async (client) => {
         await run(() => changeOrder(order.id, { clientId: client.id }));
