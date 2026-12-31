@@ -7,6 +7,7 @@ import { createAuthService } from "./auth/store.js";
 import { config, ConfigError } from "./config.js";
 import { createPrisma } from "./db.js";
 import { createCatalogService } from "./catalog/store.js";
+import { createClientsService } from "./clients/store.js";
 import { pricesAccess } from "./competitors/adapter.js";
 import { CollectionsClient } from "./competitors/collections-api.js";
 import { createOnlineDiscountService } from "./competitors/online-discount.js";
@@ -18,6 +19,7 @@ import { createCompetitorSettingsService, runLimitsFromEnv } from "./competitors
 import { createCostLedger } from "./costs/ledger.js";
 import { aiCostMarkup } from "./costs/markup.js";
 import { createCostsService } from "./costs/store.js";
+import { createDocumentSettingsService } from "./documents/settings.js";
 import { createGradesService } from "./grades/store.js";
 import { createOwnProductsService } from "./own-products/store.js";
 import { createArchivePhotos } from "./photos/archive.js";
@@ -25,6 +27,7 @@ import { createImageServerPhotos } from "./photos/image-server.js";
 import { createMakitoPhotos, type SupplierPhotos } from "./photos/proxy.js";
 import { PriceCollections } from "./price-comparisons/collection.js";
 import { createPriceComparisonsService } from "./price-comparisons/store.js";
+import { createProfileService } from "./profile/store.js";
 import { createSearchJournal } from "./search/journal.js";
 import { journalWriter, pruneSearchJournal, scheduleJournalPrune } from "./search/journal-store.js";
 import { FeatureChecker } from "./search/feature-check.js";
@@ -148,6 +151,9 @@ export async function startServer(): Promise<void> {
     competitorPrices,
     onlineDiscounts: createOnlineDiscountService(prisma),
     competitorSettings: createCompetitorSettingsService(prisma, runLimitsFromEnv(markup)),
+    clients: createClientsService(prisma),
+    profile: createProfileService(prisma),
+    documentSettings: createDocumentSettingsService(prisma),
     supplierPhotos,
     archivePhotos: createArchivePhotos(new ArchiveReader()),
     ...("photos" in imageServer ? { imageServerPhotos: imageServer.photos } : {}),

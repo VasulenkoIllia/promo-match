@@ -20,7 +20,10 @@
     "catalogShort": "Каталог",
     "ownProductsShort": "Склад",
     "suppliersShort": "Постачальники",
-    "costs": "Витрати"
+    "costs": "Витрати",
+    "clients": "Клієнти",
+    "account": "Мій акаунт",
+    "documentSettings": "Налаштування документів"
   },
   "session": {
     "checking": "Перевіряю вхід...",

@@ -788,7 +788,8 @@ enum UserInviteKind {
 }
 
 // Who may sign in (stage 7, docs/integrations.md, «Логін»): an employee, made by an admin's link or with WORKER=users. No
-// name, email or other personal data. `user` is a reserved word in Postgres.
+// name, email or other personal data here: what the documents show of a user is in user_profile. `user` is a reserved
+// word in Postgres.
 model AppUser {
   id           Int      @id @default(autoincrement())
   // Lower case, as the sign-in form's value is read (src/auth/request.ts)
@@ -809,6 +810,8 @@ model AppUser {
   invites        UserInvite[]     @relation("InviteUser")
   // The competitors whose settings the admin saved last
   competitorSettings CompetitorSettings[]
+  profile            UserProfile?
+  documentSettings   DocumentSettings[]
 
   @@map("app_user")
 }
@@ -1089,4 +1092,127 @@ model AiCostPayment {
   usd    Decimal  @db.Decimal(12, 2)
 
   @@map("ai_cost_payment")
+}
+
+// What the documents of an order show of the user who made them (stage 10, docs/integrations.md, «Документи»; owner's
+// decision 2026-12-31): typed by the user on «Мій акаунт». No row: nothing filled in yet.
+// CHECK constraints of migration client_document_settings, which Prisma does not model: the name's length, and a photo of
+// at most 1 MB with its sha256, both or neither.
+model UserProfile {
+  userId      Int      @id @map("user_id")
+  // As the documents print it, «Ihr Ansprechpartner»
+  name        String?
+  // A square JPEG made by src/profile/photo.ts: here and not on the photo volume, which no backup holds
+  photo       Bytes?
+  // Of the JPEG: names the picture in its address, so a new one is not taken from the browser's cache
+  photoSha256 String?  @map("photo_sha256")
+  updatedAt   DateTime @default(now()) @updatedAt @map("updated_at") @db.Timestamptz
+
+  user AppUser @relation(fields: [userId], references: [id], onDelete: Restrict)
+
+  @@map("user_profile")
+}
+
+enum ClientKind {
+  person
+  organisation
+
+  @@map("client_kind")
+}
+
+enum Salutation {
+  mr
+  ms
+
+  @@map("salutation")
+}
+
+// Whom an order is for (stage 10, docs/integrations.md, «Документи»; owner's decision 2026-12-31). Personal data: read
+// behind the login only, never logged, never in a URL. Not deleted but archived: the documents of an order name it.
+// CHECK of migration client_document_settings, which Prisma does not model: an organisation has its name, a person their
+// last name.
+model Client {
+  id          Int         @id @default(autoincrement())
+  // «Kundennummer», given once from numbering when the client is made
+  number      String      @unique
+  kind        ClientKind
+  companyName String?     @map("company_name")
+  // Of the person, or of the organisation's contact, for the greeting of a document
+  salutation  Salutation?
+  firstName   String?     @map("first_name")
+  lastName    String?     @map("last_name")
+  street      String?
+  postalCode  String?     @map("postal_code")
+  city        String?
+  country     String?
+  phone       String?
+  email       String?
+  website     String?
+  isArchived  Boolean     @default(false) @map("is_archived")
+  createdAt   DateTime    @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt   DateTime    @default(now()) @updatedAt @map("updated_at") @db.Timestamptz
+
+  @@map("client")
+}
+
+// What has a number of its own. Every kind of invoice takes one series; a payment reminder has its invoice's number
+// with a suffix.
+enum NumberedKind {
+  client
+  offer
+  order_confirmation
+  delivery_note
+  invoice
+
+  @@map("numbered_kind")
+}
+
+// The next number of each series (src/documents/numbering.ts): taken in the transaction that writes what it numbers, so
+// a failed write leaves no gap. The migration makes a row per kind; the admin changes them on «Документи».
+// CHECK of migration client_document_settings, which Prisma does not model: next_number 1 to 999999999, the prefix's length.
+model Numbering {
+  kind       NumberedKind @id
+  prefix     String       @default("")
+  nextNumber Int          @map("next_number")
+  updatedAt  DateTime     @default(now()) @updatedAt @map("updated_at") @db.Timestamptz
+
+  @@map("numbering")
+}
+
+// Our details and the defaults of a new document (stage 10): one row, id 1, made by the migration, saved by an admin on
+// «Документи». A document keeps what it was issued with, so a change here holds for new ones only.
+// CHECK constraints of migration client_document_settings, which Prisma does not model: id 1 and the bounds of the numbers.
+model DocumentSettings {
+  id                Int      @id @default(1)
+  name              String?
+  owner             String?
+  street            String?
+  postalCode        String?  @map("postal_code")
+  city              String?
+  country           String?
+  phone             String?
+  email             String?
+  website           String?
+  vatId             String?  @map("vat_id")
+  taxNumber         String?  @map("tax_number")
+  bankName          String?  @map("bank_name")
+  iban              String?
+  bic               String?
+  vatPercent        Decimal  @default(19) @map("vat_percent") @db.Decimal(5, 2)
+  // On the cost, not of the price; null: the admin has not set one
+  markupPercent     Decimal? @map("markup_percent") @db.Decimal(6, 2)
+  prepaymentPercent Int      @default(60) @map("prepayment_percent") @db.SmallInt
+  // How many days an offer holds and an invoice waits for its payment, from the document's date
+  offerValidDays    Int      @default(14) @map("offer_valid_days") @db.SmallInt
+  paymentDays       Int      @default(14) @map("payment_days") @db.SmallInt
+  // As a document prints it, in German: "6-8 Arbeitstage"
+  productionTime    String?  @map("production_time")
+  updatedAt         DateTime @default(now()) @updatedAt @map("updated_at") @db.Timestamptz
+  // null for the row the migration made
+  updatedById       Int?     @map("updated_by_id")
+
+  updatedBy AppUser? @relation(fields: [updatedById], references: [id], onDelete: Restrict)
+
+  @@index([updatedById])
+  @@map("document_settings")
 }

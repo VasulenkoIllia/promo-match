@@ -22,6 +22,17 @@ import {
 } from "@/core/suppliers-api";
 import { fetchAiCosts as fetchAiCostsCall } from "@/core/costs-api";
 import {
+  changeClient as changeClientCall, type ClientChange, type ClientsQuery, createClient as createClientCall,
+  fetchClientsPage as fetchClientsPageCall,
+} from "@/core/clients-api";
+import {
+  type DocumentSettingsChange, fetchDocumentSettings as fetchDocumentSettingsCall, saveDocumentSettings as saveDocumentSettingsCall,
+} from "@/core/document-settings-api";
+import {
+  fetchProfile as fetchProfileCall, removeProfilePhoto as removeProfilePhotoCall, saveProfileName as saveProfileNameCall,
+  saveProfilePhoto as saveProfilePhotoCall,
+} from "@/core/profile-api";
+import {
   type CompetitorCard, type CompetitorInput, fetchCompetitorSettings, saveCompetitorSettings as saveCompetitorSettingsCall,
 } from "@/core/competitor-settings-api";
 import { fetchOnlineDiscounts, saveOnlineDiscount as saveOnlineDiscountCall } from "@/core/online-discounts-api";
@@ -216,6 +227,15 @@ export const fetchCollection = (id: number, signal: AbortSignal) => guarded(() =
 // Each page of it visits its site and cannot be called back: never retried by the screen
 export const startCollection = (id: number) => guarded(() => startCollectionCall(id));
 export const stopCollection = (id: number) => guarded(() => stopCollectionCall(id));
+export const fetchClientsPage = (query: ClientsQuery, signal: AbortSignal) => guarded(() => fetchClientsPageCall(query, signal));
+export const createClient = (fields: ClientChange) => guarded(() => createClientCall(fields));
+export const changeClient = (id: number, change: ClientChange) => guarded(() => changeClientCall(id, change));
+export const fetchProfile = (signal: AbortSignal) => guarded(() => fetchProfileCall(signal));
+export const saveProfileName = (name: string) => guarded(() => saveProfileNameCall(name));
+export const saveProfilePhoto = (image: string) => guarded(() => saveProfilePhotoCall(image));
+export const removeProfilePhoto = () => guarded(() => removeProfilePhotoCall());
+export const fetchDocumentSettings = (signal: AbortSignal) => guarded(() => fetchDocumentSettingsCall(signal));
+export const saveDocumentSettings = (change: DocumentSettingsChange) => guarded(() => saveDocumentSettingsCall(change));
 export const fetchSearchOptions = (signal: AbortSignal) => guarded(() => fetchOptionsCall(signal));
 // Each search is paid: the screen sends it once and never retries it
 export const search = (body: SearchBody) => guarded(() => checkedSearch(searchCall(body)));

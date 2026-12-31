@@ -8,6 +8,8 @@ import {
   type AuthOptions, refuseCrossSite, registerSessionRoutes, registerSignInRoute, requireAdmin, requireUser,
 } from "./auth/routes.js";
 import { registerCatalogRoutes } from "./catalog/routes.js";
+import { registerClientRoutes } from "./clients/routes.js";
+import type { ClientsService } from "./clients/store.js";
 import type { OnlineDiscountService } from "./competitors/online-discount.js";
 import { registerAdminOnlineDiscountRoutes, registerOnlineDiscountRoutes } from "./competitors/online-discount-routes.js";
 import { registerAdminCompetitorSettingsRoutes, registerCompetitorSettingsRoutes } from "./competitors/settings-routes.js";
@@ -18,6 +20,8 @@ import type { CostLedger } from "./costs/ledger.js";
 import { registerCostRoutes } from "./costs/routes.js";
 import type { CostsService } from "./costs/store.js";
 import type { CatalogService } from "./catalog/store.js";
+import type { DocumentSettingsService } from "./documents/settings.js";
+import { registerDocumentSettingsRoutes } from "./documents/settings-routes.js";
 import { registerGradeRoutes } from "./grades/routes.js";
 import type { GradesService } from "./grades/store.js";
 import { registerOwnProductRoutes } from "./own-products/routes.js";
@@ -27,6 +31,8 @@ import { registerPriceCollectionRoutes, registerPriceComparisonRoutes } from "./
 import type { PriceComparisonsService } from "./price-comparisons/store.js";
 import { ARCHIVE_PHOTO_PATH, IMAGE_SERVER_PHOTO_PATH, registerPhotoRoutes, registerStoredPhotoRoute } from "./photos/routes.js";
 import type { OwnProductsService } from "./own-products/store.js";
+import { registerProfileRoutes } from "./profile/routes.js";
+import type { ProfileService } from "./profile/store.js";
 import type { SearchJournal } from "./search/journal.js";
 import { registerSearchRoutes } from "./search/routes.js";
 import type { SearchService } from "./search/search.js";
@@ -84,6 +90,12 @@ export interface AppOptions {
   // How each competitor is read (/api/competitors/settings, the admin's /api/admin/competitors/:code/settings); unset,
   // the app has neither
   competitorSettings?: CompetitorSettingsService;
+  // The clients the orders are for (/api/clients), for every signed-in role; unset, the app has none
+  clients?: ClientsService;
+  // The user's own name and photo for the documents (/api/profile); unset, the app has none
+  profile?: ProfileService;
+  // Our details, the defaults and the numbers of the documents (/api/admin/document-settings); unset, the app has none
+  documentSettings?: DocumentSettingsService;
   // Makito photos through the server (/api/photos/makito), which adds the token; unset, the app has none
   supplierPhotos?: SupplierPhotos;
   // Macma and Easy Gifts photos out of their ZIP archives (/api/photos/promotray); unset, the app has none
@@ -137,6 +149,20 @@ export function requestLine(request: FastifyRequest): Record<string, unknown> {
   };
 }
 
+// A logged error without its meta and with its cause's message alone: a database error quotes the whole row that failed
+// there, a client's address or our IBAN among it
+export function errorLine(error: unknown): { type: string; message: string; stack: string; [key: string]: unknown } {
+  if (!(error instanceof Error)) return { type: typeof error, message: String(error), stack: "" };
+  const { cause } = error;
+  return {
+    ...Object.fromEntries(Object.entries(error).filter(([key]) => key !== "meta" && key !== "cause")),
+    type: error.name,
+    message: error.message,
+    stack: error.stack ?? "",
+    ...(cause instanceof Error ? { causeMessage: cause.message } : {}),
+  };
+}
+
 // A route of the screen's router: GET or HEAD outside /api and the assets folder, without a file extension or a hidden
 // part (the query is left out)
 function isPage(method: string, url: string): boolean {
@@ -157,13 +183,13 @@ export function buildApp(options: AppOptions = {}): FastifyInstance {
   // last address before them. Another container on the shared proxy network could still set X-Forwarded-For:
   // never grant access by request.ip alone.
   const app = Fastify({
-    logger: options.logLevel ? { level: options.logLevel, serializers: { req: requestLine } } : false,
+    logger: options.logLevel ? { level: options.logLevel, serializers: { req: requestLine, err: errorLine } } : false,
     trustProxy: ["loopback", "linklocal", "uniquelocal"],
     // A field the schema does not know is refused, not dropped: a typo in a filter would search without it
     ajv: { customOptions: { removeAdditional: false } },
   });
 
-  // 5xx: logged in full, answered without details (no stack or database message to the client)
+  // 5xx: logged with its stack (errorLine), answered without details (no stack or database message to the client)
   app.setErrorHandler((error, request, reply) => {
     const statusCode = statusOf(error);
     if (statusCode >= SERVER_ERROR) {
@@ -191,6 +217,7 @@ export function buildApp(options: AppOptions = {}): FastifyInstance {
   const {
     auth, users, search, searchSettings, ownProducts, priceComparisons, priceCollections, grades, suppliers, supplierSettings, catalog, supplierPhotos,
     archivePhotos, imageServerPhotos, photoStoreDir, costs, competitorPrices, onlineDiscounts, competitorSettings,
+    clients, profile, documentSettings,
   } = options;
   if (auth) {
     app.decorateRequest("user", null);
@@ -219,12 +246,14 @@ export function buildApp(options: AppOptions = {}): FastifyInstance {
       if (competitorPrices) registerPriceRoutes(signedIn, competitorPrices);
       if (onlineDiscounts) registerOnlineDiscountRoutes(signedIn, onlineDiscounts);
       if (competitorSettings) registerCompetitorSettingsRoutes(signedIn, competitorSettings);
+      if (clients) registerClientRoutes(signedIn, clients);
+      if (profile) registerProfileRoutes(signedIn, profile);
       if (supplierPhotos) registerPhotoRoutes(signedIn, supplierPhotos);
       if (archivePhotos) registerPhotoRoutes(signedIn, archivePhotos, ARCHIVE_PHOTO_PATH, "macma");
       if (imageServerPhotos) registerPhotoRoutes(signedIn, imageServerPhotos, IMAGE_SERVER_PHOTO_PATH, "easygifts");
       if (photoStoreDir) registerStoredPhotoRoute(signedIn, photoStoreDir);
       // A scope inside it: its hook runs after the session's, and every route there is the admin's alone
-      if (users || searchSettings || supplierSettings || costs || onlineDiscounts || competitorSettings) {
+      if (users || searchSettings || supplierSettings || costs || onlineDiscounts || competitorSettings || documentSettings) {
         void signedIn.register((admin, _adminOptions, adminDone) => {
           admin.addHook("onRequest", requireAdmin);
           if (users) registerAdminRoutes(admin, users);
@@ -233,6 +262,7 @@ export function buildApp(options: AppOptions = {}): FastifyInstance {
           if (costs) registerCostRoutes(admin, costs);
           if (onlineDiscounts) registerAdminOnlineDiscountRoutes(admin, onlineDiscounts);
           if (competitorSettings) registerAdminCompetitorSettingsRoutes(admin, competitorSettings);
+          if (documentSettings) registerDocumentSettingsRoutes(admin, documentSettings);
           adminDone();
         });
       }

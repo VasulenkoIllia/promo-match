@@ -29,6 +29,8 @@ select line from (
     ('app_user', (select count(*) from app_user)),
     ('user_session', (select count(*) from user_session)),
     ('user_invite', (select count(*) from user_invite)),
+    ('user_profile', (select count(*) from user_profile)),
+    ('client', (select count(*) from client)),
     ('result_grade', (select count(*) from result_grade)),
     ('search_journal', (select count(*) from search_journal)),
     ('search_settings', (select count(*) from search_settings)),

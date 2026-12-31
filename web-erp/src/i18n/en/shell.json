@@ -20,7 +20,10 @@
     "catalogShort": "Catalogue",
     "ownProductsShort": "Range",
     "suppliersShort": "Suppliers",
-    "costs": "Costs"
+    "costs": "Costs",
+    "clients": "Clients",
+    "account": "My account",
+    "documentSettings": "Document settings"
   },
   "session": {
     "checking": "Checking the sign-in...",

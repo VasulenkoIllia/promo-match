@@ -2,7 +2,7 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterAll, describe, expect, it } from "vitest";
-import { buildApp, requestLine } from "./app.js";
+import { buildApp, errorLine, requestLine } from "./app.js";
 
 describe("GET /health", () => {
   it("answers ok", async () => {
@@ -24,6 +24,16 @@ describe("errors", () => {
     expect(response.statusCode).toBe(500);
     expect(response.body).not.toContain("password");
     await app.close();
+  });
+
+  // As Prisma's: the row that failed is in meta and in the cause
+  it("logs an error with its code and stack, without the row a database error quotes", () => {
+    const row = { detail: "Failing row contains (5, Anna Muster, Berlin)" };
+    const cause = Object.assign(new Error("CheckConstraintViolation"), row);
+    const line = errorLine(Object.assign(new Error("write failed", { cause }), { code: "P2004", meta: { driverAdapterError: row } }));
+    expect(line).toMatchObject({ type: "Error", message: "write failed", code: "P2004", causeMessage: "CheckConstraintViolation" });
+    expect((line as { stack: string }).stack).toContain("write failed");
+    expect(JSON.stringify(line)).not.toContain("Anna");
   });
 
   it("keeps the status of a library error but not its message", async () => {

@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # On the Mac, for the move of the database to the server (docs/deployment.md, «Перенос бази»): a copy of the local
-# database, promo_match_export, without the users, their sessions, invites, grades, journal of searches and saved search
-# settings, without the vectors the server does not search with and the marks of the reduced photo copies, whose files
+# database, promo_match_export, without the users, their sessions, invites, profiles, grades, journal of searches and saved
+# search settings, without the clients, without the vectors the server does not search with and the marks of the reduced photo copies, whose files
 # stay on this Mac (the server's worker makes its own); then VACUUM, the counts of both databases and a
 # pg_dump -Fc of the copy. The vectors move with the base, nothing is embedded again. The working database is only read.
 #
@@ -51,14 +51,15 @@ left_out_sql="select format(E'photo_vectors_left_out\t%s', count(*)) from photo_
     + (select count(*) from source where sync_lease_until is not null));"
 
 # No CASCADE: a table that references the users and is not cleared here stops the export instead of losing its rows.
-# The suppliers' and the competitors' settings stay, only without who saved them; a truncate of app_user would refuse any table that
+# The settings of the suppliers, the competitors and the documents stay, only without who saved them; a truncate of app_user would refuse any table that
 # references it, even emptied of the links, so the users go by delete
 clean_sql="begin;
   delete from photo_embedding where embedding_model in ($DROPPED_MODELS);
   delete from text_embedding where embedding_model in ($DROPPED_MODELS);
   update source_settings set updated_by_id = null where updated_by_id is not null;
   update competitor_settings set updated_by_id = null where updated_by_id is not null;
-  truncate search_journal, search_settings, result_grade, user_session, user_invite;
+  update document_settings set updated_by_id = null where updated_by_id is not null;
+  truncate search_journal, search_settings, result_grade, user_session, user_invite, user_profile, client;
   delete from app_user;
   update photo set thumb_sha256 = null where thumb_sha256 is not null;
   delete from worker_lease;
@@ -73,7 +74,7 @@ say "Working database"
 sql_in "" <deploy/counts.sql | tee "$OUT_DIR/counts-working-$stamp.tsv"
 say "Left out of the copy"
 sql_in "" <<<"$left_out_sql"
-echo "users, sessions, invites, grades, journal of searches, the admin's search settings: all rows (see the rows lines above)"
+echo "users, sessions, invites, profiles, clients, grades, journal of searches, the admin's search settings: all rows (see the rows lines above)"
 
 if [ "$mode" != --write ]; then
   [ -z "$(export_exists)" ] || echo "note: $EXPORT_DB exists already, --write will stop"

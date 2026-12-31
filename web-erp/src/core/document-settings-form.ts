@@ -1,0 +1,113 @@
+// The form of «Налаштування документів» (pages/DocumentSettingsPage.tsx): every field as typed, by one flat id, what a
+// save sends of them and which of them stop it. Pure.
+import { ApiError, type ApiFailure } from "./api";
+import { isEmail } from "./clients-form";
+import {
+  type DocumentSettings, type DocumentSettingsChange, NUMBERED_KINDS, type NumberedKind, SETTING_NUMBERS, SETTING_TEXTS,
+  type SettingNumber, type SettingText,
+} from "./document-settings-api";
+import { defaultStatusText, type ErrorText, errorTextFor, isOneOf, statusErrorText } from "./text";
+
+// The API's bounds (src/documents/settings-routes.ts, numbering.ts)
+export const MAX_SETTING_TEXT_CHARS = 200;
+export const MAX_PREFIX_CHARS = 20;
+const MAX_NEXT_NUMBER = 999_999_998;
+const PREFIX = /^[A-Za-z0-9/._-]*$/;
+const NUMBER = /^\d{1,9}(?:[.,]\d{1,2})?$/;
+
+export interface NumberRule {
+  min: number;
+  max: number;
+  isWhole: boolean;
+}
+
+export const NUMBER_RULES: Record<SettingNumber, NumberRule> = {
+  vatPercent: { min: 0, max: 100, isWhole: false },
+  markupPercent: { min: 0, max: 1_000, isWhole: false },
+  prepaymentPercent: { min: 1, max: 100, isWhole: true },
+  offerValidDays: { min: 1, max: 365, isWhole: true },
+  paymentDays: { min: 0, max: 365, isWhole: true },
+};
+export const SERIES_RULE: NumberRule = { min: 1, max: MAX_NEXT_NUMBER, isWhole: true };
+
+export type FieldId = SettingText | SettingNumber | `${NumberedKind}.prefix` | `${NumberedKind}.nextNumber`;
+export type SettingsDraft = Record<FieldId, string>;
+// What is wrong in a field; taken: the server's word that the number has been given
+export type FieldIssue = "number" | "email" | "prefix" | "iban" | "bic" | "taken";
+export type FieldIssues = Partial<Record<FieldId, FieldIssue>>;
+
+const tidy = (text: string) => text.replaceAll(/\s+/g, " ").trim();
+
+export function settingsDraftOf({ settings, numbering }: DocumentSettings): SettingsDraft {
+  const draft: Partial<SettingsDraft> = {};
+  for (const key of SETTING_TEXTS) draft[key] = settings[key] ?? "";
+  for (const key of SETTING_NUMBERS) draft[key] = settings[key] === null ? "" : String(settings[key]);
+  for (const kind of NUMBERED_KINDS) {
+    draft[`${kind}.prefix`] = numbering[kind].prefix;
+    draft[`${kind}.nextNumber`] = String(numbering[kind].nextNumber);
+  }
+  return draft as SettingsDraft;
+}
+
+// A field of a number, a comma read as the decimal point; null for one out of its rule
+function numberOf(value: string, { min, max, isWhole }: NumberRule): number | null {
+  const trimmed = value.trim();
+  if (!NUMBER.test(trimmed)) return null;
+  const number = Number(trimmed.replace(",", "."));
+  return number >= min && number <= max && (!isWhole || Number.isInteger(number)) ? number : null;
+}
+
+export interface CheckedSettings {
+  change: DocumentSettingsChange;
+  issues: FieldIssues;
+}
+
+// What the fields change of what is stored; a field with an issue is not in the change
+export function checkedSettingsOf(stored: DocumentSettings, draft: SettingsDraft): CheckedSettings {
+  const was = settingsDraftOf(stored);
+  const isChanged = (id: FieldId) => tidy(draft[id]) !== tidy(was[id]);
+  const issues: FieldIssues = {};
+  const settings: NonNullable<DocumentSettingsChange["settings"]> = {};
+  const numbering: NonNullable<DocumentSettingsChange["numbering"]> = {};
+  for (const key of SETTING_TEXTS.filter(isChanged)) {
+    if (key === "email" && tidy(draft.email) && !isEmail(draft.email)) issues.email = "email";
+    else settings[key] = tidy(draft[key]) || null;
+  }
+  for (const key of SETTING_NUMBERS.filter(isChanged)) {
+    const number = numberOf(draft[key], NUMBER_RULES[key]);
+    // Only the markup may have no default
+    if (number === null && !(key === "markupPercent" && !draft[key].trim())) issues[key] = "number";
+    else settings[key] = number;
+  }
+  for (const kind of NUMBERED_KINDS) {
+    const prefix = draft[`${kind}.prefix`].trim();
+    const nextNumber = numberOf(draft[`${kind}.nextNumber`], SERIES_RULE);
+    if (!PREFIX.test(prefix)) issues[`${kind}.prefix`] = "prefix";
+    else if (isChanged(`${kind}.prefix`)) numbering[kind] = { prefix };
+    if (nextNumber === null) issues[`${kind}.nextNumber`] = "number";
+    else if (isChanged(`${kind}.nextNumber`)) numbering[kind] = { ...numbering[kind], nextNumber };
+  }
+  return {
+    issues,
+    change: { ...(Object.keys(settings).length ? { settings } : {}), ...(Object.keys(numbering).length ? { numbering } : {}) },
+  };
+}
+
+// The field a refusal names: the server's own checks start with it, "iban: ..." or "client: ..." for a series
+// (src/documents/settings.ts, numbering.ts); none for any other failure
+export function refusedFieldOf(error: unknown): FieldIssues {
+  if (!(error instanceof ApiError) || error.failure.kind !== "status" || error.failure.status !== 400) return {};
+  const field = /^(\w+): /.exec(error.failure.detail ?? "")?.[1] ?? "";
+  if (field === "iban" || field === "bic" || field === "email") return { [field]: field };
+  return isOneOf(NUMBERED_KINDS, field) ? { [`${field}.nextNumber`]: "taken" } : {};
+}
+
+const SETTINGS_STATUSES = [400, 403] as const;
+
+function documentSettingsErrorText(failure: ApiFailure): ErrorText {
+  return statusErrorText(failure, (status) => (isOneOf(SETTINGS_STATUSES, status)
+    ? ({ t }) => t(`documents.errors.${status}`)
+    : defaultStatusText(status)));
+}
+
+export const documentSettingsErrorOf = (error: unknown): ErrorText => errorTextFor(error, documentSettingsErrorText);

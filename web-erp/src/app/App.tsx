@@ -20,6 +20,9 @@ const SupplierPage = lazyWithPreload(() => import("@/pages/SupplierPage").then((
 const CatalogPage = lazyWithPreload(() => import("@/pages/CatalogPage").then((m) => m.CatalogPage));
 const ComparisonsPage = lazyWithPreload(() => import("@/pages/ComparisonsPage").then((m) => m.ComparisonsPage));
 const ComparisonPage = lazyWithPreload(() => import("@/pages/ComparisonPage").then((m) => m.ComparisonPage));
+const ClientsPage = lazyWithPreload(() => import("@/pages/ClientsPage").then((m) => m.ClientsPage));
+const AccountPage = lazyWithPreload(() => import("@/pages/AccountPage").then((m) => m.AccountPage));
+const DocumentSettingsPage = lazyWithPreload(() => import("@/pages/DocumentSettingsPage").then((m) => m.DocumentSettingsPage));
 const UsersPage = lazyWithPreload(() => import("@/pages/UsersPage").then((m) => m.UsersPage));
 const SearchSettingsPage = lazyWithPreload(() => import("@/pages/SearchSettingsPage").then((m) => m.SearchSettingsPage));
 const CostsPage = lazyWithPreload(() => import("@/pages/CostsPage").then((m) => m.CostsPage));
@@ -114,11 +117,15 @@ const router = createBrowserRouter(
           // For every signed-in role (decision of the owner 2026-12-29)
           { path: PATHS.comparisons, element: <ComparisonsPage /> },
           { path: `${PATHS.comparisons}/:comparisonId`, element: <ComparisonPage /> },
+          // For every signed-in role, as «Наш склад»
+          { path: PATHS.clients, element: <ClientsPage /> },
+          { path: PATHS.account, element: <AccountPage /> },
           { path: PATHS.suppliers, element: <SuppliersPage /> },
           // A manager sees the card too, its settings without the save (decision 2026-11-29)
           { path: `${PATHS.suppliers}/:code`, element: <SupplierPage /> },
           { path: PATHS.users, element: <AdminOnly><UsersPage /></AdminOnly> },
           { path: PATHS.searchSettings, element: <AdminOnly><SearchSettingsPage /></AdminOnly> },
+          { path: PATHS.documentSettings, element: <AdminOnly><DocumentSettingsPage /></AdminOnly> },
           // The admin's alone, and without the owner's margin (decision of the owner 2026-12-01)
           { path: PATHS.costs, element: <AdminOnly><CostsPage /></AdminOnly> },
           { path: "*", element: <NotFound /> },

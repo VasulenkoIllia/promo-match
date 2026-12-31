@@ -74,7 +74,12 @@ export function parseCatalogBody(body: CatalogBody): CatalogQuery {
   };
 }
 
-// A word as a LIKE pattern anywhere in the text, its own % and _ taken as they are
+// A word for LIKE with its own % and _ taken as they are; Prisma's contains needs it too, it adds the outer % alone
+export function escapeLike(word: string): string {
+  return word.replace(/[\\%_]/g, (character) => `\\${character}`);
+}
+
+// A word as a LIKE pattern anywhere in the text
 export function containsPattern(word: string): string {
-  return `%${word.replace(/[\\%_]/g, (character) => `\\${character}`)}%`;
+  return `%${escapeLike(word)}%`;
 }

@@ -7,11 +7,13 @@ import { ErrorBoundary } from "@/components/erp/error-boundary";
 import { PageSkeleton } from "@/components/erp/page-state";
 import { UserMenu } from "@/components/erp/user-menu";
 import { Alert, AlertDescription } from "@/components/ui/alert";
-import { ACTION_ICONS, MODULE_ICONS, STATUS_ICONS } from "@/lib/icons";
+import { DropdownMenuItem } from "@/components/ui/dropdown-menu";
+import { ACTION_ICONS, MODULE_ICONS, SHELL_ICONS, STATUS_ICONS } from "@/lib/icons";
 import { lazyWithPreload } from "@/lib/lazy";
 import type { Role } from "@/core/api";
 import { CreatedLinkProvider } from "./created-link";
 import { OwnProductsProvider, useOwnProducts } from "./own-products";
+import { ProfileProvider, useProfile } from "./profile";
 import { useSession, useSignedInUser } from "./session";
 
 const SearchPage = lazyWithPreload(() => import("@/pages/SearchPage").then((m) => m.SearchPage));
@@ -26,6 +28,9 @@ export const PATHS = {
   users: "/users",
   searchSettings: "/search-settings",
   costs: "/costs",
+  clients: "/clients",
+  account: "/account",
+  documentSettings: "/document-settings",
 } as const;
 
 export const comparisonPath = (id: number): string => `${PATHS.comparisons}/${id}`;
@@ -51,6 +56,7 @@ function navOf(role: Role, t: Translate, ownCount: number | undefined): NavGroup
         icon: MODULE_ICONS.F1, badge: ownCount, mobile: true,
       },
       { id: "comparisons", label: t("nav.comparisons"), href: PATHS.comparisons, icon: MODULE_ICONS.LC12 },
+      { id: "clients", label: t("nav.clients"), href: PATHS.clients, icon: MODULE_ICONS.B1 },
       { id: "suppliers", label: t("nav.suppliers"), shortLabel: t("nav.suppliersShort"), href: PATHS.suppliers, icon: MODULE_ICONS.F4, mobile: true },
     ],
   };
@@ -61,6 +67,7 @@ function navOf(role: Role, t: Translate, ownCount: number | undefined): NavGroup
     items: [
       { id: "users", label: t("nav.users"), href: PATHS.users, icon: MODULE_ICONS.A2 },
       { id: "searchSettings", label: t("nav.searchSettings"), href: PATHS.searchSettings, icon: ACTION_ICONS.settings },
+      { id: "documentSettings", label: t("nav.documentSettings"), href: PATHS.documentSettings, icon: MODULE_ICONS.LC03 },
       { id: "costs", label: t("nav.costs"), href: PATHS.costs, icon: MODULE_ICONS.E5 },
     ],
   }];
@@ -105,6 +112,7 @@ function Frame() {
   const { signOut } = useSession();
   const { pathname } = useLocation();
   const own = useOwnProducts();
+  const profile = useProfile();
   const [hasSignOutFailed, setHasSignOutFailed] = useState(false);
   // A slow sign-out is not sent again by a second click
   const isSigningOut = useRef(false);
@@ -135,6 +143,7 @@ function Frame() {
     document.title = active ? `${t(`nav.${active}`)} · ${t("app.title")}` : t("app.title");
   }, [active, t]);
 
+  const photoUrl = profile.state.kind === "ok" ? profile.state.value.photoUrl : null;
   const ownCount = own.state.kind === "ok" ? own.state.value.products.length : undefined;
   return (
     <AppShell
@@ -145,11 +154,16 @@ function Frame() {
       banner={hasSignOutFailed ? <SignOutFailed /> : undefined}
       actions={
         <UserMenu
-          user={{ name: user.login }}
+          user={{ name: user.login, avatarUrl: photoUrl ?? undefined }}
           showPalette={false}
           showDensity={false}
           onSignOut={() => void endSession()}
-        />
+        >
+          <DropdownMenuItem render={<Link to={PATHS.account} />}>
+            <SHELL_ICONS.user aria-hidden />
+            {t("nav.account")}
+          </DropdownMenuItem>
+        </UserMenu>
       }
     >
       <ErrorBoundary key={pathname}>
@@ -176,7 +190,9 @@ export function Shell() {
   return (
     <OwnProductsProvider>
       <CreatedLinkProvider>
-        <Frame />
+        <ProfileProvider>
+          <Frame />
+        </ProfileProvider>
       </CreatedLinkProvider>
     </OwnProductsProvider>
   );

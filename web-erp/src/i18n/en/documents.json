@@ -1,0 +1,166 @@
+{
+  "clients": {
+    "title": "Clients",
+    "newTitle": "New client",
+    "listLabel": "Clients",
+    "count_one": "{{formatted}} client",
+    "count_other": "{{formatted}} clients",
+    "empty": "No clients yet",
+    "emptyHint": "Add the first one with \"New client\".",
+    "search": "Name, company, number, city, phone or email",
+    "searchInvalid": "At most {{max, number}} words.",
+    "find": "Find",
+    "archived": "Show the archive",
+    "archivedBadge": "Archived",
+    "columns": {
+      "name": "Client",
+      "number": "Number",
+      "contact": "Contact person",
+      "city": "City",
+      "contacts": "Contacts"
+    },
+    "numberIs": "Client number {{number}}",
+    "numberHint": "The client gets a number once saved.",
+    "kinds": {
+      "organisation": "Company",
+      "person": "Private person"
+    },
+    "salutations": {
+      "none": "Not set",
+      "mr": "Mr (Herr)",
+      "ms": "Ms (Frau)"
+    },
+    "contact": "Contact person",
+    "person": "Person",
+    "address": "Address",
+    "contacts": "Contacts",
+    "fields": {
+      "kind": "Who it is",
+      "salutation": "Salutation",
+      "companyName": "Company name",
+      "firstName": "First name",
+      "lastName": "Last name",
+      "street": "Street and number",
+      "postalCode": "Postal code",
+      "city": "City",
+      "country": "Country",
+      "phone": "Phone",
+      "email": "Email",
+      "website": "Website"
+    },
+    "issues": {
+      "companyName": "Enter the company name.",
+      "lastName": "Enter the last name.",
+      "email": "This does not look like an email address."
+    },
+    "create": "Add client",
+    "save": "Save",
+    "saving": "Saving...",
+    "saved": "Client saved.",
+    "notes": {
+      "unchanged": "Nothing changed.",
+      "unsaved": "Save your changes first."
+    },
+    "archive": "Archive",
+    "unarchive": "Restore from the archive",
+    "archivedDone": "Client archived.",
+    "unarchivedDone": "Client restored from the archive.",
+    "errors": {
+      "400": "Not saved. Check the fields and try again.",
+      "403": "The server refused the request from this page. Reload it and try again.",
+      "404": "I could not find this client. Reload the page."
+    }
+  },
+  "account": {
+    "title": "My account",
+    "intro": "Login: {{login}}. The name and the photo from here go into the documents you make.",
+    "nameTitle": "Name",
+    "name": "First and last name",
+    "nameHint": "In Latin letters, as the client's document should show it.",
+    "nameSaved": "Name saved.",
+    "photoTitle": "Photo",
+    "photo": "Photo",
+    "newPhoto": "New photo",
+    "photoAlt": "Your photo for the documents",
+    "noPhoto": "No photo yet.",
+    "photoHint": "The document takes a square from the middle of the frame.",
+    "save": "Save",
+    "saving": "Saving...",
+    "savePhoto": "Save photo",
+    "photoSaved": "Photo saved.",
+    "removePhoto": "Remove photo",
+    "photoRemoved": "Photo removed.",
+    "errors": {
+      "400": "Not saved. A photo has to be a JPEG or PNG, try another file.",
+      "403": "The server refused the request from this page. Reload it and try again.",
+      "413": "The photo is too large. Try a smaller one."
+    }
+  },
+  "documents": {
+    "title": "Document settings",
+    "intro": "They apply to new documents. Issued ones do not change.",
+    "company": "Company details",
+    "companyHint": "As they should stand in the client's documents.",
+    "defaults": "Defaults",
+    "defaultsHint": "A new document starts with them, and each document can change them.",
+    "numbering": "Numbers",
+    "numberingHint": "All kinds of invoices share one series. A payment reminder takes the number of its invoice.",
+    "fields": {
+      "name": "Company name",
+      "owner": "Owner (Inhaber)",
+      "street": "Street and number",
+      "postalCode": "Postal code",
+      "city": "City",
+      "country": "Country",
+      "phone": "Phone",
+      "email": "Email",
+      "website": "Website",
+      "vatId": "VAT ID (USt.-ID)",
+      "taxNumber": "Tax number (Steuer-Nr.)",
+      "bankName": "Bank",
+      "iban": "IBAN",
+      "bic": "BIC",
+      "vatPercent": "VAT, %",
+      "markupPercent": "Markup, %",
+      "prepaymentPercent": "Prepayment, %",
+      "offerValidDays": "Offer valid, days",
+      "paymentDays": "Payment term, days",
+      "productionTime": "Production time"
+    },
+    "hints": {
+      "vatPercent": "Added to the net price.",
+      "markupPercent": "On the cost: purchase, printing and other costs. May stay empty.",
+      "prepaymentPercent": "The share of the total in a prepayment invoice.",
+      "offerValidDays": "From the date of the offer.",
+      "paymentDays": "From the date of the invoice. 0 means due at once.",
+      "productionTime": "In German, as in the document. For example: 6-8 Arbeitstage."
+    },
+    "kinds": {
+      "client": "Client number (Kundennummer)",
+      "offer": "Offer (Angebot)",
+      "order_confirmation": "Order confirmation (Auftragsbestätigung)",
+      "delivery_note": "Delivery note (Lieferschein)",
+      "invoice": "Invoice (Rechnung)"
+    },
+    "prefix": "Number starts with",
+    "nextNumber": "Next number",
+    "nextHint": "The next one will be {{number}}",
+    "issues": {
+      "number": "Enter a number from {{min, number}} to {{max, number}} with at most two decimals.",
+      "whole": "Enter a whole number from {{min, number}} to {{max, number}}.",
+      "email": "This does not look like an email address.",
+      "prefix": "Only Latin letters, digits, dots, hyphens, slashes or underscores.",
+      "iban": "Check the IBAN: its check digits do not match.",
+      "bic": "A BIC has 8 or 11 characters.",
+      "taken": "This number has been given already. Enter a higher one."
+    },
+    "save": "Save",
+    "saving": "Saving...",
+    "saved": "Saved.",
+    "nothingChanged": "Nothing changed.",
+    "errors": {
+      "400": "Not saved. Check the marked fields.",
+      "403": "Only an administrator can change these settings."
+    }
+  }
+}
