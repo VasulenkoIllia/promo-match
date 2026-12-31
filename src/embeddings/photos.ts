@@ -24,7 +24,8 @@ const REQUEST_CONCURRENCY = 4;
 const THUMB_CONCURRENCY = 2;
 // Marks of copies cleared per statement when their files are gone
 const UNMARK_BATCH = 2_000;
-// Pages in a row where the CDN gave no photo: it is down, and the run stops instead of walking the catalogue
+// Pages in a row where no photo came: the CDN or the collection service is down, or a setting of it is wrong, and the run
+// stops instead of walking the catalogue
 const MAX_DEFERRED_PAGES = 3;
 // A full page (more photos follow it) of at least this many where every photo failed and none came is a block or a
 // moved CDN, not that many missing photos: the run stops before marking them. The last, shorter page is marked: there
@@ -74,7 +75,8 @@ export interface EmbedJob {
   beforeBatch: () => Promise<void>;
   // The source's own fetch when its photos need a token (Makito); undefined for a public CDN
   fetchPhoto: UrlFetch | undefined;
-  // Downloads at once; undefined: DOWNLOAD_CONCURRENCY, a supplier CDN's (a competitor's shop takes fewer)
+  // Downloads at once; undefined: DOWNLOAD_CONCURRENCY, a supplier CDN's (the collection service gives a competitor's
+  // photos fewer at a time)
   downloadConcurrency?: number;
   // PHOTO_STORE_DIR, where the reduced copies go (src/photos/thumbs.ts); undefined: vectors only
   storeDir: string | undefined;
@@ -263,7 +265,7 @@ export async function embedPhotos(job: EmbedJob, counts: PhotoCounts): Promise<v
     left -= page.length;
     deferredPages = (await embedPage(job, page, page.length === size, counts)) ? 0 : deferredPages + 1;
     if (deferredPages >= MAX_DEFERRED_PAGES) {
-      throw new Error(`no photo of ${MAX_DEFERRED_PAGES} pages in a row could be downloaded, the CDN looks down`
+      throw new Error(`no photo of ${MAX_DEFERRED_PAGES} pages in a row could be downloaded: where they come from is down or refuses us`
         + ` (${counts.examples.join("; ")})`);
     }
   }

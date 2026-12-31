@@ -103,8 +103,14 @@ export function isPublicHttpsUrl(text: string): boolean {
     && !host.endsWith(".localhost") && !host.startsWith("[") && !/^[\d.]+$/.test(host);
 }
 
+// The photo will not come however often it is asked for: failed, whatever the status was. Thrown by a source's own fetch
+// that knows more than the status says (src/competitors/photos.ts)
+export class LostPhoto extends Error {
+  override name = "LostPhoto";
+}
+
 // A link the source's photos may not come from (src/competitors/photos.ts): the photo fails without a request
-export class RefusedLink extends Error {
+export class RefusedLink extends LostPhoto {
   override name = "RefusedLink";
 }
 
@@ -127,8 +133,9 @@ export function statusOutcome(status: number): "failed" | "deferred" {
 // The shared client, for links whose host resolves to public addresses only (src/suppliers/public-host.ts)
 const publicRequest = publicHostsOnly(request);
 
-// fetchUrl is the source's own when its photos need a token (src/suppliers/registry.ts, photoFetchFor), which fetches
-// its supplier's own host only; maxPixels is the provider's bound, past it the photo is failed
+// fetchUrl is the source's own (src/suppliers/registry.ts, photoFetchFor) when its photos need a token, which fetches its
+// supplier's own host only, or come through the collection service; maxPixels is the provider's bound, past it the photo
+// is failed
 export async function downloadImage(link: string, signal: AbortSignal, fetchUrl: UrlFetch = publicRequest,
   maxPixels = MAX_IMAGE_PIXELS): Promise<Download> {
   if (!isPublicHttpsUrl(link)) return { kind: "failed", error: "not a public https link" };
@@ -148,7 +155,7 @@ export async function downloadImage(link: string, signal: AbortSignal, fetchUrl:
   } catch (error) {
     if (signal.aborted) throw signal.reason;
     const message = error instanceof Error ? error.message : String(error);
-    if (error instanceof NotPublicHost || error instanceof RefusedLink) return { kind: "failed", error: message };
+    if (error instanceof NotPublicHost || error instanceof LostPhoto) return { kind: "failed", error: message };
     // A file the CDN says is over the cap is the photo's fault; a timeout or a reset, even mid-body, is not
     const length = error instanceof HttpError ? Number(error.response?.headers["content-length"]) : Number.NaN;
     return { kind: length > MAX_IMAGE_BYTES ? "failed" : "deferred", error: message };

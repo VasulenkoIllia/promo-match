@@ -89,38 +89,59 @@ describe("adapterFor", () => {
 });
 
 describe("photoFetchFor", () => {
+  const NO_COMPETITORS = new Map();
+
   afterEach(() => {
     vi.unstubAllEnvs();
   });
 
   it("reads Macma and Easy Gifts out of their archives", () => {
     vi.stubEnv("EASYGIFTS_IMAGES_URL", "");
-    expect(photoFetchFor("macma", [])).toBeTypeOf("function");
-    expect(photoFetchFor("easygifts", [])).toBeTypeOf("function");
+    expect(photoFetchFor("macma", [], NO_COMPETITORS)).toBeTypeOf("function");
+    expect(photoFetchFor("easygifts", [], NO_COMPETITORS)).toBeTypeOf("function");
   });
 
   it("reads Easy Gifts' image server with its login, scrubbed from the run's messages", () => {
     vi.stubEnv("EASYGIFTS_IMAGES_URL", "https://user:pass@interface.easygifts.de/images/");
     const secrets: string[] = [];
-    expect(photoFetchFor("easygifts", secrets)).toBeTypeOf("function");
+    expect(photoFetchFor("easygifts", secrets, NO_COMPETITORS)).toBeTypeOf("function");
     expect(secrets).toEqual(["pass", Buffer.from("user:pass").toString("base64")]);
     vi.stubEnv("EASYGIFTS_IMAGES_URL", "https://user:pass@evil.example/images/");
-    expect(() => photoFetchFor("easygifts", [])).toThrow("EASYGIFTS_IMAGES_URL must be");
+    expect(() => photoFetchFor("easygifts", [], NO_COMPETITORS)).toThrow("EASYGIFTS_IMAGES_URL must be");
   });
 
   it("leaves a public CDN to the plain request", () => {
-    for (const code of ["axpol", "midocean", "inspirion", "bluecollection", "anda", "pfconcept", "stricker"]) expect(photoFetchFor(code, [])).toBeUndefined();
+    for (const code of ["axpol", "midocean", "inspirion", "bluecollection", "anda", "pfconcept", "stricker"]) {
+      expect(photoFetchFor(code, [], NO_COMPETITORS)).toBeUndefined();
+    }
   });
 
   it("needs Makito's keys, and takes them without a login", () => {
     vi.stubEnv("MAKITO_CLIENT_ID", "");
     vi.stubEnv("MAKITO_CLIENT_SECRET", "");
-    expect(() => photoFetchFor("makito", [])).toThrow("MAKITO_CLIENT_ID is not set");
+    expect(() => photoFetchFor("makito", [], NO_COMPETITORS)).toThrow("MAKITO_CLIENT_ID is not set");
     vi.stubEnv("MAKITO_CLIENT_ID", "client");
     vi.stubEnv("MAKITO_CLIENT_SECRET", "secret");
     const secrets: string[] = [];
-    expect(photoFetchFor("makito", secrets)).toBeTypeOf("function");
+    expect(photoFetchFor("makito", secrets, NO_COMPETITORS)).toBeTypeOf("function");
     // Scrubbed from every message of the run from then on
     expect(secrets).toEqual(["client", "secret"]);
+  });
+
+  it("reads a competitor's photos through the collection service, which it needs set up", () => {
+    vi.stubEnv("SCRAPER_API_URL", "https://scraper.example");
+    vi.stubEnv("SCRAPER_API_KEY", "key-of-the-service");
+    const settings = { photoHosts: "img.example.com", isImportOn: false, isNightlyEmbedOn: false, isInDatabase: true };
+    const competitors = new Map([
+      ["competitor-a", { ...settings, serviceSource: "shop-a" }], ["competitor-b", { ...settings, serviceSource: null }],
+    ] as const);
+    const secrets: string[] = [];
+    expect(photoFetchFor("competitor-a", secrets, competitors)).toBeTypeOf("function");
+    expect(secrets).toEqual(["key-of-the-service"]);
+    expect(() => photoFetchFor("competitor-b", [], competitors)).toThrow("competitor-b has no source name of the collection service");
+    vi.stubEnv("SCRAPER_API_KEY", "");
+    expect(() => photoFetchFor("competitor-a", [], competitors)).toThrow("SCRAPER_API_KEY is not set");
+    vi.stubEnv("SCRAPER_API_URL", "");
+    expect(() => photoFetchFor("competitor-a", [], competitors)).toThrow("SCRAPER_API_URL is not set");
   });
 });

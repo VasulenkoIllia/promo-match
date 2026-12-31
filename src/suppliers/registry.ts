@@ -1,7 +1,9 @@
 // The suppliers the import knows, each built from its .env keys when it is asked for. A new supplier is a module of
 // its own (src/suppliers/<code>/) and a line here. Which of them a nightly run reads is their settings on the card
 // (src/suppliers/settings.ts, nightlyPlan).
+import { scraperAccess } from "../competitors/adapter.js";
 import { competitorPhotoFetch } from "../competitors/photos.js";
+import { type CompetitorSettingsMap, settingsOf } from "../competitors/settings.js";
 import { isCompetitorCode } from "../competitors/supplier-codes.js";
 import { required } from "../config.js";
 import { andaAdapter } from "./anda/adapter.js";
@@ -90,10 +92,10 @@ export function makitoCredentials(): Credentials {
 }
 
 // How the embeddings fetch a source's photos: Makito's answer 401 without its token, those of Macma and Easy Gifts are
-// entries of a ZIP archive (Easy Gifts' others on its image server, with the login), a competitor's come from its own
-// photo hosts only (photoHosts, of its settings), the others are public. Built for that source only, so a run of another
-// one needs no Makito keys.
-export function photoFetchFor(code: string, secrets: string[], photoHosts: string | null = null): UrlFetch | undefined {
+// entries of a ZIP archive (Easy Gifts' others on its image server, with the login), a competitor's come through the
+// collection service (its source there and its photo hosts are its settings), the others are public. Built for that source
+// only, so a run of another one needs no Makito keys.
+export function photoFetchFor(code: string, secrets: string[], competitors: CompetitorSettingsMap): UrlFetch | undefined {
   if (code === "macma") return archivePhotoFetch(new ArchiveReader());
   if (code === "easygifts") {
     const archive = archivePhotoFetch(new ArchiveReader());
@@ -103,6 +105,9 @@ export function photoFetchFor(code: string, secrets: string[], photoHosts: strin
     secrets.push(...login.secrets);
     return imageServerPhotoFetch(login, archive);
   }
-  if (isCompetitorCode(code)) return competitorPhotoFetch(code, photoHosts);
+  if (isCompetitorCode(code)) {
+    const settings = settingsOf(code, competitors);
+    return competitorPhotoFetch(code, settings.photoHosts, scraperAccess(code, settings), secrets);
+  }
   return code === "makito" ? makitoPhotoFetch(new MakitoSession(makitoCredentials(), secrets)) : undefined;
 }

@@ -80,6 +80,27 @@ describe("request", () => {
     expect(result).toMatchObject({ status: 429, attempts: 2, retries: ["HTTP 429 retry-after=0"] });
   });
 
+  it("returns an answer whose Retry-After is past the call's own limit, with no wait", async () => {
+    const url = await serve((_req, res) => {
+      res.statusCode = 503;
+      res.setHeader("retry-after", "3600");
+      res.end("later");
+    });
+    const result = await request(url, { ...options, maxAttempts: 3, maxRetryAfterMs: 60_000 });
+    expect(result).toMatchObject({ status: 503, attempts: 1, retries: [], headers: { "retry-after": "3600" } });
+    expect(result.body.toString()).toBe("later");
+  });
+
+  it("retries within that limit, and without a Retry-After", async () => {
+    const url = await serve((_req, res, hit) => {
+      res.statusCode = hit < 3 ? 503 : 200;
+      if (hit === 1) res.setHeader("retry-after", "0");
+      res.end();
+    });
+    const result = await request(url, { ...options, maxAttempts: 3, maxRetryAfterMs: 60_000 });
+    expect(result).toMatchObject({ status: 200, attempts: 3, retries: ["HTTP 503 retry-after=0", "HTTP 503"] });
+  });
+
   it("does not retry a 4xx", async () => {
     const url = await serve((_req, res) => {
       res.statusCode = 401;

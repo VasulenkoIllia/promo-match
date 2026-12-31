@@ -66,14 +66,15 @@ export function feedSnapshot(catalog: NormalizedCatalog, warnings: string[]): Ca
     : { ...catalog, warnings: [...all, doubt], isComplete: false };
 }
 
-interface ScraperAccess {
+export interface ScraperAccess {
   baseUrl: string;
   apiKey: string;
   serviceSource: string;
 }
 
-// Read when the competitor's run starts, so a key missing stops that competitor and not the night's suppliers
-function scraperAccess(code: CompetitorCode, { serviceSource, isInDatabase }: CompetitorSettings): ScraperAccess {
+// Read when the competitor's run starts, so a key missing stops that competitor and not the night's suppliers. For its
+// records and for its photos (src/suppliers/registry.ts, photoFetchFor)
+export function scraperAccess(code: CompetitorCode, { serviceSource, isInDatabase }: CompetitorSettings): ScraperAccess {
   const baseUrl = process.env.SCRAPER_API_URL;
   if (!baseUrl) throw new ConfigError("SCRAPER_API_URL is not set (see .env.example)");
   if (!serviceSource || !SOURCE_NAME.test(serviceSource)) {

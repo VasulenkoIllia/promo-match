@@ -1,18 +1,35 @@
-// A competitor's photos for the vectors and the reduced copies (docs/integrations.md, «Конкуренти», decisions
-// 2026-11-30): the collection service neither keeps nor proxies a picture, so the embeddings worker downloads each from
-// the competitor's own photo hosts, and the screen shows only our reduced copies. The repository is public, so the hosts
-// are a setting of the server (src/competitors/settings.ts): each host, with the path its photos are under when the host
-// is the shop itself ("img.example.com,www.example.com/media/"). A link anywhere else fails without a request; the
-// shared client follows no redirect, and a name that resolves to a private address is refused (publicHostsOnly).
+// A competitor's photos for the vectors and the reduced copies (docs/integrations.md, «Конкуренти», decisions 2026-11-30
+// and 2026-12-31): the embeddings worker asks the collection service for each, as the import does for everything else of
+// a competitor, and the service loads it from the site; the screen shows only our reduced copies. The service keeps no
+// photo, so every request is one more to the site. The repository is public, so the hosts of the photos are a setting of
+// the server (src/competitors/settings.ts): each host, with the path its photos are under when the host is the shop
+// itself ("img.example.com,www.example.com/media/"). A link anywhere else fails without a request.
 import { ConfigError } from "../config.js";
-import { RefusedLink } from "../embeddings/image.js";
-import { request, type UrlFetch } from "../suppliers/http.js";
-import { publicHostsOnly } from "../suppliers/public-host.js";
+import { LostPhoto, RefusedLink } from "../embeddings/image.js";
+import { type HttpResult, MS_PER_SECOND, request, type UrlFetch } from "../suppliers/http.js";
+import { isRecord } from "../suppliers/normalize.js";
+import type { ScraperAccess } from "./adapter.js";
+import { isText, scraperBase } from "./scraper-api.js";
 import { type CompetitorCode, isCompetitorCode } from "./supplier-codes.js";
 
-// A shop answers its pages and its photos from the same servers: far fewer downloads at once than a supplier's CDN
-// takes (24), about 8 photos a second at half a second each
+// The service loads up to 5 photos of a site at once and about 3 a second (2026-12-31): more at once would only queue
 export const COMPETITOR_PHOTO_CONCURRENCY = 4;
+
+// One more try after a timeout, a cut connection or a proxy's error: two answers of up to 25 s keep a page of photos
+// within the lease (src/embeddings/lease.ts)
+const PHOTO_ATTEMPTS = 2;
+// The service has asked the site through two addresses before it says 503 with Retry-After 30, and will not ask for a
+// refused photo again within the hour: waiting would hold a download for nothing, 12 hours on 5 thousand refused photos.
+// Only a throttle's second or two is waited for.
+const MAX_RETRY_AFTER_MS = 10 * MS_PER_SECOND;
+const HTTP_OK = 200;
+// The only answers that say something of the photo: the site has none, or the file is no image or too large. Told by the
+// service's code, never by the status: a wrong source name, and a proxy while the service restarts, answer 404 too, and
+// would write off every photo. invalid_request is not one of them: the address has passed our own check of the hosts, so
+// it means that the service and our settings name different ones (none of 607 thousand addresses on 2026-12-31).
+const FINAL_CODES = new Set(["photo_not_found", "photo_unsupported"]);
+const ERROR_CODE = /^[a-z0-9_]{1,64}$/;
+const MAX_REASON_CHARS = 200;
 
 // The most photos of a product that get a vector and a reduced copy (decision 2026-12-28): the search reads 3 of a
 // product, and all the photos of the new sites together are more than the database's memory holds. null: every photo, as
@@ -62,15 +79,44 @@ export function isPhotoPlace(url: URL, places: PhotoPlace[]): boolean {
     && places.some((place) => place.host === host && url.pathname.startsWith(place.pathPrefix));
 }
 
-const publicRequest = publicHostsOnly(request);
+// The service's own error ({ error: { code, message } }), or null for a body that is not of it
+function serviceError(body: Buffer): { code: string; message: string } | null {
+  let value: unknown;
+  try {
+    value = JSON.parse(body.toString("utf8"));
+  } catch {
+    return null;
+  }
+  const error = isRecord(value) ? value.error : undefined;
+  if (!isRecord(error) || !isText(error.code) || !ERROR_CODE.test(error.code)) return null;
+  return { code: error.code, message: isText(error.message) ? error.message.slice(0, MAX_REASON_CHARS) : "" };
+}
 
-// Built when the competitor's run starts, so a host list that does not parse stops that competitor and not the others
-export function competitorPhotoFetch(code: CompetitorCode, photoHosts: string | null, fetchUrl: UrlFetch = publicRequest): UrlFetch {
+// The photo, or the error that says what becomes of it (src/embeddings/image.ts): lost for good, or not to be had now
+function photoOf(answer: HttpResult): HttpResult {
+  if (answer.status === HTTP_OK) {
+    const type = answer.headers["content-type"] ?? "no content type";
+    if (type.startsWith("image/")) return answer;
+    throw new Error(`the collection service gave ${type}, not a photo`);
+  }
+  const error = serviceError(answer.body);
+  if (!error) throw new Error(`HTTP ${answer.status}, not an answer of the collection service`);
+  const reason = `HTTP ${answer.status} ${error.code}: ${error.message}`;
+  throw FINAL_CODES.has(error.code) ? new LostPhoto(reason) : new Error(reason);
+}
+
+// Built when the competitor's run starts, so a host list or an address of the service that does not parse stops that
+// competitor and not the others. The key goes to the service alone and is scrubbed from every message of the run.
+export function competitorPhotoFetch(code: CompetitorCode, photoHosts: string | null, access: ScraperAccess, secrets: string[],
+  fetchUrl: UrlFetch = request): UrlFetch {
   const places = parsePhotoPlaces(photoHosts, code);
-  return (url, options) => {
-    if (!isPhotoPlace(url, places)) {
-      return Promise.reject(new RefusedLink(`${url.hostname} is not a photo host of ${code}`));
-    }
-    return fetchUrl(url, options);
+  const base = scraperBase(access.baseUrl);
+  secrets.push(access.apiKey);
+  return async (url, options) => {
+    if (!isPhotoPlace(url, places)) throw new RefusedLink(`${url.hostname} is not a photo host of ${code}`);
+    return photoOf(await fetchUrl(new URL(`/v1/photos/${access.serviceSource}?address=${encodeURIComponent(url.href)}`, base), {
+      ...options, headers: { ...options.headers, "X-API-Key": access.apiKey }, maxAttempts: PHOTO_ATTEMPTS,
+      maxRetryAfterMs: MAX_RETRY_AFTER_MS,
+    }));
   };
 }

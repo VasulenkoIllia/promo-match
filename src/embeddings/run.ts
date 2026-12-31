@@ -26,7 +26,7 @@ import { embedTexts, emptyTextCounts, readTextPlan, type TextCounts, type TextPl
 
 export interface EmbedOptions {
   codes: string[];
-  // Where each competitor's photos may come from
+  // Each competitor's photo hosts and its source in the collection service, which its photos come through
   competitors: CompetitorSettingsMap;
   isDryRun: boolean;
   limit: number | undefined;
@@ -95,11 +95,14 @@ async function meanPixels(db: PrismaClient, sourceId: number, model: string, opt
   const photos = await nextPhotos(db, sourceId, model, 0, SIZE_SAMPLE,
     { isRetryFailed: options.isRetryFailed, isThumbs: false, photosPerModel });
   const sizes: number[] = [];
+  // Why the first one that did not come did not: a wrong key or source name shows here, before a paid run
+  let failure: string | undefined;
   for (const photo of photos) {
     const download = await downloadImage(photo.url, options.context.signal, fetchPhoto, Number.POSITIVE_INFINITY);
     if (download.kind === "ok") sizes.push(download.info.width * download.info.height);
+    else failure ??= `; photo ${photo.id} ${download.kind}: ${download.error}`;
   }
-  options.context.log(`size sample: ${sizes.length} of ${photos.length} photos read`);
+  options.context.log(`size sample: ${sizes.length} of ${photos.length} photos read${failure ?? ""}`);
   return sizes.length ? sizes.reduce((sum, size) => sum + size, 0) / sizes.length : undefined;
 }
 
@@ -112,12 +115,9 @@ async function logLostThumbs(db: PrismaClient, code: string, sourceId: number, s
   log(`${code}: reduced copies in ${storeDir}: ${marked.length - lost} of ${marked.length} marked are there, ${lost} lost`);
 }
 
-// The hosts a competitor's photos may come from (src/competitors/photos.ts); null for a supplier too
-const photoHostsFor = (code: string, { competitors }: EmbedOptions): string | null =>
-  (isCompetitorCode(code) ? settingsOf(code, competitors).photoHosts : null);
-
 // A competitor whose photo hosts are not set gets its text vectors, its photos wait for them
-const isPhotosOff = (code: string, options: EmbedOptions): boolean => isCompetitorCode(code) && photoHostsFor(code, options) === null;
+const isPhotosOff = (code: string, { competitors }: EmbedOptions): boolean =>
+  isCompetitorCode(code) && settingsOf(code, competitors).photoHosts === null;
 const photosOffLine = (code: string): string => `${code}: photos left for later: its photo hosts are not set`;
 
 // Never called: a run with its photos off reads none
@@ -128,7 +128,7 @@ async function planSource(db: PrismaClient, code: string, sourceId: number, opti
   if (options.storeDir) await logLostThumbs(db, code, sourceId, options.storeDir, log);
   const photosOff = isPhotosOff(code, options);
   if (photosOff) log(photosOffLine(code));
-  const fetchPhoto = photosOff ? NO_PHOTO_FETCH : photoFetchFor(code, options.context.secrets, photoHostsFor(code, options));
+  const fetchPhoto = photosOff ? NO_PHOTO_FETCH : photoFetchFor(code, options.context.secrets, options.competitors);
   const photosPerModel = vectorPhotoLimit(code);
   if (photosPerModel !== null) log(limitLine(code, photosPerModel));
   let pixels: number | undefined;
@@ -179,7 +179,7 @@ async function runSource(db: PrismaClient, code: string, sourceId: number, optio
     if (holder) throw new ImportStopped(`${code}: ${holder}`);
     const job: EmbedJob = {
       db, provider, budget, sourceId, limit: options.limit, isRetryFailed: options.isRetryFailed, photosPerModel, signal, secrets,
-      fetchPhoto: photosOff ? NO_PHOTO_FETCH : photoFetchFor(code, secrets, photoHostsFor(code, options)), storeDir: options.storeDir,
+      fetchPhoto: photosOff ? NO_PHOTO_FETCH : photoFetchFor(code, secrets, options.competitors), storeDir: options.storeDir,
       downloadConcurrency: isCompetitorCode(code) ? COMPETITOR_PHOTO_CONCURRENCY : undefined,
       beforeBatch: async () => {
         signal.throwIfAborted();

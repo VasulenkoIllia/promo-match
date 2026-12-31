@@ -13,6 +13,9 @@ export interface RequestOptions {
   maxBytes: number;
   maxAttempts?: number;
   backoffMs?: number;
+  // An answer whose Retry-After is longer than this comes back as it is, with no wait and no other attempt; by default
+  // the call waits MAX_RETRY_WAIT_MS at most and asks again
+  maxRetryAfterMs?: number;
   // Stops the call and its retries from outside (a worker on SIGTERM); never retried
   signal?: AbortSignal;
 }
@@ -100,6 +103,10 @@ export function retryWaitMs(retryAfter: string | null, fallbackMs: number, maxMs
   return Math.min(Math.max(waitMs, 0), maxMs);
 }
 
+function isLongerWait(retryAfter: string | null, maxMs = Number.POSITIVE_INFINITY): boolean {
+  return retryWaitMs(retryAfter, 0, Number.POSITIVE_INFINITY) > maxMs;
+}
+
 async function readCapped(response: Response, maxBytes: number): Promise<Buffer> {
   if (!response.body) return Buffer.alloc(0);
   // fetch bodies are byte streams; Node's types leave the chunk type as any
@@ -158,8 +165,8 @@ export async function request(url: URL, options: RequestOptions): Promise<HttpRe
         redirect: "manual",
         signal: options.signal ? AbortSignal.any([timeout, options.signal]) : timeout,
       });
-      if (isRetryableStatus(response.status) && attempt < maxAttempts) {
-        const retryAfter = response.headers.get("retry-after");
+      const retryAfter = response.headers.get("retry-after");
+      if (isRetryableStatus(response.status) && attempt < maxAttempts && !isLongerWait(retryAfter, options.maxRetryAfterMs)) {
         retries.push(`HTTP ${response.status}${retryAfter ? ` retry-after=${retryAfter}` : ""}`);
         await response.body?.cancel();
         await pause(retryWaitMs(retryAfter, backoffMs), options.signal);
