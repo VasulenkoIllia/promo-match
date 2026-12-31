@@ -27,6 +27,7 @@ import { createImageServerPhotos } from "./photos/image-server.js";
 import { createMakitoPhotos, type SupplierPhotos } from "./photos/proxy.js";
 import { PriceCollections } from "./price-comparisons/collection.js";
 import { createPriceComparisonsService } from "./price-comparisons/store.js";
+import { createOrdersService } from "./orders/store.js";
 import { createProfileService } from "./profile/store.js";
 import { createSearchJournal } from "./search/journal.js";
 import { journalWriter, pruneSearchJournal, scheduleJournalPrune } from "./search/journal-store.js";
@@ -152,6 +153,7 @@ export async function startServer(): Promise<void> {
     onlineDiscounts: createOnlineDiscountService(prisma),
     competitorSettings: createCompetitorSettingsService(prisma, runLimitsFromEnv(markup)),
     clients: createClientsService(prisma),
+    orders: createOrdersService(prisma),
     profile: createProfileService(prisma),
     documentSettings: createDocumentSettingsService(prisma),
     supplierPhotos,

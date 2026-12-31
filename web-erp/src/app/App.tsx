@@ -20,6 +20,8 @@ const SupplierPage = lazyWithPreload(() => import("@/pages/SupplierPage").then((
 const CatalogPage = lazyWithPreload(() => import("@/pages/CatalogPage").then((m) => m.CatalogPage));
 const ComparisonsPage = lazyWithPreload(() => import("@/pages/ComparisonsPage").then((m) => m.ComparisonsPage));
 const ComparisonPage = lazyWithPreload(() => import("@/pages/ComparisonPage").then((m) => m.ComparisonPage));
+const OrdersPage = lazyWithPreload(() => import("@/pages/OrdersPage").then((m) => m.OrdersPage));
+const OrderPage = lazyWithPreload(() => import("@/pages/OrderPage").then((m) => m.OrderPage));
 const ClientsPage = lazyWithPreload(() => import("@/pages/ClientsPage").then((m) => m.ClientsPage));
 const AccountPage = lazyWithPreload(() => import("@/pages/AccountPage").then((m) => m.AccountPage));
 const DocumentSettingsPage = lazyWithPreload(() => import("@/pages/DocumentSettingsPage").then((m) => m.DocumentSettingsPage));
@@ -118,6 +120,8 @@ const router = createBrowserRouter(
           { path: PATHS.comparisons, element: <ComparisonsPage /> },
           { path: `${PATHS.comparisons}/:comparisonId`, element: <ComparisonPage /> },
           // For every signed-in role, as «Наш склад»
+          { path: PATHS.orders, element: <OrdersPage /> },
+          { path: `${PATHS.orders}/:orderId`, element: <OrderPage /> },
           { path: PATHS.clients, element: <ClientsPage /> },
           { path: PATHS.account, element: <AccountPage /> },
           { path: PATHS.suppliers, element: <SuppliersPage /> },

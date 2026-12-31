@@ -23,8 +23,8 @@ const CONTACTS = [{ key: "phone", type: "tel" }, { key: "email", type: "email" }
 interface ClientFormProps {
   // null: a new one
   client: ClientEntry | null;
-  // Settles once the list shows the save and the panel is closed
-  onSaved: () => Promise<void>;
+  // Settles once the page shows the save and the panel is closed
+  onSaved: (client: ClientEntry) => Promise<void>;
   // The panel's own, around a save: it stays open meanwhile
   hold: (save: () => Promise<void>) => Promise<void>;
 }
@@ -49,9 +49,9 @@ function useClientForm({ client, onSaved, hold }: ClientFormProps) {
     setIsPending(true);
     setError(null);
     try {
-      await (client ? changeClient(client.id, change) : createClient(change));
+      const saved = await (client ? changeClient(client.id, change) : createClient(change));
       announce(said);
-      await onSaved();
+      await onSaved(saved);
     } catch (caught) {
       setError(clientErrorOf(caught));
       setIsPending(false);
@@ -149,10 +149,10 @@ export type OpenClient = { kind: "new" } | { kind: "edit"; client: ClientEntry }
 interface ClientSheetProps {
   open: OpenClient | null;
   onClose: () => void;
-  // Reads the list again, then closes the panel
-  onSaved: () => Promise<void>;
-  // Where the focus goes on close when the client's row has left the list
-  fallbackFocus: RefObject<HTMLElement | null>;
+  // Shows the client saved, then closes the panel
+  onSaved: (client: ClientEntry) => Promise<void>;
+  // Where the focus goes on close when the client's row has left the list; null: to the panel that opens in its place
+  fallbackFocus: RefObject<HTMLElement | null> | null;
 }
 
 // The panel of a client. A click beside it does not close it: the fields typed would be lost without a word.
@@ -163,7 +163,7 @@ export function ClientSheet({ open, onClose, onSaved, fallbackFocus }: ClientShe
   if (open !== null && open !== shown.open) setShown({ open, opening: shown.opening + 1 });
   const client = shown.open?.kind === "edit" ? shown.open.client : null;
   const title = client ? clientName(client) : t("clients.newTitle");
-  const finalFocus = useFinalFocus(open !== null, fallbackFocus);
+  const finalFocus = useFinalFocus(open !== null, fallbackFocus ?? undefined);
   // Not closed while a save goes on: its failure would have nowhere to stand, and its success would close the panel
   // opened next
   const isSaving = useRef(false);
@@ -177,7 +177,7 @@ export function ClientSheet({ open, onClose, onSaved, fallbackFocus }: ClientShe
   };
   return (
     <Sheet open={open !== null} disablePointerDismissal onOpenChange={(isNowOpen) => { if (!isNowOpen && !isSaving.current) onClose(); }}>
-      <SheetContent className="data-[side=right]:w-full data-[side=right]:sm:max-w-xl" finalFocus={finalFocus}>
+      <SheetContent className="data-[side=right]:w-full data-[side=right]:sm:max-w-xl" finalFocus={fallbackFocus ? finalFocus : false}>
         <SheetHeader className="pr-12">
           <SheetTitle>{title}</SheetTitle>
           <SheetDescription>{client ? t("clients.numberIs", { number: client.number }) : t("clients.numberHint")}</SheetDescription>

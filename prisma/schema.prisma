@@ -292,6 +292,7 @@ model Variant {
   photos PhotoVariant[]
   prices Price[]
   stock  Stock?
+  orderItems ClientOrderItem[]
 
   @@unique([sourceId, sku])
   @@index([modelId])
@@ -627,8 +628,9 @@ model OwnProduct {
   createdAt   DateTime @default(now()) @map("created_at") @db.Timestamptz
   updatedAt   DateTime @default(now()) @updatedAt @map("updated_at") @db.Timestamptz
 
-  category Category?        @relation(fields: [categoryId], references: [id], onDelete: Restrict)
-  links    OwnProductLink[]
+  category   Category?         @relation(fields: [categoryId], references: [id], onDelete: Restrict)
+  links      OwnProductLink[]
+  orderItems ClientOrderItem[]
 
   @@index([categoryId])
   @@map("own_product")
@@ -1152,6 +1154,8 @@ model Client {
   createdAt   DateTime    @default(now()) @map("created_at") @db.Timestamptz
   updatedAt   DateTime    @default(now()) @updatedAt @map("updated_at") @db.Timestamptz
 
+  orders ClientOrder[]
+
   @@map("client")
 }
 
@@ -1215,4 +1219,98 @@ model DocumentSettings {
 
   @@index([updatedById])
   @@map("document_settings")
+}
+
+// Set by hand; what was sent, confirmed and paid will show from the order's documents (owner's decision 2026-12-31)
+enum ClientOrderStatus {
+  open
+  done
+  cancelled
+
+  @@map("client_order_status")
+}
+
+// An order of a client (stage 10, step 2, docs/integrations.md, «Замовлення»; owner's decisions 2026-12-31): its products
+// with what they cost us and what the client pays. The sums are computed from what is kept here (src/orders/pricing.ts)
+// and never stored. Its number is the id, for the screen alone: the documents take theirs from numbering. Never deleted,
+// only cancelled. Who made it is not kept.
+// CHECK constraints of migration client_orders, which Prisma does not model: the bounds of every number below.
+model ClientOrder {
+  id         Int               @id @default(autoincrement())
+  clientId   Int               @map("client_id")
+  status     ClientOrderStatus @default(open)
+  // Of document_settings when the order was made: a change there holds for new orders only
+  vatPercent Decimal           @map("vat_percent") @db.Decimal(5, 2)
+  createdAt  DateTime          @default(now()) @map("created_at") @db.Timestamptz
+  // The order, its products or their prices last changed
+  updatedAt  DateTime          @default(now()) @updatedAt @map("updated_at") @db.Timestamptz
+
+  client Client            @relation(fields: [clientId], references: [id], onDelete: Restrict)
+  items  ClientOrderItem[]
+
+  @@index([clientId])
+  @@map("client_order")
+}
+
+// A product of an order: a variant of a supplier's model, one of ours, or ours with the supplier's variant it is bought as.
+// The texts and the photo are as they were when it was added: the nightly import does not change an order.
+model ClientOrderItem {
+  id              Int      @id @default(autoincrement())
+  orderId         Int      @map("order_id")
+  ownProductId    Int?     @map("own_product_id")
+  // Whose price list the purchase price is taken from, when the user asks for it; null: ours with no supplier
+  variantId       Int?     @map("variant_id")
+  // Ours by its own name, the supplier's by its
+  name            String
+  // Of the supplier's model, or ours when there is none
+  code            String?
+  supplierName    String?  @map("supplier_name")
+  sku             String?
+  color           String?
+  size            String?
+  photoUrl        String?  @map("photo_url")
+  // As photo.thumb_sha256: names the reduced copy's file
+  thumbSha256     String?  @map("thumb_sha256")
+  // Of the product's sum, in every quantity
+  discountPercent Decimal  @default(0) @map("discount_percent") @db.Decimal(5, 2)
+  createdAt       DateTime @default(now()) @map("created_at") @db.Timestamptz
+
+  order      ClientOrder           @relation(fields: [orderId], references: [id], onDelete: Restrict)
+  ownProduct OwnProduct?           @relation(fields: [ownProductId], references: [id], onDelete: Restrict)
+  variant    Variant?              @relation(fields: [variantId], references: [id], onDelete: Restrict)
+  quantities ClientOrderQuantity[]
+
+  @@index([orderId])
+  @@index([ownProductId])
+  @@index([variantId])
+  @@map("client_order_item")
+}
+
+// One quantity of an order's product with its costs and its price: a product offered for several has a row of each. Money
+// in EUR. Purchase prices: confidential, never in logs, git or a document for the client.
+model ClientOrderQuantity {
+  id              Int       @id @default(autoincrement())
+  itemId          Int       @map("item_id")
+  quantity        Int
+  // The supplier's price for this quantity as the price list had it at list_read_at, in its own currency; null: none
+  listPrice       Decimal?  @map("list_price") @db.Decimal(12, 4)
+  listCurrency    String?   @map("list_currency") @db.Char(3)
+  // The price list starts at so many pieces, more than the quantity
+  listMinimum     Int?      @map("list_minimum")
+  listReadAt      DateTime? @map("list_read_at") @db.Timestamptz
+  // Per piece, typed by the user in place of the list's; null: the list's holds
+  purchasePrice   Decimal?  @map("purchase_price") @db.Decimal(12, 4)
+  // Per piece
+  printCost       Decimal   @default(0) @map("print_cost") @db.Decimal(12, 4)
+  // Of the whole quantity: the setup, the delivery to us
+  otherCost       Decimal   @default(0) @map("other_cost") @db.Decimal(12, 2)
+  // What the user set, one of the two at most: the percent on the cost, or the net price per piece
+  markupPercent   Decimal?  @map("markup_percent") @db.Decimal(6, 2)
+  netPrice        Decimal?  @map("net_price") @db.Decimal(12, 2)
+
+  // Cascade: a quantity means nothing without its product
+  item ClientOrderItem @relation(fields: [itemId], references: [id], onDelete: Cascade)
+
+  @@unique([itemId, quantity])
+  @@map("client_order_quantity")
 }

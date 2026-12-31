@@ -8,5 +8,10 @@ export function useFinalFocus(isOpen: boolean, fallback: RefObject<HTMLElement |
   useLayoutEffect(() => {
     if (isOpen) opener.current = document.activeElement;
   }, [isOpen]);
-  return () => (opener.current?.isConnected === false ? fallback?.current ?? true : true);
+  return () => {
+    const from = opener.current;
+    if (from?.isConnected === false) return fallback?.current ?? true;
+    // By name, not left to the panel: what it remembers is its own field, when that takes the focus as it is drawn
+    return from instanceof HTMLElement && from !== document.body ? from : true;
+  };
 }

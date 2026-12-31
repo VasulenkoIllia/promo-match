@@ -1,9 +1,10 @@
 #!/usr/bin/env bash
 # On the Mac, for the move of the database to the server (docs/deployment.md, «Перенос бази»): a copy of the local
 # database, promo_match_export, without the users, their sessions, invites, profiles, grades, journal of searches and saved
-# search settings, without the clients, without the vectors the server does not search with and the marks of the reduced photo copies, whose files
-# stay on this Mac (the server's worker makes its own); then VACUUM, the counts of both databases and a
-# pg_dump -Fc of the copy. The vectors move with the base, nothing is embedded again. The working database is only read.
+# search settings, without the clients and their orders, without the vectors the server does not search with and the marks
+# of the reduced photo copies, whose files stay on this Mac (the server's worker makes its own); then VACUUM, the counts of
+# both databases and a pg_dump -Fc of the copy. The vectors move with the base, nothing is embedded again. The working
+# database is only read.
 #
 #   deploy/export-db.sh           plan: the counts and what the copy would leave out, nothing written
 #   deploy/export-db.sh --write   the copy, its counts and the dump in output/export/ (purchase prices: mode 600)
@@ -59,7 +60,8 @@ clean_sql="begin;
   update source_settings set updated_by_id = null where updated_by_id is not null;
   update competitor_settings set updated_by_id = null where updated_by_id is not null;
   update document_settings set updated_by_id = null where updated_by_id is not null;
-  truncate search_journal, search_settings, result_grade, user_session, user_invite, user_profile, client;
+  truncate search_journal, search_settings, result_grade, user_session, user_invite, user_profile,
+    client_order_quantity, client_order_item, client_order, client;
   delete from app_user;
   update photo set thumb_sha256 = null where thumb_sha256 is not null;
   delete from worker_lease;
@@ -74,7 +76,7 @@ say "Working database"
 sql_in "" <deploy/counts.sql | tee "$OUT_DIR/counts-working-$stamp.tsv"
 say "Left out of the copy"
 sql_in "" <<<"$left_out_sql"
-echo "users, sessions, invites, profiles, clients, grades, journal of searches, the admin's search settings: all rows (see the rows lines above)"
+echo "users, sessions, invites, profiles, clients, orders, grades, journal of searches, the admin's search settings: all rows (see the rows lines above)"
 
 if [ "$mode" != --write ]; then
   [ -z "$(export_exists)" ] || echo "note: $EXPORT_DB exists already, --write will stop"
@@ -117,5 +119,5 @@ chmod 600 "$dump"
 is_copy_started=
 ls -l "$dump"
 shasum -a 256 "$dump"
-echo "differences from the working database (expected: vectors left out, users, grades, journal and search settings 0):"
+echo "differences from the working database (expected: vectors left out, users, clients, orders, grades, journal and search settings 0):"
 diff "$OUT_DIR/counts-working-$stamp.tsv" "$OUT_DIR/counts-export-$stamp.tsv" || true

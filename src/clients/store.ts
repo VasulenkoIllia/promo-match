@@ -34,15 +34,16 @@ const FIELDS = {
   kind: true, salutation: true, companyName: true, firstName: true, lastName: true,
   street: true, postalCode: true, city: true, country: true, phone: true, email: true, website: true,
 } as const satisfies Prisma.ClientSelect;
-const SELECT = { ...FIELDS, id: true, number: true, isArchived: true } as const;
+// A client as ClientEntry; an order's too (src/orders/store.ts)
+export const CLIENT_SELECT = { ...FIELDS, id: true, number: true, isArchived: true } as const;
+
+// The word in one of the client's texts or in its number, whatever the case
+export function clientHasWord(word: string): Prisma.ClientWhereInput {
+  return { OR: (["number", ...CLIENT_TEXTS] as const).map((key) => ({ [key]: { contains: escapeLike(word), mode: "insensitive" } })) };
+}
 
 function whereOf({ words, isArchivedShown }: ClientsQuery): Prisma.ClientWhereInput {
-  return {
-    ...(isArchivedShown ? {} : { isArchived: false }),
-    AND: words.map((word) => ({
-      OR: (["number", ...CLIENT_TEXTS] as const).map((key) => ({ [key]: { contains: escapeLike(word), mode: "insensitive" } })),
-    })),
-  };
+  return { ...(isArchivedShown ? {} : { isArchived: false }), AND: words.map(clientHasWord) };
 }
 
 export function createClientsService(db: PrismaClient): ClientsService {
@@ -52,7 +53,7 @@ export function createClientsService(db: PrismaClient): ClientsService {
       const [total, items] = await db.$transaction([
         db.client.count({ where }),
         db.client.findMany({
-          where, select: SELECT, orderBy: { id: "desc" }, skip: (query.page - 1) * CLIENTS_PAGE_SIZE, take: CLIENTS_PAGE_SIZE,
+          where, select: CLIENT_SELECT, orderBy: { id: "desc" }, skip: (query.page - 1) * CLIENTS_PAGE_SIZE, take: CLIENTS_PAGE_SIZE,
         }),
       ]);
       return { total, page: query.page, pageSize: CLIENTS_PAGE_SIZE, items };
@@ -63,7 +64,7 @@ export function createClientsService(db: PrismaClient): ClientsService {
       const fields = clientFieldsOf(null, given);
       return db.$transaction(async (tx) => {
         const number = await takeNumber(tx, "client");
-        return tx.client.create({ data: { ...fields, number }, select: SELECT });
+        return tx.client.create({ data: { ...fields, number }, select: CLIENT_SELECT });
       });
     },
 
@@ -73,7 +74,7 @@ export function createClientsService(db: PrismaClient): ClientsService {
         await tx.$queryRaw`SELECT id FROM client WHERE id = ${id} FOR UPDATE`;
         const was = await tx.client.findUnique({ where: { id }, select: FIELDS });
         if (!was) throw new ClientNotFound("no such client");
-        return tx.client.update({ where: { id }, data: { ...clientFieldsOf(was, fields), isArchived }, select: SELECT });
+        return tx.client.update({ where: { id }, data: { ...clientFieldsOf(was, fields), isArchived }, select: CLIENT_SELECT });
       });
     },
   };

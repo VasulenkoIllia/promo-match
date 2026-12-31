@@ -1,7 +1,7 @@
 // Our details, the defaults of a new document and the series of numbers (docs/integrations.md, «Документи»; owner's
 // decision 2026-12-31: every changing thing has a default, and a document may differ from it). Saved by an admin; a
 // document keeps what it was issued with.
-import type { PrismaClient } from "../generated/prisma/client.js";
+import type { Prisma, PrismaClient } from "../generated/prisma/client.js";
 import { NumberedKind } from "../generated/prisma/enums.js";
 import { DocumentSettingsError } from "./errors.js";
 import { type Series, setSeries } from "./numbering.js";
@@ -104,6 +104,11 @@ const SELECT = {
   vatId: true, taxNumber: true, bankName: true, iban: true, bic: true, productionTime: true, vatPercent: true,
   markupPercent: true, prepaymentPercent: true, offerValidDays: true, paymentDays: true,
 } as const;
+
+// What a new order and a new quantity of one start with (src/orders/store.ts)
+export function readPriceDefaults(db: Prisma.TransactionClient): Promise<{ vatPercent: Prisma.Decimal; markupPercent: Prisma.Decimal | null }> {
+  return db.documentSettings.findUniqueOrThrow({ where: { id: ROW_ID }, select: { vatPercent: true, markupPercent: true } });
+}
 
 export function createDocumentSettingsService(db: PrismaClient): DocumentSettingsService {
   async function read(): Promise<DocumentSettingsAnswer> {

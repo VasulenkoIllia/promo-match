@@ -26,6 +26,12 @@ import {
   fetchClientsPage as fetchClientsPageCall,
 } from "@/core/clients-api";
 import {
+  addOrderItem as addOrderItemCall, addOrderQuantity as addOrderQuantityCall, changeOrder as changeOrderCall, changeOrderItem as changeOrderItemCall,
+  changeOrderQuantity as changeOrderQuantityCall, createOrder as createOrderCall, fetchOrder as fetchOrderCall,
+  fetchOrdersPage as fetchOrdersPageCall, type NewOrderItem, type OrderChange, type OrdersQuery, type QuantityChange,
+  removeOrderItem as removeOrderItemCall, removeOrderQuantity as removeOrderQuantityCall, takeOrderListPrice as takeOrderListPriceCall,
+} from "@/core/orders-api";
+import {
   type DocumentSettingsChange, fetchDocumentSettings as fetchDocumentSettingsCall, saveDocumentSettings as saveDocumentSettingsCall,
 } from "@/core/document-settings-api";
 import {
@@ -230,6 +236,21 @@ export const stopCollection = (id: number) => guarded(() => stopCollectionCall(i
 export const fetchClientsPage = (query: ClientsQuery, signal: AbortSignal) => guarded(() => fetchClientsPageCall(query, signal));
 export const createClient = (fields: ClientChange) => guarded(() => createClientCall(fields));
 export const changeClient = (id: number, change: ClientChange) => guarded(() => changeClientCall(id, change));
+export const fetchOrdersPage = (query: OrdersQuery, signal: AbortSignal) => guarded(() => fetchOrdersPageCall(query, signal));
+export const fetchOrder = (id: number, signal: AbortSignal) => guarded(() => fetchOrderCall(id, signal));
+export const createOrder = (clientId: number) => guarded(() => createOrderCall(clientId));
+export const changeOrder = (id: number, change: OrderChange) => guarded(() => changeOrderCall(id, change));
+export const addOrderItem = (id: number, item: NewOrderItem) => guarded(() => addOrderItemCall(id, item));
+export const changeOrderItem = (id: number, itemId: number, discountPercent: string) =>
+  guarded(() => changeOrderItemCall(id, itemId, discountPercent));
+export const removeOrderItem = (id: number, itemId: number) => guarded(() => removeOrderItemCall(id, itemId));
+export const addOrderQuantity = (id: number, itemId: number, quantity: number) => guarded(() => addOrderQuantityCall(id, itemId, quantity));
+export const changeOrderQuantity = (id: number, itemId: number, quantityId: number, change: QuantityChange) =>
+  guarded(() => changeOrderQuantityCall(id, itemId, quantityId, change));
+export const takeOrderListPrice = (id: number, itemId: number, quantityId: number) =>
+  guarded(() => takeOrderListPriceCall(id, itemId, quantityId));
+export const removeOrderQuantity = (id: number, itemId: number, quantityId: number) =>
+  guarded(() => removeOrderQuantityCall(id, itemId, quantityId));
 export const fetchProfile = (signal: AbortSignal) => guarded(() => fetchProfileCall(signal));
 export const saveProfileName = (name: string) => guarded(() => saveProfileNameCall(name));
 export const saveProfilePhoto = (image: string) => guarded(() => saveProfilePhotoCall(image));

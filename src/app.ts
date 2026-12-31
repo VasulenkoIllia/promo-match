@@ -31,6 +31,8 @@ import { registerPriceCollectionRoutes, registerPriceComparisonRoutes } from "./
 import type { PriceComparisonsService } from "./price-comparisons/store.js";
 import { ARCHIVE_PHOTO_PATH, IMAGE_SERVER_PHOTO_PATH, registerPhotoRoutes, registerStoredPhotoRoute } from "./photos/routes.js";
 import type { OwnProductsService } from "./own-products/store.js";
+import { registerOrderRoutes } from "./orders/routes.js";
+import type { OrdersService } from "./orders/store.js";
 import { registerProfileRoutes } from "./profile/routes.js";
 import type { ProfileService } from "./profile/store.js";
 import type { SearchJournal } from "./search/journal.js";
@@ -92,6 +94,8 @@ export interface AppOptions {
   competitorSettings?: CompetitorSettingsService;
   // The clients the orders are for (/api/clients), for every signed-in role; unset, the app has none
   clients?: ClientsService;
+  // The orders of the clients (/api/orders), for every signed-in role; unset, the app has none
+  orders?: OrdersService;
   // The user's own name and photo for the documents (/api/profile); unset, the app has none
   profile?: ProfileService;
   // Our details, the defaults and the numbers of the documents (/api/admin/document-settings); unset, the app has none
@@ -217,7 +221,7 @@ export function buildApp(options: AppOptions = {}): FastifyInstance {
   const {
     auth, users, search, searchSettings, ownProducts, priceComparisons, priceCollections, grades, suppliers, supplierSettings, catalog, supplierPhotos,
     archivePhotos, imageServerPhotos, photoStoreDir, costs, competitorPrices, onlineDiscounts, competitorSettings,
-    clients, profile, documentSettings,
+    clients, orders, profile, documentSettings,
   } = options;
   if (auth) {
     app.decorateRequest("user", null);
@@ -247,6 +251,7 @@ export function buildApp(options: AppOptions = {}): FastifyInstance {
       if (onlineDiscounts) registerOnlineDiscountRoutes(signedIn, onlineDiscounts);
       if (competitorSettings) registerCompetitorSettingsRoutes(signedIn, competitorSettings);
       if (clients) registerClientRoutes(signedIn, clients);
+      if (orders) registerOrderRoutes(signedIn, orders);
       if (profile) registerProfileRoutes(signedIn, profile);
       if (supplierPhotos) registerPhotoRoutes(signedIn, supplierPhotos);
       if (archivePhotos) registerPhotoRoutes(signedIn, archivePhotos, ARCHIVE_PHOTO_PATH, "macma");
