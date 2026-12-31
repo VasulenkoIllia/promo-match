@@ -94,7 +94,7 @@ function SettingsView({ settings, discountNote }: { settings: SupplierSettings; 
   );
 }
 
-function SettingsPart({ card, onSaved }: { card: SupplierCard; onSaved: () => void }) {
+function SettingsPart({ card, onSaved, onFailed }: { card: SupplierCard; onSaved: () => void; onFailed: () => void }) {
   const words = useWords();
   const { t } = words;
   const user = useSignedInUser();
@@ -118,7 +118,16 @@ function SettingsPart({ card, onSaved }: { card: SupplierCard; onSaved: () => vo
         </Alert>
       )}
       {user.role === "admin"
-        ? <SupplierSettingsForm code={card.supplier.code} settings={settings} discountNote={discountNote} onSaved={onSaved} />
+        ? (
+          <SupplierSettingsForm
+            key={card.supplier.code}
+            code={card.supplier.code}
+            settings={settings}
+            discountNote={discountNote}
+            onSaved={onSaved}
+            onFailed={onFailed}
+          />
+        )
         : <SettingsView settings={settings} discountNote={discountNote} />}
     </>
   );
@@ -148,7 +157,7 @@ export function SupplierPage() {
   const words = useWords();
   const { code = "" } = useParams();
   const load = useCallback((signal: AbortSignal) => fetchSupplierCard(code, signal), [code]);
-  const { state, reload, refresh } = useLoad(load);
+  const { state, reload, refresh, recheck } = useLoad(load);
   const { isRefreshing, refreshCard } = useCardRefresh(refresh);
   const heading = usePageHeading(state.kind !== "loading");
   const card = state.kind === "ok" ? state.value : null;
@@ -219,7 +228,7 @@ export function SupplierPage() {
         <>
           <Section title={t("supplier.state")}><StateParts supplier={card.supplier} /></Section>
           <Section title={t("supplier.settings")}>
-            <SettingsPart card={card} onSaved={() => void refreshCard()} />
+            <SettingsPart card={card} onSaved={() => void refreshCard()} onFailed={() => void recheck()} />
           </Section>
           <Section title={t("supplier.runs")}>
             <SupplierRuns runs={card.runs} />

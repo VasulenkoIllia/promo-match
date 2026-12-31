@@ -1,5 +1,5 @@
 // The supplier card's settings form (suppliers/SupplierSettingsForm.tsx): its fields as typed, what the API refuses and
-// the body of the save (src/suppliers/settings.ts and settings-routes.ts check the same bounds). Pure.
+// the changes a save sends (src/suppliers/settings.ts and settings-routes.ts check the same bounds). Pure.
 import type { SettingsInput, SupplierSettings } from "./suppliers-api";
 
 // The API's bounds (src/suppliers/settings.ts)
@@ -17,6 +17,9 @@ export interface SettingsDraft {
   discount: string;
   notes: string;
 }
+
+// The fields typed over the card as the server last said it; the others follow the card
+export type SettingsEdits = Partial<SettingsDraft>;
 
 export type SettingsField = "weekdays" | "discount";
 
@@ -48,7 +51,25 @@ export function invalidSettingsFields(draft: SettingsDraft, isDiscounted: boolea
   ];
 }
 
-// The body of PUT /api/admin/suppliers/:code/settings from a draft with no field refused
+// Of the fields and settings above: plain values and the ordered list of days
+const isSame = (left: unknown, right: unknown) => JSON.stringify(left) === JSON.stringify(right);
+
+// The edits the server does not say already: a field put back as it was follows the card again
+export function openEdits(settings: SupplierSettings, edits: SettingsEdits): SettingsEdits {
+  const stored = draftOf(settings);
+  return Object.fromEntries(Object.entries(edits).filter(([field, value]) => !isSame(value, stored[field as keyof SettingsDraft])));
+}
+
+// The body of PUT /api/admin/suppliers/:code/settings from edits with no field refused: only the settings they change,
+// so a card left open does not write back what another admin has changed since
+export function settingsChangeOf(settings: SupplierSettings, edits: SettingsEdits): Partial<SettingsInput> {
+  const isDiscounted = hasDiscount(settings);
+  const stored = settingsInputOf(draftOf(settings), isDiscounted);
+  const next = settingsInputOf({ ...draftOf(settings), ...edits }, isDiscounted);
+  return Object.fromEntries(Object.entries(next).filter(([name, value]) => !isSame(value, stored[name as keyof SettingsInput])));
+}
+
+// A whole draft as the API's settings
 export function settingsInputOf(draft: SettingsDraft, isDiscounted: boolean): SettingsInput {
   const notes = draft.notes.trim();
   return {

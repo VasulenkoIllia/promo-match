@@ -3,7 +3,7 @@ import { buildApp } from "../app.js";
 import type { AuthOptions } from "../auth/routes.js";
 import type { SessionUser } from "../auth/store.js";
 import type { SupplierCard, SuppliersService } from "./overview.js";
-import { type SettingsInput, settingsView, type SupplierSettingsService } from "./settings.js";
+import { type SettingsChange, settingsView, type SupplierSettingsService } from "./settings.js";
 
 const SESSIONS = new Map<string, SessionUser>([
   ["admin", { id: 1, login: "boss", role: "admin" }],
@@ -20,14 +20,15 @@ const auth: AuthOptions = {
 const KNOWN = new Set(["axpol", "midocean"]);
 
 function fakeSettings() {
-  const saved: { code: string; input: SettingsInput; userId: number }[] = [];
+  const saved: { code: string; change: SettingsChange; userId: number }[] = [];
+  const row = { isPaused: false, weekdays: [1, 2], importHour: 1, discountPercent: null, notes: null };
   const service: SupplierSettingsService = {
     read: (code) => Promise.resolve(KNOWN.has(code) ? settingsView(code, null) : null),
-    save: (code, input, userId) => {
+    save: (code, change, userId) => {
       if (!KNOWN.has(code)) return Promise.resolve(null);
-      saved.push({ code, input, userId });
+      saved.push({ code, change, userId });
       return Promise.resolve(settingsView(code, {
-        ...input, updatedAt: new Date("2026-11-29T10:00:00Z"), updatedById: userId, updatedBy: { login: "boss" },
+        ...row, ...change, updatedAt: new Date("2026-11-29T10:00:00Z"), updatedById: userId, updatedBy: { login: "boss" },
       }));
     },
   };
@@ -76,9 +77,17 @@ describe("PUT /api/admin/suppliers/:code/settings", () => {
       isSetUp: true, weekdays: [1, 3], importHour: 7, discountPercent: 30, notes: "paid by invoice", updatedBy: "boss",
     });
     expect(settings.saved).toEqual([{
-      code: "axpol", input: { isPaused: false, weekdays: [1, 3], importHour: 7, discountPercent: 30, notes: "paid by invoice" },
+      code: "axpol", change: { isPaused: false, weekdays: [1, 3], importHour: 7, discountPercent: 30, notes: "paid by invoice" },
       userId: 1,
     }]);
+  });
+
+  it("hands on only the settings given, for a supplier with a discount and without", async () => {
+    const settings = fakeSettings();
+    app = buildApp({ auth, supplierSettings: settings.service });
+    expect((await put("axpol", "admin", { notes: "paid by invoice" }))?.statusCode).toBe(200);
+    expect((await put("midocean", "admin", { isPaused: true }))?.statusCode).toBe(200);
+    expect(settings.saved.map((each) => each.change)).toEqual([{ notes: "paid by invoice" }, { isPaused: true }]);
   });
 
   it("refuses a manager, and saves nothing", async () => {
@@ -95,9 +104,7 @@ describe("PUT /api/admin/suppliers/:code/settings", () => {
     for (const payload of [
       { ...body, discountPercent: 100 }, { ...body, discountPercent: -1 }, { ...body, discountPercent: 12.5 },
       { ...body, weekdays: [] }, { ...body, weekdays: [0] }, { ...body, weekdays: [8] }, { ...body, extra: 1 },
-      { ...body, notes: "x".repeat(2001) }, { isPaused: false, weekdays: [1], importHour: 1, discountPercent: 30 },
-      { ...body, importHour: 24 }, { ...body, importHour: -1 }, { ...body, importHour: 7.5 },
-      { isPaused: false, weekdays: [1], discountPercent: 30, notes: null },
+      { ...body, notes: "x".repeat(2001) }, { ...body, importHour: 24 }, { ...body, importHour: -1 }, { ...body, importHour: 7.5 },
     ]) {
       expect((await put("axpol", "admin", payload))?.statusCode).toBe(400);
     }

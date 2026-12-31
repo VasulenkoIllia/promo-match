@@ -2,7 +2,8 @@
 // «Користувачі»). The first admin comes from here; after them, admins invite on the «Користувачі» screen.
 //   pnpm run users add <login> [--role admin|manager] | password <login> | disable <login> | enable <login> | list
 // The password is read hidden from the terminal, or as a line from a pipe; never an argument, which the shell's history
-// and `ps` would keep. A new password and disabling end the user's sessions. add makes a manager unless told otherwise.
+// and `ps` would keep. A new password and disabling end the user's sessions and reset links. add makes a manager unless
+// told otherwise.
 import { createInterface } from "node:readline";
 import { Writable } from "node:stream";
 import { parseArgs } from "node:util";
@@ -10,6 +11,7 @@ import { ConfigError } from "../config.js";
 import type { PrismaClient } from "../generated/prisma/client.js";
 import { UserRole } from "../generated/prisma/enums.js";
 import { checkDatabase } from "../import/run.js";
+import { endPendingResets } from "./admin.js";
 import type { Role } from "./invite.js";
 import { hashPassword } from "./password.js";
 import { loginProblem, passwordProblem, tidiedLogin } from "./request.js";
@@ -44,13 +46,15 @@ async function readPassword(): Promise<string> {
   return password;
 }
 
-// Both writes at once, or a session could outlive a new password
-async function updateAndEndSessions(db: PrismaClient, login: string, data: { passwordHash: string } | { isActive: false }) {
-  const [{ count }] = await db.$transaction([
-    db.appUser.updateMany({ where: { login }, data }),
-    db.userSession.deleteMany({ where: { user: { login } } }),
-  ]);
-  if (!count) throw new ConfigError(`no user "${login}"`);
+// All at once, or a session or a reset link could outlive a new password or the disabling. The user's row first, as
+// every transaction that touches it and the links (lockUser, src/auth/admin.ts)
+async function updateAndEndAccess(db: PrismaClient, login: string, data: { passwordHash: string } | { isActive: false }) {
+  await db.$transaction(async (tx) => {
+    const [user] = await tx.appUser.updateManyAndReturn({ where: { login }, data, select: { id: true } });
+    if (!user) throw new ConfigError(`no user "${login}"`);
+    await tx.userSession.deleteMany({ where: { userId: user.id } });
+    await endPendingResets(tx, user.id, new Date());
+  });
 }
 
 async function addUser(db: PrismaClient, login: string, log: Log, role: Role): Promise<void> {
@@ -63,13 +67,13 @@ async function addUser(db: PrismaClient, login: string, log: Log, role: Role): P
 }
 
 async function setPassword(db: PrismaClient, login: string, log: Log): Promise<void> {
-  await updateAndEndSessions(db, login, { passwordHash: await hashPassword(await readPassword()) });
-  log(`new password for ${login}, its sessions ended`);
+  await updateAndEndAccess(db, login, { passwordHash: await hashPassword(await readPassword()) });
+  log(`new password for ${login}, its sessions and reset links ended`);
 }
 
 async function disableUser(db: PrismaClient, login: string, log: Log): Promise<void> {
-  await updateAndEndSessions(db, login, { isActive: false });
-  log(`disabled ${login}, its sessions ended`);
+  await updateAndEndAccess(db, login, { isActive: false });
+  log(`disabled ${login}, its sessions and reset links ended`);
 }
 
 async function enableUser(db: PrismaClient, login: string, log: Log): Promise<void> {

@@ -157,21 +157,23 @@ export interface SettingsInput {
   notes: string | null;
 }
 
+// A save says only what the admin changed: a card left open would otherwise write back the pause, the schedule and the
+// discount another admin has changed since (acceptance 2026-12-31)
+export type SettingsChange = Partial<SettingsInput>;
+
 export class SettingsInputError extends Error {}
 
 // After the body schema (src/suppliers/settings-routes.ts): the days sorted without repeats, the notes trimmed (none
-// when empty), a discount where and only where the supplier takes one
-export function parseSettings(code: string, body: SettingsInput): SettingsInput {
+// when empty), a discount where and only where the supplier takes one. A setting left out stays left out
+export function parseSettings(code: string, body: SettingsChange): SettingsChange {
+  const { weekdays, discountPercent, notes } = body;
   const takesDiscount = defaultDiscount(code) !== undefined;
-  if (takesDiscount && body.discountPercent === null) throw new SettingsInputError(`${code} takes a discount: give its percent`);
-  if (!takesDiscount && body.discountPercent !== null) throw new SettingsInputError(`${code} takes no discount`);
-  const notes = body.notes?.trim() ?? "";
+  if (takesDiscount && discountPercent === null) throw new SettingsInputError(`${code} takes a discount: give its percent`);
+  if (!takesDiscount && typeof discountPercent === "number") throw new SettingsInputError(`${code} takes no discount`);
   return {
-    isPaused: body.isPaused,
-    weekdays: [...new Set(body.weekdays)].sort((left, right) => left - right),
-    importHour: body.importHour,
-    discountPercent: body.discountPercent,
-    notes: notes || null,
+    ...body,
+    ...(weekdays === undefined ? {} : { weekdays: [...new Set(weekdays)].sort((left, right) => left - right) }),
+    ...(notes === undefined ? {} : { notes: notes?.trim() || null }),
   };
 }
 
@@ -212,7 +214,8 @@ const SETTINGS_SELECT = {
 export interface SupplierSettingsService {
   // null: no supplier of that code
   read(code: string): Promise<SupplierSettings | null>;
-  save(code: string, input: SettingsInput, userId: number): Promise<SupplierSettings | null>;
+  // What the change leaves out stays as it is; a supplier not set up yet gets there what its card showed (settingsView)
+  save(code: string, change: SettingsChange, userId: number): Promise<SupplierSettings | null>;
 }
 
 export function createSupplierSettingsService(db: PrismaClient): SupplierSettingsService {
@@ -224,12 +227,14 @@ export function createSupplierSettingsService(db: PrismaClient): SupplierSetting
       if (sourceId === undefined) return null;
       return settingsView(code, await db.sourceSettings.findUnique({ where: { sourceId }, select: SETTINGS_SELECT }));
     },
-    async save(code, input, userId) {
+    async save(code, change, userId) {
       const sourceId = await supplierId(code);
       if (sourceId === undefined) return null;
-      const data = { ...input, updatedAt: new Date(), updatedById: userId };
+      const { isPaused, weekdays, importHour, discountPercent, notes } = settingsView(code, null);
+      const data = { ...change, updatedAt: new Date(), updatedById: userId };
       const row = await db.sourceSettings.upsert({
-        where: { sourceId }, create: { sourceId, ...data }, update: data, select: SETTINGS_SELECT,
+        where: { sourceId }, create: { sourceId, isPaused, weekdays, importHour, discountPercent, notes, ...data },
+        update: data, select: SETTINGS_SELECT,
       });
       return settingsView(code, row);
     },

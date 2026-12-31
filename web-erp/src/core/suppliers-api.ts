@@ -106,10 +106,11 @@ export function fetchSupplierCard(code: string, signal: AbortSignal): Promise<Su
   return call<SupplierCard>(`/api/suppliers/${encodeURIComponent(code)}`, {}, SUPPLIERS_TIMEOUT_MS, ["runs"], signal);
 }
 
-export function saveSupplierSettings(code: string, input: SettingsInput): Promise<SupplierSettings> {
+// Only the settings changed: what is left out stays as the server has it, another admin's change with it
+export function saveSupplierSettings(code: string, change: Partial<SettingsInput>): Promise<SupplierSettings> {
   return call<SupplierSettings>(`/api/admin/suppliers/${encodeURIComponent(code)}/settings`, {
     method: "PUT",
     headers: JSON_HEADERS,
-    body: JSON.stringify(input),
+    body: JSON.stringify(change),
   }, SAVE_TIMEOUT_MS, ["weekdays"]);
 }

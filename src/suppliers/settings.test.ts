@@ -1,7 +1,8 @@
 import { describe, expect, it } from "vitest";
+import type { PrismaClient } from "../generated/prisma/client.js";
 import {
-  clockIn, hourSkipReason, importedToday, nightlyPlan, parseSettings, type ScheduleClock, SettingsInputError, settingsView,
-  type SourceSchedule,
+  clockIn, createSupplierSettingsService, hourSkipReason, importedToday, nightlyPlan, parseSettings, type ScheduleClock,
+  SettingsInputError, settingsView, type SourceSchedule,
 } from "./settings.js";
 
 const schedule = (patch: Partial<SourceSchedule> = {}): SourceSchedule =>
@@ -119,6 +120,52 @@ describe("parseSettings", () => {
     expect(() => parseSettings("midocean", body)).toThrow("midocean takes no discount");
     expect(parseSettings("midocean", { ...body, discountPercent: null }).discountPercent).toBeNull();
     expect(parseSettings("bluecollection", { ...body, discountPercent: 0 }).discountPercent).toBe(0);
+  });
+
+  it("leaves out what the body leaves out, for a supplier with a discount and without", () => {
+    for (const code of ["axpol", "midocean"]) {
+      expect(parseSettings(code, { notes: " x " })).toEqual({ notes: "x" });
+      expect(parseSettings(code, { isPaused: true })).toEqual({ isPaused: true });
+      expect(parseSettings(code, {})).toEqual({});
+    }
+  });
+});
+
+describe("save", () => {
+  interface Written {
+    create: Record<string, unknown>;
+    update: Record<string, unknown>;
+  }
+
+  // The write of the one upsert; the row it gives back is not looked at here
+  async function writtenBy(code: string, change: Parameters<ReturnType<typeof createSupplierSettingsService>["save"]>[1]) {
+    const writes: Written[] = [];
+    const db = {
+      source: { findFirst: () => Promise.resolve({ id: 5 }) },
+      sourceSettings: {
+        upsert: ({ create, update }: Written) => {
+          writes.push({ create, update });
+          return Promise.resolve({ ...create, updatedBy: { login: "boss" } });
+        },
+      },
+    } as unknown as PrismaClient;
+    await createSupplierSettingsService(db).save(code, change, 3);
+    expect(writes).toHaveLength(1);
+    return writes[0];
+  }
+
+  // Acceptance 2026-12-31: a note saved from a card left open took off another admin's pause, hour, days and discount
+  it("writes only what changed over a row there is", async () => {
+    const written = await writtenBy("axpol", { notes: "x" });
+    expect(written?.update).toEqual({ notes: "x", updatedAt: expect.any(Date) as Date, updatedById: 3 });
+  });
+
+  it("gives a supplier not set up what its card showed beside the change", async () => {
+    const written = await writtenBy("axpol", { isPaused: false });
+    expect(written?.create).toMatchObject({
+      sourceId: 5, isPaused: false, weekdays: [1, 2, 3, 4, 5, 6, 7], importHour: 1, discountPercent: 25, notes: null, updatedById: 3,
+    });
+    expect((await writtenBy("midocean", { importHour: 4 }))?.create).toMatchObject({ isPaused: true, importHour: 4, discountPercent: null });
   });
 });
 

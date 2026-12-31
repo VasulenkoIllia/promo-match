@@ -1,5 +1,7 @@
 import { describe, expect, it } from "vitest";
-import { draftOf, hasDiscount, invalidSettingsFields, settingsInputOf, toggledDay } from "./supplier-settings";
+import {
+  draftOf, hasDiscount, invalidSettingsFields, openEdits, settingsChangeOf, settingsInputOf, toggledDay,
+} from "./supplier-settings";
 import type { SupplierSettings } from "./suppliers-api";
 
 const settings = (patch: Partial<SupplierSettings> = {}): SupplierSettings => ({
@@ -20,6 +22,45 @@ describe("draftOf and settingsInputOf", () => {
     const own = settings({ discountPercent: null, defaultDiscountPercent: null });
     expect(hasDiscount(own)).toBe(false);
     expect(settingsInputOf(draftOf(own), false).discountPercent).toBeNull();
+  });
+});
+
+describe("settingsChangeOf", () => {
+  // Acceptance 2026-12-31: a note saved from a card left open took off another admin's pause, hour, days and discount
+  it("sends the note alone when only the note was typed", () => {
+    expect(settingsChangeOf(settings(), { notes: " Знижка від 100 шт. " })).toEqual({ notes: "Знижка від 100 шт." });
+  });
+
+  it("sends each changed setting as the API takes it", () => {
+    expect(settingsChangeOf(settings(), { isPaused: true, weekdays: [1], importHour: 9, discount: " 30 " }))
+      .toEqual({ isPaused: true, weekdays: [1], importHour: 9, discountPercent: 30 });
+    expect(settingsChangeOf(settings({ notes: "old" }), { notes: "  " })).toEqual({ notes: null });
+  });
+
+  it("sends nothing that is as the card says it, whatever the spaces and the order of the days", () => {
+    expect(settingsChangeOf(settings(), {})).toEqual({});
+    expect(settingsChangeOf(settings({ notes: "old" }), { notes: "old ", discount: "25 ", weekdays: [1, 5] })).toEqual({});
+  });
+
+  it("never sends a discount of a supplier that takes none", () => {
+    expect(settingsChangeOf(settings({ discountPercent: null, defaultDiscountPercent: null }), { importHour: 3 })).toEqual({ importHour: 3 });
+  });
+});
+
+describe("openEdits", () => {
+  it("lets go of a field put back as it was, so another admin's later change of it shows", () => {
+    expect(openEdits(settings(), { isPaused: false, weekdays: [1, 5], importHour: 9 })).toEqual({ importHour: 9 });
+  });
+
+  it("keeps a field put back while its save was going, over the answer of that save", () => {
+    const saved = settings({ isPaused: true });
+    expect(settingsChangeOf(saved, openEdits(saved, { isPaused: false }))).toEqual({ isPaused: false });
+  });
+
+  it("keeps what was typed over a card read again with other settings", () => {
+    const readAgain = settings({ isPaused: true, importHour: 9, notes: "theirs" });
+    const edits = openEdits(readAgain, { notes: "mine" });
+    expect({ ...draftOf(readAgain), ...edits }).toMatchObject({ isPaused: true, importHour: 9, notes: "mine" });
   });
 });
 

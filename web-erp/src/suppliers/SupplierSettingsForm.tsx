@@ -9,8 +9,8 @@ import { Switch } from "@/components/ui/switch";
 import { Textarea } from "@/components/ui/textarea";
 import { FormSelect } from "@/components/erp/form-select";
 import {
-  draftOf, hasDiscount, IMPORT_HOURS, invalidSettingsFields, MAX_NOTES_CHARS, type SettingsDraft, settingsInputOf,
-  toggledDay,
+  draftOf, hasDiscount, IMPORT_HOURS, invalidSettingsFields, MAX_NOTES_CHARS, openEdits, settingsChangeOf,
+  type SettingsDraft, type SettingsEdits, toggledDay,
 } from "@/core/supplier-settings";
 import type { SupplierSettings } from "@/core/suppliers-api";
 import { capitalized, importTimeText, settingsSaveErrorText, weekdayName } from "@/core/suppliers-text";
@@ -31,28 +31,42 @@ interface SupplierSettingsFormProps {
   discountNote: string | null;
   // The card reads itself again: its state lines, the time and login of the save
   onSaved: () => void;
+  // The save failed: what the server holds now is to be read, for it may have been made and its answer lost
+  onFailed: () => void;
 }
 
 // The admin's form on the supplier's card (decisions 2026-11-29, 2026-12-07): the pause, the days and the hour of the
-// import, our discount and the supplier's nuances. A refused field is said beside it and nothing is sent; the server
-// checks the same bounds. The fields stay open while a save goes (the kit's switch and checkboxes are no form controls
-// a fieldset could close): a change made meanwhile is kept, and the saved values come into the form only when nothing
-// changed since.
-export function SupplierSettingsForm({ code, settings, discountNote, onSaved }: SupplierSettingsFormProps) {
+// import, our discount and the supplier's nuances. It keeps only what was changed, over what the server last said, so a
+// card read again shows another admin's change, and a save sends the changes alone. A refused field is said beside it and
+// nothing is sent; the server checks the same bounds. The fields stay open while a save goes (the kit's switch and
+// checkboxes are no form controls a fieldset could close): a change made meanwhile is kept.
+export function SupplierSettingsForm({ code, settings, discountNote, onSaved, onFailed }: SupplierSettingsFormProps) {
   const words = useWords();
   const { t } = words;
   const id = useId();
-  const [draft, setDraft] = useState<SettingsDraft>(() => draftOf(settings));
+  // The server's last word: the card as read, or the answer of a save till the card is read again
+  const [known, setKnown] = useState(settings);
+  const [readSettings, setReadSettings] = useState(settings);
+  const [edits, setEdits] = useState<SettingsEdits>({});
   const [save, setSave] = useState<SaveState>({ kind: "idle" });
   const [isChecked, setIsChecked] = useState(false);
   // A change made while a save goes: "saved" (supplier.saved) is then not said of the form as it stands
   const isEditedWhileSaving = useRef(false);
   const isSaving = save.kind === "saving";
-  const isDiscounted = hasDiscount(settings);
+  // While a save goes, the card may still be the one of before it: a field put back then is an edit of what is being
+  // saved, and only the answer tells which edits are left
+  const editsOver = (card: SupplierSettings, next: SettingsEdits) => (isSaving ? next : openEdits(card, next));
+  if (settings !== readSettings) {
+    setReadSettings(settings);
+    setKnown(settings);
+    setEdits(editsOver(settings, edits));
+  }
+  const draft: SettingsDraft = { ...draftOf(known), ...edits };
+  const isDiscounted = hasDiscount(known);
   const invalid = isChecked ? invalidSettingsFields(draft, isDiscounted) : [];
 
-  const change = (patch: Partial<SettingsDraft>) => {
-    setDraft((current) => ({ ...current, ...patch }));
+  const change = (patch: SettingsEdits) => {
+    setEdits((current) => editsOver(known, { ...current, ...patch }));
     if (isSaving) isEditedWhileSaving.current = true;
     else setSave({ kind: "idle" });
   };
@@ -64,15 +78,17 @@ export function SupplierSettingsForm({ code, settings, discountNote, onSaved }: 
     if (invalidSettingsFields(draft, isDiscounted).length) return;
     setSave({ kind: "saving" });
     isEditedWhileSaving.current = false;
-    const sent = draft;
+    const sent = edits;
     try {
-      const saved = await saveSupplierSettings(code, settingsInputOf(sent, isDiscounted));
-      setDraft((current) => (current === sent ? draftOf(saved) : current));
+      const saved = await saveSupplierSettings(code, settingsChangeOf(known, sent));
+      setKnown(saved);
+      setEdits((current) => (current === sent ? {} : openEdits(saved, current)));
       setIsChecked(false);
       setSave(isEditedWhileSaving.current ? { kind: "idle" } : { kind: "saved" });
       onSaved();
     } catch (error) {
       setSave({ kind: "error", error: errorTextFor(error, settingsSaveErrorText) });
+      onFailed();
     }
   };
 

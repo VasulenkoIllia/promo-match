@@ -57,6 +57,13 @@ describe("catalogWhere", () => {
     expect(where).not.toContain("m.name->>");
   });
 
+  // An EXISTS on each model took 1.1 s a page, and a list with repeats can outgrow work_mem (2026-12-31)
+  it("reads the SKUs of a word as one list of models without repeats", () => {
+    const where = catalogWhere(parseCatalogBody({ text: "mug" }), {}, {}).sql;
+    expect(where).toContain("m.id IN (SELECT DISTINCT w.model_id FROM variant w WHERE w.sku ILIKE ?)");
+    expect(where).not.toContain("w.model_id = m.id");
+  });
+
   it("shows inactive models too when asked, unless a variant filter needs an active variant", () => {
     const shown = parseCatalogBody({ isInactiveShown: true, scope: "all" });
     expect(catalogWhere(shown, {}, {}).sql).toBe("true");

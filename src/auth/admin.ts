@@ -59,8 +59,9 @@ function takenLinkWhere(id: number, kind: LinkKind, now: Date): Prisma.UserInvit
   return { id, kind, usedAt: null, expiresAt: { gt: now }, createdBy: { isActive: true, role: ADMIN_ROLE } };
 }
 
-// A reset link made before would set a password again, of a user disabled since or after a newer link
-function endPendingResets(client: Prisma.TransactionClient, userId: number, now: Date) {
+// A reset link made before would set a password again: of a user disabled since, after a newer link, or over the
+// password the server's command set (src/auth/users.ts)
+export function endPendingResets(client: Prisma.TransactionClient, userId: number, now: Date) {
   return client.userInvite.updateMany({
     where: { userId, kind: "reset", usedAt: null, expiresAt: { gt: now } }, data: { expiresAt: now },
   });

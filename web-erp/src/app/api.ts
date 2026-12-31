@@ -166,8 +166,8 @@ export const setUserActive = (userId: number, isActive: boolean) => guarded(() =
 export const fetchSuppliers = (signal: AbortSignal) => guarded(() => fetchSuppliersCall(signal));
 export const fetchAiCosts = (month: string, signal: AbortSignal) => guarded(() => fetchAiCostsCall(month, signal));
 export const fetchSupplierCard = (code: string, signal: AbortSignal) => guarded(() => fetchSupplierCardCall(code, signal));
-export const saveSupplierSettings = (code: string, input: SettingsInput) =>
-  guarded(() => saveSupplierSettingsCall(code, input));
+export const saveSupplierSettings = (code: string, change: Partial<SettingsInput>) =>
+  guarded(() => saveSupplierSettingsCall(code, change));
 // The competitors' cards on «Постачальники»: how each is read, and the online discount of those that give one
 export const fetchCompetitors = (signal: AbortSignal) => guarded(async () => {
   const [settings, discounts] = await Promise.all([fetchCompetitorSettings(signal), fetchOnlineDiscounts(signal)]);

@@ -135,12 +135,16 @@ export function catalogWhere(query: CatalogQuery, filters: StoreFilters, freshRu
       ${variantFilters(query, freshRuns)})`);
   }
   // The name in every language the model has: managers copy it from the supplier's German site, and Axpol, Blue
-  // Collection, Easy Gifts and Macma give a German name beside the English one (feedback 2026-12-02, item 1)
+  // Collection, Easy Gifts and Macma give a German name beside the English one (feedback 2026-12-02, item 1).
+  // The SKUs as one list of models and not an EXISTS on each: with that one the planner read all 84 thousand models one by
+  // one through their index, 1.1 s a page against 0.3 s (EXPLAIN 2026-12-31, docs/integrations.md, «Каталог»). DISTINCT
+  // keeps the planner's estimate of the list under work_mem * hash_mem_multiplier: past it Postgres would not hash the
+  // list but go through the whole of it for each model
   for (const word of query.words) {
     const pattern = containsPattern(word);
     parts.push(Prisma.sql`(m.code ILIKE ${pattern}
       OR EXISTS (SELECT 1 FROM jsonb_each_text(m.name) n WHERE n.value ILIKE ${pattern})
-      OR EXISTS (SELECT 1 FROM variant w WHERE w.model_id = m.id AND w.sku ILIKE ${pattern}))`);
+      OR m.id IN (SELECT DISTINCT w.model_id FROM variant w WHERE w.sku ILIKE ${pattern}))`);
   }
   return parts.length ? Prisma.join(parts, " AND ") : Prisma.sql`true`;
 }
