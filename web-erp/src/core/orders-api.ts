@@ -77,6 +77,9 @@ export type OrderSummary = OrderHead & OrderSum & {
   // The first few, by name
   products: string[];
   productsTotal: number;
+  // The numbers of the offer approved and of the confirmation that holds; null: none
+  approvedOffer: string | null;
+  confirmation: string | null;
 };
 
 export interface OrdersPage {

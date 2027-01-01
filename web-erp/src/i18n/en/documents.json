@@ -161,6 +161,14 @@
     "errors": {
       "400": "Not saved. Check the marked fields.",
       "403": "Only an administrator can change these settings."
+    },
+    "actions": {
+      "preview": "Preview the PDF",
+      "previewing": "Preparing the PDF...",
+      "previewReady": "The PDF is open in a new tab.",
+      "blocked": "The browser did not open a new tab. Allow it for this site and try again.",
+      "giving": "Issuing...",
+      "cancel": "Cancel"
     }
   }
 }

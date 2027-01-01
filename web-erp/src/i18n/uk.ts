@@ -1,6 +1,7 @@
 import admin from "./uk/admin.json";
 import catalog from "./uk/catalog.json";
 import comparisons from "./uk/comparisons.json";
+import confirmations from "./uk/confirmations.json";
 import documents from "./uk/documents.json";
 import errors from "./uk/errors.json";
 import offers from "./uk/offers.json";
@@ -13,4 +14,4 @@ import suppliers from "./uk/suppliers.json";
 // The screen's own strings in Ukrainian, the default and fallback language: one namespace "app" made of sections, a file
 // per area so that no two areas edit one file. Every other language has the same files and keys (src/i18n/en.ts,
 // app/i18n-resources.test.ts).
-export const uk = { ...shell, ...errors, ...search, ...own, ...catalog, ...comparisons, ...suppliers, ...admin, ...documents, ...orders, ...offers };
+export const uk = { ...shell, ...errors, ...search, ...own, ...catalog, ...comparisons, ...suppliers, ...admin, ...documents, ...orders, ...offers, ...confirmations };

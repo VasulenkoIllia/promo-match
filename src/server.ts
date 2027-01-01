@@ -16,6 +16,7 @@ import { startPriceTimer } from "./competitors/price-timer.js";
 import { ScraperError } from "./competitors/scraper-api.js";
 import { namedSources, readCompetitorSettings } from "./competitors/settings.js";
 import { createCompetitorSettingsService, runLimitsFromEnv } from "./competitors/settings-service.js";
+import { createConfirmationsService } from "./confirmations/store.js";
 import { createCostLedger } from "./costs/ledger.js";
 import { aiCostMarkup } from "./costs/markup.js";
 import { createCostsService } from "./costs/store.js";
@@ -164,6 +165,7 @@ export async function startServer(): Promise<void> {
     clients: createClientsService(prisma),
     orders: createOrdersService(prisma),
     offers: createOffersService(prisma, readOfferPicture, { warn: (fields, message) => app.log.warn(fields, message) }),
+    confirmations: createConfirmationsService(prisma),
     profile: createProfileService(prisma),
     documentSettings: createDocumentSettingsService(prisma),
     supplierPhotos,

@@ -66,6 +66,11 @@ const SELECT = {
   id: true, status: true, vatPercent: true, createdAt: true, updatedAt: true, client: { select: CLIENT_SELECT }, items: ITEMS,
 } as const satisfies Prisma.ClientOrderSelect;
 
+const SUMMARY_SELECT = {
+  ...SELECT, approval: { select: { offer: { select: { number: true } } } },
+  confirmations: { orderBy: { id: "desc" }, take: 1, select: { number: true } },
+} as const satisfies Prisma.ClientOrderSelect;
+
 function whereOf({ words, status }: OrdersQuery): Prisma.ClientOrderWhereInput {
   return {
     ...(status === null ? {} : { status }),
@@ -195,7 +200,7 @@ export function createOrdersService(db: PrismaClient): OrdersService {
       const [total, rows] = await db.$transaction([
         db.clientOrder.count({ where }),
         db.clientOrder.findMany({
-          where, select: SELECT, orderBy: { id: "desc" }, skip: (query.page - 1) * ORDERS_PAGE_SIZE, take: ORDERS_PAGE_SIZE,
+          where, select: SUMMARY_SELECT, orderBy: { id: "desc" }, skip: (query.page - 1) * ORDERS_PAGE_SIZE, take: ORDERS_PAGE_SIZE,
         }),
       ]);
       return { total, page: query.page, pageSize: ORDERS_PAGE_SIZE, items: rows.map(orderSummary) };

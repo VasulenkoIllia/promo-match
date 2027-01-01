@@ -3,6 +3,7 @@
 // PDF in it. A preview is the same PDF with no number.
 import { shownText } from "../catalog/shown-texts.js";
 import { takeNumber } from "../documents/numbering.js";
+import { type Seller, SELLER_SELECT } from "../documents/parties.js";
 import { mapSettled } from "../embeddings/batch.js";
 import { Prisma, type PrismaClient } from "../generated/prisma/client.js";
 import type { OrderCard, OrderItem } from "../orders/card.js";
@@ -13,7 +14,7 @@ import { thumbUrl } from "../photos/thumbs.js";
 import { PROFILE_PHOTO_PATH } from "../profile/store.js";
 import { FAILED_PHOTO_LAST } from "../search/store.js";
 import {
-  type CatalogueTexts, defaultTexts, type ItemTexts, type Missing, missingOf, offerContent, type OfferSeller, SELLER_FIELDS, shownTexts,
+  type CatalogueTexts, defaultTexts, type ItemTexts, type Missing, missingOf, offerContent, shownTexts,
 } from "./content.js";
 import { OfferConflict, OfferNotFound } from "./errors.js";
 import { renderOffer } from "./pdf.js";
@@ -159,14 +160,13 @@ interface ItemSource {
 interface Source {
   order: OrderCard;
   version: string;
-  seller: OfferSeller;
+  seller: Seller;
   defaults: { offerValidDays: number; productionTime: string | null };
   manager: { name: string | null; photoSha256: string | null };
   items: ItemSource[];
 }
 
 const TEXT_SELECT = { itemId: true, title: true, description: true, features: true, printNote: true, link: true, arePhotosChosen: true } as const;
-const SELLER_SELECT = Object.fromEntries(SELLER_FIELDS.map((key) => [key, true])) as Record<(typeof SELLER_FIELDS)[number], true>;
 const NO_CATALOGUE: CatalogueTexts = { description: null, material: null, dimensions: null, volumeMl: null, weightGrams: null };
 
 // Until the user chooses, the photo the order has; the variant's first where the supplier's catalogue has that one no more

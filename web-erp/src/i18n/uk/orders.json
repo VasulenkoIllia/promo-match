@@ -25,10 +25,13 @@
       "products": "Товари",
       "sum": "Разом з ПДВ",
       "status": "Стан",
+      "documents": "Документи",
       "created": "Створено"
     },
     "numberIs": "Замовлення {{number}}",
     "moreProducts": "і ще {{formatted}}",
+    "approvedOffer": "Затверджено {{number}}",
+    "confirmation": "Підтверджено {{number}}",
     "loading": "Відкриваю замовлення...",
     "gone": "Такого замовлення немає",
     "toList": "До всіх замовлень",

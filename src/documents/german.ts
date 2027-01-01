@@ -1,9 +1,7 @@
-// The words and the number formats of an offer, in German as the client's samples have them (docs/integrations.md,
-// «Пропозиції»); the look and the final texts come with the design, step 8 of stage 10. Pure.
-import type { OfferClient, OfferSeller } from "./content.js";
+// The words and the number formats all the documents of an order share, in German as the client's samples have them
+// (docs/integrations.md, «Документи»); the look and the final texts come with the design, step 8 of stage 10. Pure.
+import type { Recipient, Seller } from "./parties.js";
 
-export const INTRO = "vielen Dank für Ihre Anfrage und Ihr Interesse an unseren Produkten. Gerne unterbreiten wir Ihnen folgendes freibleibendes Angebot:";
-export const CLOSING = ["Für Rückfragen oder Änderungswünsche stehen wir Ihnen gerne zur Verfügung.", "Wir freuen uns auf Ihren Auftrag."];
 export const REGARDS = "Mit freundlichen Grüßen";
 
 const MONEY = new Intl.NumberFormat("de-DE", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
@@ -20,31 +18,31 @@ export const dayText = (day: string): string => day.split("-").reverse().join(".
 const joined = (parts: (string | null)[], separator = " "): string => parts.filter(Boolean).join(separator);
 
 // "Herrn Max Muster": in the accusative, as an address has it
-function personLine({ salutation, firstName, lastName }: OfferClient): string {
+function personLine({ salutation, firstName, lastName }: Recipient): string {
   const name = joined([firstName, lastName]);
   if (!name) return "";
   return joined([salutation === "mr" ? "Herrn" : salutation === "ms" ? "Frau" : null, name]);
 }
 
-export function addressLines(client: OfferClient): string[] {
+export function addressLines(client: Recipient): string[] {
   const { companyName, street, postalCode, city, country } = client;
   return [companyName ?? "", personLine(client), street ?? "", joined([postalCode, city]), country ?? ""].filter(Boolean);
 }
 
 // By name only where it is known how the person is addressed
-export function greeting({ salutation, lastName }: OfferClient): string {
+export function greeting({ salutation, lastName }: Recipient): string {
   if (salutation === "mr" && lastName) return `Sehr geehrter Herr ${lastName},`;
   if (salutation === "ms" && lastName) return `Sehr geehrte Frau ${lastName},`;
   return "Sehr geehrte Damen und Herren,";
 }
 
 // The small line over the client's address, as in the window of an envelope
-export function senderLine({ name, street, postalCode, city }: OfferSeller): string {
+export function senderLine({ name, street, postalCode, city }: Seller): string {
   return joined([name, street, joined([postalCode, city])], " - ");
 }
 
 // The columns at the foot of each page, without what the settings do not have
-export function footerColumns(seller: OfferSeller): string[][] {
+export function footerColumns(seller: Seller): string[][] {
   const labelled = (label: string, value: string | null) => (value ? [`${label} ${value}`] : []);
   return [
     [seller.name ?? "", seller.street ?? "", joined([seller.postalCode, seller.city]), seller.country ?? ""].filter(Boolean),

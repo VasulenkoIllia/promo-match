@@ -1,32 +1,13 @@
 // What an offer says (docs/integrations.md, «Пропозиції»): made of the order as it is, kept with the offer and never read
 // from the order again. The PDF is drawn from this alone, and each field of it is named here one by one: a cost, a markup,
 // a purchase price or the supplier's name has no field to come in by. Pure.
+import { type MissingParty, missingParties, type Recipient, type Seller } from "../documents/parties.js";
 import type { OrderCard, OrderItem, OrderQuantity } from "../orders/card.js";
 import { orderSums } from "../orders/pricing.js";
 import { Prisma } from "../generated/prisma/client.js";
-import type { ClientKind, Salutation } from "../generated/prisma/enums.js";
 import type { OfferText } from "./request.js";
 
 const CENT_PLACES = 2;
-
-// As document_settings has them
-export const SELLER_FIELDS = [
-  "name", "owner", "street", "postalCode", "city", "country", "phone", "email", "website", "vatId", "taxNumber", "bankName", "iban", "bic",
-] as const;
-export type OfferSeller = Record<(typeof SELLER_FIELDS)[number], string | null>;
-
-// Whom it is made out to: the client's phone, email and site are not printed, so they are not kept
-export interface OfferClient {
-  kind: ClientKind;
-  salutation: Salutation | null;
-  companyName: string | null;
-  firstName: string | null;
-  lastName: string | null;
-  street: string | null;
-  postalCode: string | null;
-  city: string | null;
-  country: string | null;
-}
 
 // Money as text with a point, in EUR
 export interface OfferPrice {
@@ -52,10 +33,10 @@ export interface OfferProduct {
 }
 
 export interface OfferContent {
-  seller: OfferSeller;
+  seller: Seller;
   // «Ihr Ansprechpartner»
   manager: string;
-  client: OfferClient;
+  client: Recipient;
   vatPercent: string;
   productionTime: string | null;
   products: OfferProduct[];
@@ -100,14 +81,13 @@ export function shownTexts(texts: ItemTexts, changed: ItemTexts | null): ItemTex
 }
 
 // What an offer cannot go out without
-export type Missing = "no-items" | "no-price" | "no-seller" | "no-manager";
+export type Missing = "no-items" | "no-price" | MissingParty;
 
-export function missingOf(order: Pick<OrderCard, "items">, seller: Pick<OfferSeller, "name">, manager: string | null): Missing[] {
+export function missingOf(order: Pick<OrderCard, "items">, seller: Pick<Seller, "name">, manager: string | null): Missing[] {
   return [
     ...(order.items.length ? [] : ["no-items" as const]),
     ...(order.items.some((item) => item.quantities.some((quantity) => quantity.total === null)) ? ["no-price" as const] : []),
-    ...(seller.name === null ? ["no-seller" as const] : []),
-    ...(manager === null ? ["no-manager" as const] : []),
+    ...missingParties(seller, manager),
   ];
 }
 
@@ -127,7 +107,7 @@ function productOf(item: OrderItem, { title, description, features, printNote, l
   };
 }
 
-function clientOf({ kind, salutation, companyName, firstName, lastName, street, postalCode, city, country }: OrderCard["client"]): OfferClient {
+function clientOf({ kind, salutation, companyName, firstName, lastName, street, postalCode, city, country }: OrderCard["client"]): Recipient {
   return { kind, salutation, companyName, firstName, lastName, street, postalCode, city, country };
 }
 
@@ -135,7 +115,7 @@ export interface OfferParts {
   order: OrderCard;
   // By the id of the order's product
   texts: Map<number, ItemTexts>;
-  seller: OfferSeller;
+  seller: Seller;
   manager: string;
   productionTime: string | null;
 }

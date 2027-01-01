@@ -1,6 +1,4 @@
 import { describe, expect, it } from "vitest";
-import { addressLines, footerColumns, greeting } from "./german.js";
-import { CLIENT, SELLER } from "./offer-fixture.js";
 import { dayAfter, parseTerms, parseTextChange, today } from "./request.js";
 
 const VERSION = "2026-12-31T11:00:00.000Z";
@@ -33,17 +31,5 @@ describe("parseTextChange", () => {
     // As a browser opens it: broken in the client's PDF as typed
     expect(parseTextChange({ link: "https:example.test/ta\nsse" })).toEqual({ link: "https://example.test/tasse" });
     expect(() => parseTextChange({ link: `https://example.test/${"ö".repeat(200)}` })).toThrow("link: too long");
-  });
-});
-
-describe("the German of an offer", () => {
-  it("greets by name only a person whose address is known", () => {
-    expect(greeting({ ...CLIENT, salutation: "ms", lastName: "Muster" })).toBe("Sehr geehrte Frau Muster,");
-    expect(greeting({ ...CLIENT, salutation: null })).toBe("Sehr geehrte Damen und Herren,");
-    expect(greeting({ ...CLIENT, lastName: null })).toBe("Sehr geehrte Damen und Herren,");
-  });
-  it("leaves out what the client and the settings do not have", () => {
-    expect(addressLines({ ...CLIENT, kind: "person", companyName: null, salutation: null, street: null, city: null, postalCode: null })).toEqual(["Max Muster", "Deutschland"]);
-    expect(footerColumns({ ...SELLER, phone: null, bankName: null, iban: null, bic: null })).toMatchObject([{}, ["E-Mail info@example.test", "Web example.test"], {}, []]);
   });
 });

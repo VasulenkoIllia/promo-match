@@ -79,6 +79,13 @@ describe("sumOf", () => {
 describe("orderSummary", () => {
   it("names the first three products and counts them all", () => {
     const items = ["A", "B", "C", "D"].map((name) => itemRow([quantityRow(1)], { name }));
-    expect(orderSummary(orderRow(items))).toMatchObject({ id: 12, products: ["A", "B", "C"], productsTotal: 4, sum: null, noSum: "no-price" });
+    expect(orderSummary({ ...orderRow(items), approval: null, confirmations: [] })).toMatchObject({
+      id: 12, products: ["A", "B", "C"], productsTotal: 4, sum: null, noSum: "no-price", approvedOffer: null, confirmation: null,
+    });
+  });
+
+  it("names the offer approved and the confirmation that holds", () => {
+    const row = { ...orderRow([]), approval: { offer: { number: "AN-1001" } }, confirmations: [{ number: "AB-1002" }] };
+    expect(orderSummary(row)).toMatchObject({ approvedOffer: "AN-1001", confirmation: "AB-1002" });
   });
 });

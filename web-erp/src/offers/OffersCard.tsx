@@ -8,7 +8,7 @@ import { dayText, useWords } from "@/core/words";
 import { ErrorNote } from "@/app/ErrorNote";
 import type { Loaded } from "@/app/use-load";
 
-function OfferLine({ offer: { id, number, issuedOn, validUntil, gross } }: { offer: OfferHead }) {
+function OfferLine({ offer: { id, number, issuedOn, validUntil, gross }, children }: { offer: OfferHead; children?: ReactNode }) {
   const words = useWords();
   const { t } = words;
   return (
@@ -21,18 +21,21 @@ function OfferLine({ offer: { id, number, issuedOn, validUntil, gross } }: { off
         <p className="text-muted-foreground">{t("offers.list.dates", { issued: dayText(words, issuedOn), until: dayText(words, validUntil) })}</p>
       </div>
       <p className="tabular-nums">{gross === null ? t("offers.list.noSum") : t("offers.list.gross", { sum: moneyText(words, gross) })}</p>
+      {children}
     </li>
   );
 }
 
 interface OffersCardProps {
   loaded: Loaded<{ offers: OfferHead[] }>;
+  // Under each offer: its approval, where the page has it
+  approvalOf?: (offer: OfferHead) => ReactNode;
   // Under the list: how to make the next one, where the page itself does not
   children?: ReactNode;
 }
 
 // The offers given for an order, the newest first, each as the PDF the client has
-export function OffersCard({ loaded: { state, reload }, children }: OffersCardProps) {
+export function OffersCard({ loaded: { state, reload }, approvalOf, children }: OffersCardProps) {
   const { t } = useWords();
   return (
     <Card>
@@ -46,7 +49,9 @@ export function OffersCard({ loaded: { state, reload }, children }: OffersCardPr
         ) : null}
         {state.kind === "ok" && !state.value.offers.length ? <p className="text-muted-foreground">{t("offers.list.empty")}</p> : null}
         {state.kind === "ok" && state.value.offers.length ? (
-          <ul className="divide-y" aria-label={t("offers.list.title")}>{state.value.offers.map((offer) => <OfferLine key={offer.id} offer={offer} />)}</ul>
+          <ul className="divide-y" aria-label={t("offers.list.title")}>
+            {state.value.offers.map((offer) => <OfferLine key={offer.id} offer={offer}>{approvalOf?.(offer)}</OfferLine>)}
+          </ul>
         ) : null}
         {children}
       </CardContent>

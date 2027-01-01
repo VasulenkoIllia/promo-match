@@ -12,9 +12,9 @@
 // A change answers with the draft after it. 400 for a body it cannot take, 404 for what is not there, 409 for an order that
 // gives no offer as it is, its text starting with the reason (src/offers/errors.ts). Behind the login, registered in the
 // signed-in scope of src/app.ts. The log has ids, numbers and field names, never a text, a price or a client.
-import type { FastifyInstance, FastifyReply, FastifyRequest } from "fastify";
-import { RateLimiter } from "../auth/rate-limit.js";
+import type { FastifyInstance, FastifyReply } from "fastify";
 import { signedInUser } from "../auth/routes.js";
+import { pdfLimit, pdfReply } from "../documents/pdf-reply.js";
 import { OrderNotFound } from "../orders/errors.js";
 import { type OrderItemParams, orderItemParamsSchema, type OrderParams, orderParamsSchema } from "../orders/request.js";
 import { OfferConflict, OfferInputError, OfferNotFound } from "./errors.js";
@@ -31,9 +31,6 @@ const ITEM = `${DRAFT}/items/:itemId`;
 const OFFERS = "/api/orders/:orderId/offers";
 const CREATED = 201;
 const OK = 200;
-// Of one user, previews and offers together: each holds its photos in the memory of the only copy of the app
-const PDFS_PER_MINUTE = 20;
-const MINUTE_MS = 60_000;
 
 function sendFailure(reply: FastifyReply, error: unknown): FastifyReply {
   if (error instanceof OfferInputError) return reply.code(400).send({ error: error.message });
@@ -49,11 +46,6 @@ async function answer(reply: FastifyReply, work: () => Promise<object>, status =
     return sendFailure(reply, error);
   }
 }
-
-// inline: the browser shows it, and saves it under its number. A prefix may have a slash, which no file name has
-const pdfReply = (reply: FastifyReply, name: string, pdf: Buffer): FastifyReply => reply
-  .header("content-type", "application/pdf").header("x-content-type-options", "nosniff")
-  .header("content-disposition", `inline; filename="${name.replaceAll("/", "-")}.pdf"`).send(pdf);
 
 function registerItemRoutes(app: FastifyInstance, service: OffersService): void {
   app.patch<{ Params: OrderItemParams; Body: TextChange }>(ITEM, {
@@ -96,14 +88,7 @@ function registerItemRoutes(app: FastifyInstance, service: OffersService): void 
 }
 
 export function registerOfferRoutes(app: FastifyInstance, service: OffersService): void {
-  const limiter = new RateLimiter(PDFS_PER_MINUTE, MINUTE_MS);
-  const onRequest = async (request: FastifyRequest, reply: FastifyReply): Promise<void> => {
-    const userId = signedInUser(request).id;
-    const waitSeconds = limiter.take(String(userId));
-    if (waitSeconds === null) return;
-    request.log.warn({ userId, waitSeconds }, "offer refused: too many PDFs in a minute");
-    await reply.code(429).header("retry-after", waitSeconds).send({ error: "too many PDFs in a minute" });
-  };
+  const onRequest = pdfLimit();
 
   app.get<{ Params: OrderParams }>(DRAFT, {
     schema: { params: orderParamsSchema },

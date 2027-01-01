@@ -23,10 +23,13 @@
       "products": "Products",
       "sum": "Total with VAT",
       "status": "Status",
+      "documents": "Documents",
       "created": "Created"
     },
     "numberIs": "Order {{number}}",
     "moreProducts": "and {{formatted}} more",
+    "approvedOffer": "{{number}} approved",
+    "confirmation": "{{number}} confirmed",
     "loading": "Opening the order...",
     "gone": "There is no such order",
     "toList": "To all orders",

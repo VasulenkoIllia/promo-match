@@ -120,6 +120,9 @@ export type OrderSummary = OrderHead & OrderSum & {
   // The first few, by name
   products: string[];
   productsTotal: number;
+  // The numbers of the offer approved and of the confirmation that holds (src/confirmations/store.ts); null: none
+  approvedOffer: string | null;
+  confirmation: string | null;
 };
 
 const COST_PLACES = 4;
@@ -191,9 +194,16 @@ export function orderCard(order: OrderRow): OrderCard {
 
 const SHOWN_PRODUCTS = 3;
 
-export function orderSummary(order: Omit<OrderRow, "updatedAt">): OrderSummary {
+export interface SummaryRow extends Omit<OrderRow, "updatedAt"> {
+  approval: { offer: { number: string } } | null;
+  // The newest one alone
+  confirmations: { number: string }[];
+}
+
+export function orderSummary(order: SummaryRow): OrderSummary {
   return {
     id: order.id, status: order.status, createdAt: order.createdAt.toISOString(), client: order.client,
-    products: order.items.slice(0, SHOWN_PRODUCTS).map((item) => item.name), productsTotal: order.items.length, ...sumOf(order),
+    products: order.items.slice(0, SHOWN_PRODUCTS).map((item) => item.name), productsTotal: order.items.length,
+    approvedOffer: order.approval?.offer.number ?? null, confirmation: order.confirmations[0]?.number ?? null, ...sumOf(order),
   };
 }

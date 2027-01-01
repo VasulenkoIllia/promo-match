@@ -27,7 +27,9 @@ export async function takeNumber(tx: Prisma.TransactionClient, kind: NumberedKin
 }
 
 // Where the numbers of a kind are kept: each kind of document adds its own table here with its step of stage 10
-const NUMBERED_TABLES: Partial<Record<NumberedKind, Prisma.Sql>> = { client: Prisma.sql`client`, offer: Prisma.sql`offer` };
+const NUMBERED_TABLES: Partial<Record<NumberedKind, Prisma.Sql>> = {
+  client: Prisma.sql`client`, offer: Prisma.sql`offer`, order_confirmation: Prisma.sql`order_confirmation`,
+};
 
 // The highest number already given with this prefix; null: none
 async function highestGiven(tx: Prisma.TransactionClient, kind: NumberedKind, prefix: string): Promise<number | null> {

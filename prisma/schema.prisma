@@ -1246,9 +1246,11 @@ model ClientOrder {
   // The order, its products or their prices last changed
   updatedAt  DateTime          @default(now()) @updatedAt @map("updated_at") @db.Timestamptz
 
-  client Client            @relation(fields: [clientId], references: [id], onDelete: Restrict)
-  items  ClientOrderItem[]
-  offers Offer[]
+  client        Client              @relation(fields: [clientId], references: [id], onDelete: Restrict)
+  items         ClientOrderItem[]
+  offers        Offer[]
+  approval      OfferApproval?
+  confirmations OrderConfirmation[]
 
   @@index([clientId])
   @@map("client_order")
@@ -1379,8 +1381,53 @@ model Offer {
   pdf        Bytes
   createdAt  DateTime @default(now()) @map("created_at") @db.Timestamptz
 
-  order ClientOrder @relation(fields: [orderId], references: [id], onDelete: Restrict)
+  order         ClientOrder         @relation(fields: [orderId], references: [id], onDelete: Restrict)
+  approval      OfferApproval?
+  confirmations OrderConfirmation[]
 
   @@index([orderId])
   @@map("offer")
+}
+
+// The offer of an order its client has agreed to, and how many of each product: the documents after the offer are made of
+// it, whatever becomes of the order (stage 10, step 4, docs/integrations.md, «Підтвердження»; owner's decisions
+// 2027-01-01). One an order, another takes its place; that the offer is of this order the app checks.
+// CHECK of migration order_confirmations, which Prisma does not model: how many quantities, and their bounds.
+model OfferApproval {
+  orderId    Int      @id @map("order_id")
+  offerId    Int      @unique @map("offer_id")
+  // One of those offered for each product of the offer's content, in its order
+  quantities Int[]
+  // The choice last changed, or a confirmation given of it
+  updatedAt  DateTime @default(now()) @updatedAt @map("updated_at") @db.Timestamptz
+
+  order ClientOrder @relation(fields: [orderId], references: [id], onDelete: Restrict)
+  offer Offer       @relation(fields: [offerId], references: [id], onDelete: Restrict)
+
+  @@map("offer_approval")
+}
+
+// A confirmation of an order («Auftragsbestätigung») given to a client: never changed, never deleted, as an offer. Another
+// with a number of its own replaces it (owner's decision 2027-01-01): the newest of an order is the one that holds.
+// CHECK constraints of migration order_confirmations, which Prisma does not model: the number and the size of the PDF.
+model OrderConfirmation {
+  id        Int      @id @default(autoincrement())
+  orderId   Int      @map("order_id")
+  // The one it was made of
+  offerId   Int      @map("offer_id")
+  // From numbering, in the transaction that writes this row
+  number    String   @unique
+  issuedOn  DateTime @map("issued_on") @db.Date
+  // ConfirmationContent of src/confirmations/content.ts: every text and price the PDF has, the client's name and address
+  // among them. Never a cost, a markup or a purchase price.
+  content   Json
+  pdf       Bytes
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz
+
+  order ClientOrder @relation(fields: [orderId], references: [id], onDelete: Restrict)
+  offer Offer       @relation(fields: [offerId], references: [id], onDelete: Restrict)
+
+  @@index([orderId])
+  @@index([offerId])
+  @@map("order_confirmation")
 }

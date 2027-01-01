@@ -1,0 +1,89 @@
+{
+  "confirmations": {
+    "title": "Confirmation for order {{number}}",
+    "loading": "Preparing the confirmation...",
+    "toOrder": "To the order",
+    "missingTitle": "What the confirmation still needs",
+    "notApproved": "No offer is approved yet",
+    "notApprovedHint": "Approve an offer on the order's page. The confirmation is made of it.",
+    "approval": {
+      "approved": "Approved",
+      "quantities": "Quantities: {{list}}",
+      "approve": "Approve",
+      "approveOf": "Approve {{number}}",
+      "change": "Change the quantities",
+      "changeOf": "Change the quantities in {{number}}",
+      "withdraw": "Withdraw the approval",
+      "withdrawOf": "Withdraw the approval of {{number}}",
+      "withdrawn": "Approval withdrawn.",
+      "title": "Approve {{number}}?",
+      "text": "The confirmation, the delivery note and the invoices are made of the approved offer.",
+      "replaces": "{{number}} is approved now, this offer takes its place.",
+      "confirmed": "Confirmation {{number}} is already issued. After the change issue a new one, the old one will be marked \"Replaced\".",
+      "loading": "Reading the offer...",
+      "choose": "Choose a quantity",
+      "chooseIssue": "Choose how many the client ordered.",
+      "option": "{{pieces}} pcs at {{price}}, {{total}} in all",
+      "optionDiscount": "{{pieces}} pcs at {{price}}, discount {{percent}}, {{total}} in all",
+      "net": "Prices without VAT.",
+      "withVat": "Prices with VAT.",
+      "cancel": "Cancel",
+      "saving": "Approving...",
+      "done": "{{number}} approved.",
+      "noteTitle": "{{number}} is approved",
+      "note": "The documents are made of this offer, changes in the order do not reach them. To bring changes into the documents, issue a new offer and approve it."
+    },
+    "what": {
+      "title": "What you confirm",
+      "from": "By offer {{number}}, with its details.",
+      "client": "Client",
+      "products": "Products",
+      "line": "{{pieces}} pcs at {{price}}",
+      "discount": "discount {{percent}}: {{sum}}",
+      "print": "Print: {{note}}"
+    },
+    "terms": {
+      "title": "Delivery and preview",
+      "deliveryTime": "Delivery time",
+      "deliveryTimeHint": "In German, for example: 10 Arbeitstage or 15.02.2027. An empty field is left out of the confirmation.",
+      "deliveryAddress": "Delivery address",
+      "deliveryAddressHint": "Only if it differs from the client's address. Each part on a new line, at most {{max, number}} lines.",
+      "comment": "Comment",
+      "commentHint": "The client sees this text under the products, so write it in German. An empty field is left out of the confirmation.",
+      "manager": "Contact person: {{name}}.",
+      "give": "Issue the confirmation",
+      "giveTitle": "Issue the confirmation?",
+      "giveText": "It gets a number and cannot be changed any more. To correct something, issue a new one.",
+      "giveReplaces": "{{number}} will be marked \"Replaced\". The new confirmation gets a number of its own and cannot be changed any more.",
+      "given": "{{number}} issued."
+    },
+    "list": {
+      "title": "Issued confirmations",
+      "loading": "Reading the confirmations...",
+      "empty": "No confirmations yet.",
+      "needsApproval": "Approve an offer first.",
+      "prepare": "Prepare a confirmation",
+      "open": "{{number}}, open the PDF",
+      "dates": "of {{issued}}, by offer {{offer}}",
+      "gross": "{{sum}} with VAT",
+      "replaced": "Replaced",
+      "outdated": "The latest confirmation does not match what is approved now. Issue a new one."
+    },
+    "invalid": {
+      "deliveryAddress": "The address is too long: at most {{max, number}} lines."
+    },
+    "conflicts": {
+      "not-approved": "No offer is approved yet, or the approval was withdrawn. Open the order and approve one.",
+      "confirmed": "A confirmation is already issued, so the approval cannot be withdrawn. You can approve another offer.",
+      "missing": "The confirmation still needs something. The list is at the top of the page.",
+      "changed": "The approval has changed meanwhile, or a confirmation was issued. This is how it is now. Check it and try again."
+    },
+    "errors": {
+      "400": "Not saved. Check the fields and try again.",
+      "403": "The server did not take the request from this page. Reload it and try again.",
+      "404": "This order or offer is no longer there.",
+      "409": "The order has changed meanwhile. Check it and try again.",
+      "429": "Too many PDFs in a row. Try again in a minute."
+    }
+  }
+}

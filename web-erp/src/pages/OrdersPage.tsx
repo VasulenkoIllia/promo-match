@@ -56,6 +56,15 @@ function useColumns(): DataTableColumn<OrderSummary>[] {
         id: "status", header: t("orders.columns.status"), minWidth: 8,
         cell: ({ status }) => <StatusBadge status={{ id: status, label: t(`orders.statuses.${status}`), tone: STATUS_TONES[status] }} />,
       },
+      {
+        id: "documents", header: t("orders.columns.documents"), minWidth: 12, overflow: "wrap",
+        cell: ({ approvedOffer, confirmation }) => (
+          <span className="break-words whitespace-pre-line">
+            {[approvedOffer === null ? "" : t("orders.approvedOffer", { number: approvedOffer }),
+              confirmation === null ? "" : t("orders.confirmation", { number: confirmation })].filter(Boolean).join("\n")}
+          </span>
+        ),
+      },
       { id: "created", header: t("orders.columns.created"), minWidth: 8, overflow: "wrap", cell: (order) => format.date(order.createdAt, "date") },
     ];
   }, [words]);

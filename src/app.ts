@@ -16,6 +16,8 @@ import { registerAdminCompetitorSettingsRoutes, registerCompetitorSettingsRoutes
 import type { CompetitorSettingsService } from "./competitors/settings-service.js";
 import type { PriceOrdersService } from "./competitors/price-orders.js";
 import { registerPriceRoutes } from "./competitors/price-routes.js";
+import { registerConfirmationRoutes } from "./confirmations/routes.js";
+import type { ConfirmationsService } from "./confirmations/store.js";
 import type { CostLedger } from "./costs/ledger.js";
 import { registerCostRoutes } from "./costs/routes.js";
 import type { CostsService } from "./costs/store.js";
@@ -100,6 +102,9 @@ export interface AppOptions {
   orders?: OrdersService;
   // The offers of an order (/api/orders/:orderId/offer, /api/offers), for every signed-in role; unset, the app has none
   offers?: OffersService;
+  // The offer approved and the confirmations of an order (/api/orders/:orderId/approval, /api/confirmations), for every
+  // signed-in role; unset, the app has none
+  confirmations?: ConfirmationsService;
   // The user's own name and photo for the documents (/api/profile); unset, the app has none
   profile?: ProfileService;
   // Our details, the defaults and the numbers of the documents (/api/admin/document-settings); unset, the app has none
@@ -225,7 +230,7 @@ export function buildApp(options: AppOptions = {}): FastifyInstance {
   const {
     auth, users, search, searchSettings, ownProducts, priceComparisons, priceCollections, grades, suppliers, supplierSettings, catalog, supplierPhotos,
     archivePhotos, imageServerPhotos, photoStoreDir, costs, competitorPrices, onlineDiscounts, competitorSettings,
-    clients, orders, offers, profile, documentSettings,
+    clients, orders, offers, confirmations, profile, documentSettings,
   } = options;
   if (auth) {
     app.decorateRequest("user", null);
@@ -257,6 +262,7 @@ export function buildApp(options: AppOptions = {}): FastifyInstance {
       if (clients) registerClientRoutes(signedIn, clients);
       if (orders) registerOrderRoutes(signedIn, orders);
       if (offers) registerOfferRoutes(signedIn, offers);
+      if (confirmations) registerConfirmationRoutes(signedIn, confirmations);
       if (profile) registerProfileRoutes(signedIn, profile);
       if (supplierPhotos) registerPhotoRoutes(signedIn, supplierPhotos);
       if (archivePhotos) registerPhotoRoutes(signedIn, archivePhotos, ARCHIVE_PHOTO_PATH, "macma");

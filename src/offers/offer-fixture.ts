@@ -1,7 +1,8 @@
 // An order with a cost, a markup and a supplier told apart from everything an offer may say, for the tests
+import type { Seller } from "../documents/parties.js";
 import { Prisma } from "../generated/prisma/client.js";
 import { orderCard, type OrderRow, type QuantityRow } from "../orders/card.js";
-import { defaultTexts, type ItemTexts, offerContent, type OfferSeller } from "./content.js";
+import { defaultTexts, type ItemTexts, offerContent } from "./content.js";
 
 const decimal = (value: string) => new Prisma.Decimal(value);
 
@@ -19,7 +20,7 @@ export const CLIENT: OrderRow["client"] = {
   postalCode: "12345", city: "Musterstadt", country: "Deutschland", phone: "+49 111", email: "max@example.test", website: "muster.test", isArchived: false,
 };
 
-export const SELLER: OfferSeller = {
+export const SELLER: Seller = {
   name: "Beispiel Werbung", owner: "Erika Beispiel", street: "Straße 1", postalCode: "12345", city: "Musterstadt", country: "Deutschland",
   phone: "+49 222", email: "info@example.test", website: "example.test", vatId: "DE000000000", taxNumber: "00/000", bankName: "Musterbank",
   iban: "DE89370400440532013000", bic: "COBADEFFXXX",

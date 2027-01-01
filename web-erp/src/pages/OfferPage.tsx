@@ -2,21 +2,19 @@ import { type RefObject, useCallback, useRef } from "react";
 import { Link, useParams } from "react-router";
 import { PageHeader } from "@/components/erp/page-header";
 import { LoadingFallback, PageState } from "@/components/erp/page-state";
-import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Button, buttonVariants } from "@/components/ui/button";
-import { STATUS_ICONS } from "@/lib/icons";
 import { hasUnsavedChanges } from "@/lib/page-reload";
 import { ApiError } from "@/core/api";
-import type { Missing, OfferDraft } from "@/core/offers-api";
+import type { OfferDraft } from "@/core/offers-api";
 import { offerErrorOf } from "@/core/offers-text";
 import { orderIdOf } from "@/core/orders-form";
 import { useWords } from "@/core/words";
 import { fetchOfferDraft, fetchOffers } from "@/app/api";
 import { ErrorNote } from "@/app/ErrorNote";
 import { usePageHeading } from "@/app/page-heading";
-import { useSignedInUser } from "@/app/session";
 import { offerPath, orderPath, PATHS } from "@/app/Shell";
 import { useLoad } from "@/app/use-load";
+import { MissingNote } from "@/documents/MissingNote";
 import { OfferItemCard } from "@/offers/OfferItemCard";
 import { OffersCard } from "@/offers/OffersCard";
 import { OfferTermsCard } from "@/offers/OfferTermsCard";
@@ -24,28 +22,6 @@ import { LeaveGuard } from "@/orders/LeaveGuard";
 import { useOrderChanges } from "@/orders/use-order-changes";
 
 const LINK = "relative touch-target text-sm text-primary underline-offset-4 hover:underline";
-
-function MissingNote({ orderId, missing }: { orderId: number; missing: Missing[] }) {
-  const { t } = useWords();
-  const { role } = useSignedInUser();
-  if (!missing.length) return null;
-  const Icon = STATUS_ICONS.warning;
-  const isOrders = missing.includes("no-items") || missing.includes("no-price");
-  return (
-    <Alert variant="warning">
-      <Icon aria-hidden />
-      <AlertTitle>{t("offers.missing.title")}</AlertTitle>
-      <AlertDescription>
-        <ul className="list-disc pl-4">{missing.map((each) => <li key={each}>{t(`offers.missing.${each}`)}</li>)}</ul>
-        <div className="mt-2 flex flex-wrap gap-x-4 gap-y-2 font-medium">
-          {isOrders ? <Link to={orderPath(orderId)}>{t("offers.missing.toOrder")}</Link> : null}
-          {missing.includes("no-seller") && role === "admin" ? <Link to={PATHS.documentSettings}>{t("offers.missing.toSettings")}</Link> : null}
-          {missing.includes("no-manager") ? <Link to={PATHS.account}>{t("offers.missing.toAccount")}</Link> : null}
-        </div>
-      </AlertDescription>
-    </Alert>
-  );
-}
 
 interface OfferProps {
   draft: OfferDraft;
@@ -79,7 +55,7 @@ function Offer({ draft, heading, onDraft, recheck }: OfferProps) {
     <div className="space-y-6">
       <PageHeader title={t("offers.title", { number: orderId })} headingRef={heading}
         description={<Link to={orderPath(orderId)} className={LINK}>{t("offers.toOrder")}</Link>} />
-      <MissingNote orderId={orderId} missing={missing} />
+      <MissingNote orderId={orderId} title={t("offers.missing.title")} missing={missing} />
       {items.length ? (
         <section aria-label={t("offers.products")} className="min-w-0 space-y-4">
           <h2 className="text-lg font-semibold">{t("offers.products")}</h2>

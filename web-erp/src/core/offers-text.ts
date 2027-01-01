@@ -9,10 +9,16 @@ const CONFLICTS = ["missing", "changed", "photos-full", "size"] as const;
 // The server's answer starts with the field, or with what stops the offer (src/offers/errors.ts)
 const REASON = /^([A-Za-z-]+): (.*)$/s;
 
+// Of any document of an order: the confirmations answer the same way
+export function failureReason(failure: ApiFailure): { status: number | null; reason: string; rest: string } {
+  if (failure.kind !== "status") return { status: null, reason: "", rest: "" };
+  const [, reason = "", rest = ""] = REASON.exec(failure.detail ?? "") ?? [];
+  return { status: failure.status, reason, rest };
+}
+
 export function offerErrorOf(error: unknown): ErrorText {
   return errorTextFor(error, (failure: ApiFailure) => {
-    const [, reason = "", rest = ""] = (failure.kind === "status" && REASON.exec(failure.detail ?? "")) || [];
-    const status = failure.kind === "status" ? failure.status : null;
+    const { status, reason, rest } = failureReason(failure);
     if (status === 409 && reason === "photo") return { message: ({ t }) => t("offers.conflicts.photo", { name: rest }), detail: null };
     if (status === 409 && isOneOf(CONFLICTS, reason)) return { message: ({ t }) => t(`offers.conflicts.${reason}`), detail: null };
     if (status === 400 && isOneOf(FIELDS, reason)) return { message: ({ t }) => t(`offers.invalid.${reason}`), detail: null };

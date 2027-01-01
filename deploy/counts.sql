@@ -37,6 +37,8 @@ select line from (
     ('offer', (select count(*) from offer)),
     ('offer_item_text', (select count(*) from offer_item_text)),
     ('offer_item_photo', (select count(*) from offer_item_photo)),
+    ('offer_approval', (select count(*) from offer_approval)),
+    ('order_confirmation', (select count(*) from order_confirmation)),
     ('result_grade', (select count(*) from result_grade)),
     ('search_journal', (select count(*) from search_journal)),
     ('search_settings', (select count(*) from search_settings)),

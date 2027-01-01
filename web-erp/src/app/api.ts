@@ -37,6 +37,11 @@ import {
   type PhotoChoice, previewOffer as previewOfferCall,
 } from "@/core/offers-api";
 import {
+  approveOffer as approveOfferCall, type ConfirmationTerms, fetchConfirmationDraft as fetchConfirmationDraftCall,
+  fetchConfirmations as fetchConfirmationsCall, fetchOfferChoices as fetchOfferChoicesCall, giveConfirmation as giveConfirmationCall,
+  previewConfirmation as previewConfirmationCall, withdrawApproval as withdrawApprovalCall,
+} from "@/core/confirmations-api";
+import {
   type DocumentSettingsChange, fetchDocumentSettings as fetchDocumentSettingsCall, saveDocumentSettings as saveDocumentSettingsCall,
 } from "@/core/document-settings-api";
 import {
@@ -265,6 +270,13 @@ export const addOfferPhoto = (orderId: number, itemId: number, image: string) =>
 export const previewOffer = (orderId: number, terms: OfferTerms) => guarded(() => previewOfferCall(orderId, terms));
 export const giveOffer = (orderId: number, terms: OfferTerms) => guarded(() => giveOfferCall(orderId, terms));
 export const fetchOffers = (orderId: number, signal: AbortSignal) => guarded(() => fetchOffersCall(orderId, signal));
+export const fetchOfferChoices = (offerId: number, signal: AbortSignal) => guarded(() => fetchOfferChoicesCall(offerId, signal));
+export const approveOffer = (orderId: number, offerId: number, quantities: number[]) => guarded(() => approveOfferCall(orderId, offerId, quantities));
+export const withdrawApproval = (orderId: number) => guarded(() => withdrawApprovalCall(orderId));
+export const fetchConfirmations = (orderId: number, signal: AbortSignal) => guarded(() => fetchConfirmationsCall(orderId, signal));
+export const fetchConfirmationDraft = (orderId: number, signal: AbortSignal) => guarded(() => fetchConfirmationDraftCall(orderId, signal));
+export const previewConfirmation = (orderId: number, terms: ConfirmationTerms) => guarded(() => previewConfirmationCall(orderId, terms));
+export const giveConfirmation = (orderId: number, terms: ConfirmationTerms) => guarded(() => giveConfirmationCall(orderId, terms));
 export const fetchProfile = (signal: AbortSignal) => guarded(() => fetchProfileCall(signal));
 export const saveProfileName = (name: string) => guarded(() => saveProfileNameCall(name));
 export const saveProfilePhoto = (image: string) => guarded(() => saveProfilePhotoCall(image));
