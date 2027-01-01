@@ -58,10 +58,12 @@ function useColumns(): DataTableColumn<OrderSummary>[] {
       },
       {
         id: "documents", header: t("orders.columns.documents"), minWidth: 12, overflow: "wrap",
-        cell: ({ approvedOffer, confirmation }) => (
+        cell: ({ approvedOffer, confirmation, deliveryNote, invoice }) => (
           <span className="break-words whitespace-pre-line">
             {[approvedOffer === null ? "" : t("orders.approvedOffer", { number: approvedOffer }),
-              confirmation === null ? "" : t("orders.confirmation", { number: confirmation })].filter(Boolean).join("\n")}
+              confirmation === null ? "" : t("orders.confirmation", { number: confirmation }),
+              deliveryNote === null ? "" : t("orders.deliveryNote", { number: deliveryNote }),
+              invoice === null ? "" : t("orders.invoice", { number: invoice.number, state: t(`invoices.states.${invoice.state}`) })].filter(Boolean).join("\n")}
           </span>
         ),
       },

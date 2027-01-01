@@ -22,9 +22,20 @@ export interface Recipient {
   country: string | null;
 }
 
-// What no document goes out without: our name, and that of the user who gives it
-export type MissingParty = "no-seller" | "no-manager";
+// What a document does not go out without. Every one: our name, and that of the user who gives it. An invoice: our address
+// and a tax number too, which the law asks of it (§ 14 UStG), and the IBAN its text sends the client to
+export type MissingParty = "no-seller" | "no-manager" | "no-address" | "no-tax-number" | "no-iban";
 
 export function missingParties(seller: Pick<Seller, "name">, manager: string | null): MissingParty[] {
   return [...(seller.name === null ? ["no-seller" as const] : []), ...(manager === null ? ["no-manager" as const] : [])];
+}
+
+export function missingForInvoice(seller: Seller, manager: string | null): MissingParty[] {
+  const { street, postalCode, city, vatId, taxNumber, iban } = seller;
+  return [
+    ...missingParties(seller, manager),
+    ...([street, postalCode, city].includes(null) ? ["no-address" as const] : []),
+    ...(vatId === null && taxNumber === null ? ["no-tax-number" as const] : []),
+    ...(iban === null ? ["no-iban" as const] : []),
+  ];
 }

@@ -16,13 +16,16 @@ import { ORDER_STATUSES, type OrderCard } from "@/core/orders-api";
 import { MAX_ORDER_ITEMS, orderIdOf } from "@/core/orders-form";
 import { orderErrorOf, percentText } from "@/core/orders-text";
 import { useWords } from "@/core/words";
-import { changeOrder, fetchConfirmations, fetchOffers, fetchOrder } from "@/app/api";
+import { changeOrder, fetchConfirmations, fetchDeliveryNotes, fetchInvoices, fetchOffers, fetchOrder } from "@/app/api";
 import { ErrorNote } from "@/app/ErrorNote";
 import { usePageHeading } from "@/app/page-heading";
-import { confirmationPath, offerPath, PATHS } from "@/app/Shell";
+import { confirmationPath, deliveryNotePath, invoicePath, offerPath, PATHS } from "@/app/Shell";
 import { type Loaded, useLoad } from "@/app/use-load";
 import { ConfirmationsCard } from "@/confirmations/ConfirmationsCard";
 import { OfferApproval } from "@/confirmations/OfferApproval";
+import { DeliveryNotesCard } from "@/delivery-notes/DeliveryNotesCard";
+import { OrderGone } from "@/documents/DraftLoader";
+import { InvoicesCard } from "@/invoices/InvoicesCard";
 import { OffersCard } from "@/offers/OffersCard";
 import { AddProduct } from "@/orders/AddProduct";
 import { ClientPicker } from "@/orders/ClientPicker";
@@ -102,11 +105,15 @@ function ApprovedNote({ number }: { number: string }) {
   );
 }
 
-// The offers given, with the one approved, and the confirmations made of it
+// The offers given, with the one approved, and the documents made of it, in the order they are given
 function OrderDocuments({ orderId, confirmed }: { orderId: number; confirmed: Loaded<OrderConfirmations> }) {
   const { t } = useWords();
   const offers = useLoad(useCallback((signal: AbortSignal) => fetchOffers(orderId, signal), [orderId]));
+  const deliveryNotes = useLoad(useCallback((signal: AbortSignal) => fetchDeliveryNotes(orderId, signal), [orderId]));
+  const invoices = useLoad(useCallback((signal: AbortSignal) => fetchInvoices(orderId, signal), [orderId]));
   const { state, replace, recheck } = confirmed;
+  const { refresh: refreshNotes } = deliveryNotes;
+  const { refresh: refreshInvoices } = invoices;
   const section = useRef<HTMLElement>(null);
   const run = useCallback<RunChange<OrderConfirmations>>(async (change) => {
     try {
@@ -115,8 +122,12 @@ function OrderDocuments({ orderId, confirmed }: { orderId: number; confirmed: Lo
       // It may have been done with only the answer lost
       void recheck();
       throw error;
+    } finally {
+      // Which of them may be given next, and whether the last ones still hold, follows what is approved
+      void refreshNotes();
+      void refreshInvoices();
     }
-  }, [replace, recheck]);
+  }, [replace, recheck, refreshNotes, refreshInvoices]);
   return (
     <section ref={section} tabIndex={-1} aria-label={t("orders.columns.documents")} className="min-w-0 space-y-6 outline-none">
       <OffersCard loaded={offers} approvalOf={(offer) => (state.kind === "ok"
@@ -126,6 +137,12 @@ function OrderDocuments({ orderId, confirmed }: { orderId: number; confirmed: Lo
       <ConfirmationsCard loaded={confirmed}>
         <Link to={confirmationPath(orderId)} className={buttonVariants({ variant: "outline" })}>{t("confirmations.list.prepare")}</Link>
       </ConfirmationsCard>
+      <DeliveryNotesCard loaded={deliveryNotes}>
+        <Link to={deliveryNotePath(orderId)} className={buttonVariants({ variant: "outline" })}>{t("deliveryNotes.list.prepare")}</Link>
+      </DeliveryNotesCard>
+      <InvoicesCard loaded={invoices}>
+        <Link to={invoicePath(orderId)} className={buttonVariants({ variant: "outline" })}>{t("invoices.list.prepare")}</Link>
+      </InvoicesCard>
     </section>
   );
 }
@@ -187,14 +204,6 @@ function Order({ order, heading, onOrder, onFailed }: OrderProps) {
   );
 }
 
-function Gone() {
-  const { t } = useWords();
-  return (
-    <PageState kind="not-found" headingLevel={1} title={t("orders.gone")}
-      action={<Link to={PATHS.orders} className={buttonVariants()}>{t("orders.toList")}</Link>} />
-  );
-}
-
 function OrderLoader({ id }: { id: number }) {
   const { t } = useWords();
   const load = useCallback((signal: AbortSignal) => fetchOrder(id, signal), [id]);
@@ -203,7 +212,7 @@ function OrderLoader({ id }: { id: number }) {
   const heading = usePageHeading(state.kind !== "loading");
   if (state.kind === "loading") return <LoadingFallback className="py-12" label={t("orders.loading")} />;
   if (state.kind === "error") {
-    return isGone(state.error) ? <Gone /> : (
+    return isGone(state.error) ? <OrderGone /> : (
       <ErrorNote error={orderErrorOf(state.error)}>
         <Button variant="outline" size="sm" onClick={reload}>{t("common.retry")}</Button>
       </ErrorNote>
@@ -216,5 +225,5 @@ function OrderLoader({ id }: { id: number }) {
 // the sum. Every number is computed by the server
 export function OrderPage() {
   const id = orderIdOf(useParams().orderId);
-  return id === null ? <Gone /> : <OrderLoader key={id} id={id} />;
+  return id === null ? <OrderGone /> : <OrderLoader key={id} id={id} />;
 }

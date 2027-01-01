@@ -1,9 +1,9 @@
 import { describe, expect, it } from "vitest";
+import { type DocumentConflict, DocumentInputError, DocumentNotFound } from "../documents/errors.js";
 import { Prisma, type PrismaClient } from "../generated/prisma/client.js";
 import { OrderNotFound } from "../orders/errors.js";
 import { CLIENT, contentOf, orderRow, quantity, SECRETS, SELLER } from "../offers/offer-fixture.js";
 import type { ConfirmationContent } from "./content.js";
-import { type ConfirmationConflict, ConfirmationInputError, ConfirmationNotFound } from "./errors.js";
 import type { DeliveryTerms } from "./request.js";
 import { createConfirmationsService } from "./store.js";
 
@@ -93,7 +93,7 @@ function fake({ sellerName = SELLER.name, managerName = "Erika Beispiel" }: Opti
   return { state, service: createConfirmationsService(db as unknown as PrismaClient) };
 }
 
-const conflict = (reason: string) => expect.objectContaining({ name: "ConfirmationConflict", reason }) as ConfirmationConflict;
+const conflict = (reason: string) => expect.objectContaining({ name: "DocumentConflict", reason }) as DocumentConflict;
 
 describe("approve", () => {
   it("takes one offer of the order with a quantity of each product, in place of the one before", async () => {
@@ -107,9 +107,9 @@ describe("approve", () => {
 
   it("refuses a quantity not offered, another order's offer and an order that is not there", async () => {
     const { service, state } = fake();
-    await expect(service.approve(12, { offerId: 1, quantities: [300] })).rejects.toThrow(ConfirmationInputError);
-    await expect(service.approve(12, { offerId: 1, quantities: [100, 250] })).rejects.toThrow(ConfirmationInputError);
-    await expect(service.approve(12, { offerId: 3, quantities: [100] })).rejects.toThrow(ConfirmationNotFound);
+    await expect(service.approve(12, { offerId: 1, quantities: [300] })).rejects.toThrow(DocumentInputError);
+    await expect(service.approve(12, { offerId: 1, quantities: [100, 250] })).rejects.toThrow(DocumentInputError);
+    await expect(service.approve(12, { offerId: 3, quantities: [100] })).rejects.toThrow(DocumentNotFound);
     await expect(service.approve(14, { offerId: 1, quantities: [100] })).rejects.toThrow(OrderNotFound);
     expect(state.approval).toBeNull();
   });
@@ -183,12 +183,12 @@ describe("a confirmation given", () => {
     const { service } = fake();
     await service.approve(12, { offerId: 1, quantities: [100] });
     await service.issue(12, TERMS, (await service.draft(12, 1)).version, 1);
-    expect((await service.confirmations(12)).isOutdated).toBe(false);
+    expect((await service.given(12)).isOutdated).toBe(false);
     // Another quantity of the same offer as much as another offer
     expect((await service.approve(12, { offerId: 1, quantities: [250] })).isOutdated).toBe(true);
     expect((await service.approve(12, { offerId: 2, quantities: [250] })).isOutdated).toBe(true);
     await service.issue(12, TERMS, (await service.draft(12, 1)).version, 1);
-    const { confirmations, isOutdated } = await service.confirmations(12);
+    const { confirmations, isOutdated } = await service.given(12);
     expect(confirmations).toMatchObject([
       { number: "AB-1001", offerNumber: "AN-1001", isReplaced: false }, { number: "AB-1000", offerNumber: "AN-1000", isReplaced: true },
     ]);
@@ -224,6 +224,6 @@ describe("choices", () => {
       title: "Tasse", features: expect.stringContaining("Farbe: weiß") as string, printNote: null, discountPercent: "3.00",
       prices: [{ quantity: 100, unitPrice: "2.00", total: "194.00" }, { quantity: 250, unitPrice: "1.80", total: "436.50" }],
     }] });
-    await expect(service.choices(9)).rejects.toThrow(ConfirmationNotFound);
+    await expect(service.choices(9)).rejects.toThrow(DocumentNotFound);
   });
 });

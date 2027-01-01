@@ -42,6 +42,14 @@ import {
   previewConfirmation as previewConfirmationCall, withdrawApproval as withdrawApprovalCall,
 } from "@/core/confirmations-api";
 import {
+  type DeliveryNoteTerms, fetchDeliveryNoteDraft as fetchDeliveryNoteDraftCall, fetchDeliveryNotes as fetchDeliveryNotesCall,
+  giveDeliveryNote as giveDeliveryNoteCall, previewDeliveryNote as previewDeliveryNoteCall,
+} from "@/core/delivery-notes-api";
+import {
+  addPayment as addPaymentCall, changePayment as changePaymentCall, fetchInvoiceDraft as fetchInvoiceDraftCall, fetchInvoices as fetchInvoicesCall,
+  giveInvoice as giveInvoiceCall, type InvoiceTerms, type Payment, type PaymentFields, previewInvoice as previewInvoiceCall, removePayment as removePaymentCall,
+} from "@/core/invoices-api";
+import {
   type DocumentSettingsChange, fetchDocumentSettings as fetchDocumentSettingsCall, saveDocumentSettings as saveDocumentSettingsCall,
 } from "@/core/document-settings-api";
 import {
@@ -277,6 +285,17 @@ export const fetchConfirmations = (orderId: number, signal: AbortSignal) => guar
 export const fetchConfirmationDraft = (orderId: number, signal: AbortSignal) => guarded(() => fetchConfirmationDraftCall(orderId, signal));
 export const previewConfirmation = (orderId: number, terms: ConfirmationTerms) => guarded(() => previewConfirmationCall(orderId, terms));
 export const giveConfirmation = (orderId: number, terms: ConfirmationTerms) => guarded(() => giveConfirmationCall(orderId, terms));
+export const fetchDeliveryNotes = (orderId: number, signal: AbortSignal) => guarded(() => fetchDeliveryNotesCall(orderId, signal));
+export const fetchDeliveryNoteDraft = (orderId: number, signal: AbortSignal) => guarded(() => fetchDeliveryNoteDraftCall(orderId, signal));
+export const previewDeliveryNote = (orderId: number, terms: DeliveryNoteTerms) => guarded(() => previewDeliveryNoteCall(orderId, terms));
+export const giveDeliveryNote = (orderId: number, terms: DeliveryNoteTerms) => guarded(() => giveDeliveryNoteCall(orderId, terms));
+export const fetchInvoices = (orderId: number, signal: AbortSignal) => guarded(() => fetchInvoicesCall(orderId, signal));
+export const fetchInvoiceDraft = (orderId: number, signal: AbortSignal) => guarded(() => fetchInvoiceDraftCall(orderId, signal));
+export const previewInvoice = (orderId: number, terms: InvoiceTerms) => guarded(() => previewInvoiceCall(orderId, terms));
+export const giveInvoice = (orderId: number, terms: InvoiceTerms) => guarded(() => giveInvoiceCall(orderId, terms));
+export const addPayment = (invoiceId: number, payment: PaymentFields, paid: string) => guarded(() => addPaymentCall(invoiceId, payment, paid));
+export const changePayment = (invoiceId: number, seen: Payment, payment: PaymentFields) => guarded(() => changePaymentCall(invoiceId, seen, payment));
+export const removePayment = (invoiceId: number, seen: Payment) => guarded(() => removePaymentCall(invoiceId, seen));
 export const fetchProfile = (signal: AbortSignal) => guarded(() => fetchProfileCall(signal));
 export const saveProfileName = (name: string) => guarded(() => saveProfileNameCall(name));
 export const saveProfilePhoto = (image: string) => guarded(() => saveProfilePhotoCall(image));

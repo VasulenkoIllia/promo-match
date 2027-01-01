@@ -169,6 +169,16 @@
       "blocked": "The browser did not open a new tab. Allow it for this site and try again.",
       "giving": "Issuing...",
       "cancel": "Cancel"
+    },
+    "toOrder": "To the order",
+    "what": {
+      "client": "Client",
+      "products": "Products",
+      "pieces": "{{pieces}} pcs",
+      "line": "{{pieces}} pcs at {{price}}",
+      "discount": "discount {{percent}}: {{sum}}",
+      "print": "Print: {{note}}",
+      "noPrices": "The delivery note has no prices."
     }
   }
 }

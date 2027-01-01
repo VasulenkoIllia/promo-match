@@ -1,39 +1,15 @@
 import { useId, useState } from "react";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import { Field, FieldDescription, FieldError, FieldLabel } from "@/components/ui/field";
-import { Textarea } from "@/components/ui/textarea";
 import { announce } from "@/lib/announce";
 import {
-  type ConfirmationDraft, type ConfirmationTerms, type DeliveryTerms, MAX_COMMENT_CHARS, MAX_DELIVERY_ADDRESS_CHARS, MAX_DELIVERY_ADDRESS_LINES,
-  MAX_DELIVERY_TIME_CHARS,
+  type ConfirmationDraft, type ConfirmationTerms, type DeliveryTerms, MAX_COMMENT_CHARS, MAX_DELIVERY_TIME_CHARS,
 } from "@/core/confirmations-api";
 import { addressTooLong, confirmationErrorOf, isAddressTooLong } from "@/core/confirmations-text";
 import { useWords } from "@/core/words";
 import { giveConfirmation, previewConfirmation } from "@/app/api";
 import { TextField } from "@/app/TextField";
 import { DocumentActions, NotSent } from "@/documents/DocumentActions";
-
-interface LinesFieldProps {
-  id: string;
-  label: string;
-  hint: string;
-  // Shown in place of the hint
-  error?: string | null;
-  value: string;
-  maxLength: number;
-  onChange: (value: string) => void;
-}
-
-function LinesField({ id, label, hint, error, value, maxLength, onChange }: LinesFieldProps) {
-  return (
-    <Field className="max-w-xl" data-invalid={error ? true : undefined}>
-      <FieldLabel htmlFor={id}>{label}</FieldLabel>
-      <Textarea id={id} rows={3} value={value} maxLength={maxLength} autoComplete="off" aria-invalid={error ? true : undefined} aria-describedby={`${id}-note`}
-        onChange={(event) => onChange(event.target.value)} />
-      {error ? <FieldError id={`${id}-note`}>{error}</FieldError> : <FieldDescription id={`${id}-note`}>{hint}</FieldDescription>}
-    </Field>
-  );
-}
+import { DeliveryAddressField, LinesField } from "@/documents/LinesField";
 
 type Fields = Record<keyof DeliveryTerms, string>;
 
@@ -61,14 +37,12 @@ interface ConfirmationTermsCardProps {
 
 // What the confirmation says of the delivery, its preview, and the button that gives it a number for good
 export function ConfirmationTermsCard({ draft, onGiven, onFailed }: ConfirmationTermsCardProps) {
-  const words = useWords();
-  const { t } = words;
+  const { t } = useWords();
   const id = useId();
   const { orderId, version, manager, missing, replaces } = draft;
   const { fields: { deliveryTime, deliveryAddress, comment }, setField } = useFields(draft);
-  const isTooLong = isAddressTooLong(deliveryAddress);
   const terms = (): ConfirmationTerms => {
-    if (isTooLong) throw new NotSent(addressTooLong);
+    if (isAddressTooLong(deliveryAddress)) throw new NotSent(addressTooLong);
     return { deliveryTime: deliveryTime.trim() || null, deliveryAddress: deliveryAddress.trim() || null, comment: comment.trim() || null, version };
   };
   const give = async () => {
@@ -82,9 +56,7 @@ export function ConfirmationTermsCard({ draft, onGiven, onFailed }: Confirmation
       <CardContent className="space-y-4">
         <TextField id={`${id}-time`} className="max-w-xl" label={t("confirmations.terms.deliveryTime")} hint={t("confirmations.terms.deliveryTimeHint")}
           value={deliveryTime} maxLength={MAX_DELIVERY_TIME_CHARS} autoComplete="off" onChange={setField("deliveryTime")} />
-        <LinesField id={`${id}-address`} label={t("confirmations.terms.deliveryAddress")}
-          hint={t("confirmations.terms.deliveryAddressHint", { max: MAX_DELIVERY_ADDRESS_LINES })} error={isTooLong ? addressTooLong(words) : null}
-          value={deliveryAddress} maxLength={MAX_DELIVERY_ADDRESS_CHARS} onChange={setField("deliveryAddress")} />
+        <DeliveryAddressField id={`${id}-address`} value={deliveryAddress} onChange={setField("deliveryAddress")} />
         <LinesField id={`${id}-comment`} label={t("confirmations.terms.comment")} hint={t("confirmations.terms.commentHint")}
           value={comment} maxLength={MAX_COMMENT_CHARS} onChange={setField("comment")} />
         {manager === null ? null : <p className="break-words">{t("confirmations.terms.manager", { name: manager })}</p>}

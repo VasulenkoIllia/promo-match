@@ -1,30 +1,16 @@
 // What a confirmation of an order says (docs/integrations.md, «Підтвердження»): made of the offer approved, which is kept as
 // the client has it, and never of the order, which may have changed since. So no cost, markup, purchase price or supplier
 // can come in: the offer has none (src/offers/content.ts). Each field is named one by one all the same. Pure.
-import { addressLines } from "../documents/german.js";
+import { otherAddress } from "../documents/german.js";
 import type { Sum } from "../documents/paper.js";
 import type { Recipient, Seller } from "../documents/parties.js";
+import type { PricedProduct } from "../documents/product-table.js";
 import { Prisma } from "../generated/prisma/client.js";
 import type { OfferContent, OfferPrice, OfferProduct } from "../offers/content.js";
 import { orderSums } from "../orders/pricing.js";
 import type { DeliveryTerms } from "./request.js";
 
 const CENT_PLACES = 2;
-
-// Money as text with a point, in EUR: net for an organisation, with VAT for a person
-export interface ConfirmedProduct {
-  title: string;
-  // Those of the offer, which tell one colour of a product from another; null: none
-  features: string | null;
-  printNote: string | null;
-  quantity: number;
-  unitPrice: string;
-  discountPercent: string;
-  // Off the pieces at that price, "0.00" with no discount
-  discountAmount: string;
-  // After the discount
-  total: string;
-}
 
 export interface ConfirmationContent extends DeliveryTerms {
   offerNumber: string;
@@ -33,7 +19,7 @@ export interface ConfirmationContent extends DeliveryTerms {
   manager: string;
   client: Recipient;
   vatPercent: string;
-  products: ConfirmedProduct[];
+  products: PricedProduct[];
   sum: Sum;
 }
 
@@ -54,7 +40,7 @@ export interface ApprovedOffer {
 }
 
 // The products as ordered, and their sum
-export function confirmedOrder({ number, content: { products, client, vatPercent }, quantities }: ApprovedOffer): { products: ConfirmedProduct[]; sum: Sum } {
+export function confirmedOrder({ number, content: { products, client, vatPercent }, quantities }: ApprovedOffer): { products: PricedProduct[]; sum: Sum } {
   const prices = chosenPrices(products, quantities);
   // Checked when it was approved, and neither changes after
   if (!prices) throw new Error(`the quantities approved are not of offer ${number}`);
@@ -82,10 +68,8 @@ export interface ConfirmationParts {
 
 export function confirmationContent({ offer, seller, manager, terms: { deliveryTime, deliveryAddress, comment } }: ConfirmationParts): ConfirmationContent {
   const { client, vatPercent } = offer.content;
-  // The client's own stands at the head already
-  const isElsewhere = deliveryAddress !== null && deliveryAddress !== addressLines(client).join("\n");
   return {
-    offerNumber: offer.number, seller, manager, client, vatPercent, deliveryTime, deliveryAddress: isElsewhere ? deliveryAddress : null, comment,
+    offerNumber: offer.number, seller, manager, client, vatPercent, deliveryTime, deliveryAddress: otherAddress(deliveryAddress, client), comment,
     ...confirmedOrder(offer),
   };
 }

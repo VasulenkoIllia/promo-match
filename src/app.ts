@@ -22,10 +22,14 @@ import type { CostLedger } from "./costs/ledger.js";
 import { registerCostRoutes } from "./costs/routes.js";
 import type { CostsService } from "./costs/store.js";
 import type { CatalogService } from "./catalog/store.js";
+import { registerDeliveryNoteRoutes } from "./delivery-notes/routes.js";
+import type { DeliveryNotesService } from "./delivery-notes/store.js";
 import type { DocumentSettingsService } from "./documents/settings.js";
 import { registerDocumentSettingsRoutes } from "./documents/settings-routes.js";
 import { registerGradeRoutes } from "./grades/routes.js";
 import type { GradesService } from "./grades/store.js";
+import { registerInvoiceRoutes } from "./invoices/routes.js";
+import type { InvoicesService } from "./invoices/store.js";
 import { registerOfferRoutes } from "./offers/routes.js";
 import type { OffersService } from "./offers/store.js";
 import { registerOwnProductRoutes } from "./own-products/routes.js";
@@ -105,6 +109,12 @@ export interface AppOptions {
   // The offer approved and the confirmations of an order (/api/orders/:orderId/approval, /api/confirmations), for every
   // signed-in role; unset, the app has none
   confirmations?: ConfirmationsService;
+  // The delivery notes of an order (/api/orders/:orderId/delivery-note, /api/delivery-notes), for every signed-in role;
+  // unset, the app has none
+  deliveryNotes?: DeliveryNotesService;
+  // The invoice of an order and its payments (/api/orders/:orderId/invoice, /api/invoices), for every signed-in role;
+  // unset, the app has none
+  invoices?: InvoicesService;
   // The user's own name and photo for the documents (/api/profile); unset, the app has none
   profile?: ProfileService;
   // Our details, the defaults and the numbers of the documents (/api/admin/document-settings); unset, the app has none
@@ -230,7 +240,7 @@ export function buildApp(options: AppOptions = {}): FastifyInstance {
   const {
     auth, users, search, searchSettings, ownProducts, priceComparisons, priceCollections, grades, suppliers, supplierSettings, catalog, supplierPhotos,
     archivePhotos, imageServerPhotos, photoStoreDir, costs, competitorPrices, onlineDiscounts, competitorSettings,
-    clients, orders, offers, confirmations, profile, documentSettings,
+    clients, orders, offers, confirmations, deliveryNotes, invoices, profile, documentSettings,
   } = options;
   if (auth) {
     app.decorateRequest("user", null);
@@ -263,6 +273,8 @@ export function buildApp(options: AppOptions = {}): FastifyInstance {
       if (orders) registerOrderRoutes(signedIn, orders);
       if (offers) registerOfferRoutes(signedIn, offers);
       if (confirmations) registerConfirmationRoutes(signedIn, confirmations);
+      if (deliveryNotes) registerDeliveryNoteRoutes(signedIn, deliveryNotes);
+      if (invoices) registerInvoiceRoutes(signedIn, invoices);
       if (profile) registerProfileRoutes(signedIn, profile);
       if (supplierPhotos) registerPhotoRoutes(signedIn, supplierPhotos);
       if (archivePhotos) registerPhotoRoutes(signedIn, archivePhotos, ARCHIVE_PHOTO_PATH, "macma");

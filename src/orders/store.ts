@@ -69,6 +69,8 @@ const SELECT = {
 const SUMMARY_SELECT = {
   ...SELECT, approval: { select: { offer: { select: { number: true } } } },
   confirmations: { orderBy: { id: "desc" }, take: 1, select: { number: true } },
+  deliveryNotes: { orderBy: { id: "desc" }, take: 1, select: { number: true } },
+  invoices: { orderBy: { id: "desc" }, take: 1, select: { number: true, gross: true, payments: { select: { amount: true } } } },
 } as const satisfies Prisma.ClientOrderSelect;
 
 function whereOf({ words, status }: OrdersQuery): Prisma.ClientOrderWhereInput {

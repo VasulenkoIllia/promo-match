@@ -30,6 +30,8 @@
     "moreProducts": "and {{formatted}} more",
     "approvedOffer": "{{number}} approved",
     "confirmation": "{{number}} confirmed",
+    "deliveryNote": "Delivery note {{number}}",
+    "invoice": "Invoice {{number}}: {{state}}",
     "loading": "Opening the order...",
     "gone": "There is no such order",
     "toList": "To all orders",

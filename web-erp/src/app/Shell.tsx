@@ -38,6 +38,8 @@ export const comparisonPath = (id: number): string => `${PATHS.comparisons}/${id
 export const orderPath = (id: number): string => `${PATHS.orders}/${id}`;
 export const offerPath = (orderId: number): string => `${orderPath(orderId)}/offer`;
 export const confirmationPath = (orderId: number): string => `${orderPath(orderId)}/confirmation`;
+export const deliveryNotePath = (orderId: number): string => `${orderPath(orderId)}/delivery-note`;
+export const invoicePath = (orderId: number): string => `${orderPath(orderId)}/invoice`;
 
 type PageId = keyof typeof PATHS;
 type Translate = TFunction<"app">;

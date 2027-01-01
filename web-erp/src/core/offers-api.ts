@@ -38,7 +38,8 @@ export interface OfferDraftItem {
   choices: CataloguePhoto[];
 }
 
-export const MISSING = ["no-items", "no-price", "no-seller", "no-manager"] as const;
+// What a document of an order does not go out without: the last three are an invoice's alone
+export const MISSING = ["no-items", "no-price", "no-seller", "no-manager", "no-address", "no-tax-number", "no-iban"] as const;
 export type Missing = (typeof MISSING)[number];
 
 export interface OfferDraft {

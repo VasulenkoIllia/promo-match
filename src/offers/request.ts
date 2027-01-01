@@ -1,5 +1,6 @@
 // The input of the offers API (docs/integrations.md, «Пропозиції»): the JSON schemas of src/offers/routes.ts, then what
 // they cannot check.
+import { DAY_PATTERN, dayAfter, isDay } from "../documents/days.js";
 import { orderItemParamsSchema, type OrderItemParams } from "../orders/request.js";
 import { tidiedText } from "../own-products/request.js";
 import { OfferInputError } from "./errors.js";
@@ -9,12 +10,8 @@ const MAX_ID = 2_147_483_647;
 export const MAX_PHOTOS = 6;
 const MAX_PRODUCTION_TIME_CHARS = 200;
 const MAX_VALID_DAYS = 365;
-const DAY_MS = 86_400_000;
-// The day of a document is that of the firm that gives it
-const TIME_ZONE = "Europe/Berlin";
 // Postgres text cannot hold it: the write would fail with a 500
 const NO_NUL = "^[^\\u0000]*$";
-const DATE = "^\\d{4}-\\d{2}-\\d{2}$";
 const ID = { type: "integer", minimum: 1, maximum: MAX_ID } as const;
 
 // As the migration client_offers bounds them
@@ -95,7 +92,7 @@ export const addPhotoBodySchema = {
 
 const TERMS = {
   // null is let through to parseTerms, which refuses it: Fastify would make it an empty text
-  validUntil: { type: ["string", "null"], pattern: DATE },
+  validUntil: { type: ["string", "null"], pattern: DAY_PATTERN },
   productionTime: { type: ["string", "null"], maxLength: MAX_PRODUCTION_TIME_CHARS, pattern: NO_NUL },
   // The order's updatedAt as the draft had it: an offer is of what the user has seen
   version: { type: "string", format: "date-time" },
@@ -118,18 +115,6 @@ export interface OfferTerms {
   validUntil: string;
   productionTime: string | null;
 }
-
-// YYYY-MM-DD
-export function today(now = new Date()): string {
-  return new Intl.DateTimeFormat("sv-SE", { timeZone: TIME_ZONE }).format(now);
-}
-
-export function dayAfter(day: string, days: number): string {
-  return new Date(Date.parse(day) + days * DAY_MS).toISOString().slice(0, 10);
-}
-
-// The 30th of February parses into March: a day is one that comes back as it was
-const isDay = (text: string): boolean => !Number.isNaN(Date.parse(text)) && dayAfter(text, 0) === text;
 
 export function parseTerms({ validUntil, productionTime }: OfferBody, today: string): OfferTerms {
   if (validUntil === null || !isDay(validUntil)) throw new OfferInputError("validUntil: not a date");

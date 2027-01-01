@@ -79,13 +79,18 @@ describe("sumOf", () => {
 describe("orderSummary", () => {
   it("names the first three products and counts them all", () => {
     const items = ["A", "B", "C", "D"].map((name) => itemRow([quantityRow(1)], { name }));
-    expect(orderSummary({ ...orderRow(items), approval: null, confirmations: [] })).toMatchObject({
-      id: 12, products: ["A", "B", "C"], productsTotal: 4, sum: null, noSum: "no-price", approvedOffer: null, confirmation: null,
+    expect(orderSummary({ ...orderRow(items), approval: null, confirmations: [], deliveryNotes: [], invoices: [] })).toMatchObject({
+      id: 12, products: ["A", "B", "C"], productsTotal: 4, sum: null, noSum: "no-price", approvedOffer: null, confirmation: null, deliveryNote: null, invoice: null,
     });
   });
 
-  it("names the offer approved and the confirmation that holds", () => {
-    const row = { ...orderRow([]), approval: { offer: { number: "AN-1001" } }, confirmations: [{ number: "AB-1002" }] };
-    expect(orderSummary(row)).toMatchObject({ approvedOffer: "AN-1001", confirmation: "AB-1002" });
+  it("names the offer approved, the documents that hold and how the invoice is paid", () => {
+    const invoice = { number: "RE-1003", gross: new Prisma.Decimal("100"), payments: [{ amount: new Prisma.Decimal("40") }] };
+    const row = {
+      ...orderRow([]), approval: { offer: { number: "AN-1001" } }, confirmations: [{ number: "AB-1002" }], deliveryNotes: [{ number: "LI-1004" }], invoices: [invoice],
+    };
+    expect(orderSummary(row)).toMatchObject({
+      approvedOffer: "AN-1001", confirmation: "AB-1002", deliveryNote: "LI-1004", invoice: { number: "RE-1003", state: "partly" },
+    });
   });
 });

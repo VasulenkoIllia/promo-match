@@ -1,8 +1,9 @@
 import PDFDocument from "pdfkit";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import type { PricedProduct } from "../documents/product-table.js";
 import { Prisma } from "../generated/prisma/client.js";
 import { CLIENT, contentOf, orderRow, quantity, SECRETS, SELLER } from "../offers/offer-fixture.js";
-import { type ConfirmationContent, confirmationContent, type ConfirmedProduct } from "./content.js";
+import { type ConfirmationContent, confirmationContent } from "./content.js";
 import { renderConfirmation } from "./pdf.js";
 import type { DeliveryTerms } from "./request.js";
 
@@ -72,7 +73,7 @@ describe("renderConfirmation", () => {
     const [product] = shown.products;
     if (!product) throw new Error("no product");
     const addPage = vi.spyOn(PDFDocument.prototype, "addPage");
-    const many = Array.from({ length: 50 }, (_, index): ConfirmedProduct => ({ ...product, title: `Artikel ${index + 1}` }));
+    const many = Array.from({ length: 50 }, (_, index): PricedProduct => ({ ...product, title: `Artikel ${index + 1}` }));
     const text = vi.spyOn(PDFDocument.prototype, "text");
     await renderConfirmation({ number: "AB-1000", issuedOn: "2027-01-02", content: { ...shown, products: many } });
     const lines = text.mock.calls.map(([line], index) => ({ line: String(line), order: text.mock.invocationCallOrder[index] ?? 0 }));

@@ -2,7 +2,6 @@
   "confirmations": {
     "title": "Confirmation for order {{number}}",
     "loading": "Preparing the confirmation...",
-    "toOrder": "To the order",
     "missingTitle": "What the confirmation still needs",
     "notApproved": "No offer is approved yet",
     "notApprovedHint": "Approve an offer on the order's page. The confirmation is made of it.",
@@ -35,12 +34,7 @@
     },
     "what": {
       "title": "What you confirm",
-      "from": "By offer {{number}}, with its details.",
-      "client": "Client",
-      "products": "Products",
-      "line": "{{pieces}} pcs at {{price}}",
-      "discount": "discount {{percent}}: {{sum}}",
-      "print": "Print: {{note}}"
+      "from": "By offer {{number}}, with its details."
     },
     "terms": {
       "title": "Delivery and preview",

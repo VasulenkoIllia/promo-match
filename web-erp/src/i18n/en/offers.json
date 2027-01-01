@@ -9,6 +9,9 @@
       "no-price": "Some quantities have no price.",
       "no-seller": "The company name is not filled in. An administrator fills it in under \"Document settings\".",
       "no-manager": "Your name for the documents is not filled in.",
+      "no-address": "The company address is not complete: street, postal code and city. An administrator fills it in under \"Document settings\".",
+      "no-tax-number": "Neither the tax number nor the VAT ID of the company is filled in. An invoice has to have one of them; an administrator fills it in under \"Document settings\".",
+      "no-iban": "The IBAN is not filled in. The invoice asks to pay to the account below. An administrator fills it in under \"Document settings\".",
       "toOrder": "Open the order",
       "toSettings": "Open the settings",
       "toAccount": "Open my account"

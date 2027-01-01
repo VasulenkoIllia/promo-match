@@ -6,6 +6,9 @@ import { useWords } from "@/core/words";
 import { useSignedInUser } from "@/app/session";
 import { orderPath, PATHS } from "@/app/Shell";
 
+// What an administrator fills in
+const SETTINGS: Missing[] = ["no-seller", "no-address", "no-tax-number", "no-iban"];
+
 interface MissingNoteProps {
   orderId: number;
   title: string;
@@ -27,7 +30,7 @@ export function MissingNote({ orderId, title, missing }: MissingNoteProps) {
         <ul className="list-disc pl-4">{missing.map((each) => <li key={each}>{t(`offers.missing.${each}`)}</li>)}</ul>
         <div className="mt-2 flex flex-wrap gap-x-4 gap-y-2 font-medium">
           {isOrders ? <Link to={orderPath(orderId)}>{t("offers.missing.toOrder")}</Link> : null}
-          {missing.includes("no-seller") && role === "admin" ? <Link to={PATHS.documentSettings}>{t("offers.missing.toSettings")}</Link> : null}
+          {missing.some((each) => SETTINGS.includes(each)) && role === "admin" ? <Link to={PATHS.documentSettings}>{t("offers.missing.toSettings")}</Link> : null}
           {missing.includes("no-manager") ? <Link to={PATHS.account}>{t("offers.missing.toAccount")}</Link> : null}
         </div>
       </AlertDescription>

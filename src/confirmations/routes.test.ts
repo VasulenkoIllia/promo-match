@@ -1,8 +1,8 @@
 import { afterEach, describe, expect, it } from "vitest";
 import { buildApp } from "../app.js";
 import type { AuthOptions } from "../auth/routes.js";
+import { DocumentConflict, DocumentNotFound } from "../documents/errors.js";
 import { OrderNotFound } from "../orders/errors.js";
-import { ConfirmationConflict, ConfirmationNotFound } from "./errors.js";
 import type { ConfirmationDraft, ConfirmationsService, OrderConfirmations } from "./store.js";
 
 const auth: AuthOptions = {
@@ -30,7 +30,7 @@ function fakeService(failure?: Error) {
   };
   const service: ConfirmationsService = {
     choices: record("choices", { isPerson: false, products: [] }), approve: record("approve", STATE), withdraw: record("withdraw", STATE),
-    confirmations: (id) => (id === 12 ? Promise.resolve(STATE) : Promise.reject(new OrderNotFound("no such order"))),
+    given: (id) => (id === 12 ? Promise.resolve(STATE) : Promise.reject(new OrderNotFound("no such order"))),
     draft: record("draft", DRAFT), preview: record("preview", Buffer.from("%PDF-draft")), issue: record("issue", HEAD),
     file: (id) => Promise.resolve(id === 5 ? { number: HEAD.number, pdf: Buffer.from("%PDF-1.3") } : null),
   };
@@ -118,11 +118,11 @@ describe("the confirmations API", () => {
   });
 
   it("says why there is no confirmation", async () => {
-    const { send } = start(new ConfirmationConflict("changed", "read the approval again"));
+    const { send } = start(new DocumentConflict("changed", "read the approval again"));
     const refused = await send("POST", "/api/orders/12/confirmations", BODY);
     expect([refused.statusCode, refused.json()]).toEqual([409, { error: "changed: read the approval again" }]);
     await app?.close();
-    const missing = start(new ConfirmationNotFound("no such offer"));
+    const missing = start(new DocumentNotFound("no such offer"));
     expect((await missing.send("GET", "/api/offers/9/quantities")).statusCode).toBe(404);
   });
 });

@@ -1,0 +1,95 @@
+{
+  "invoices": {
+    "title": "Invoice for order {{number}}",
+    "loading": "Preparing the invoice...",
+    "missingTitle": "What the invoice still needs",
+    "notDelivered": "A delivery note comes first",
+    "notDeliveredHint": "An invoice is issued after a delivery note of what is approved now. Issue the delivery note and come back here.",
+    "invoiced": "The invoice is already issued",
+    "invoicedHint": "It is on the order's page with its payments. An issued invoice cannot be replaced or cancelled here yet.",
+    "addressMissing": "The offer has no full address of the client, so the invoice will not have it either. To add it, fill in the address under \"Clients\", issue a new offer and approve it.",
+    "what": {
+      "title": "What the client pays for",
+      "from": "By delivery note {{number}}, with the details of the approved offer."
+    },
+    "terms": {
+      "title": "Terms and preview",
+      "deliveredOn": "Delivered on",
+      "paymentDays": "Payment term, days",
+      "paymentDaysHint": "From the date of the invoice. 0 means payment at once.",
+      "give": "Issue the invoice",
+      "giveTitle": "Issue the invoice?",
+      "giveText": "It gets a number. An issued invoice cannot be changed, replaced or cancelled here yet, so look at the PDF first.",
+      "given": "{{number}} issued."
+    },
+    "states": {
+      "unpaid": "Not paid",
+      "partly": "Partly paid",
+      "paid": "Paid",
+      "overpaid": "Overpaid"
+    },
+    "list": {
+      "title": "Invoice and payments",
+      "loading": "Reading the invoice...",
+      "empty": "No invoice yet.",
+      "prepare": "Prepare the invoice",
+      "open": "{{number}}, open the PDF",
+      "dates": "of {{issued}}, by delivery note {{note}}, to be paid by {{due}}",
+      "gross": "{{sum}} with VAT",
+      "outdated": "The invoice is of what was approved before. It cannot be changed or cancelled here yet.",
+      "needsNote": "The invoice can be prepared once a delivery note of what is approved now is issued."
+    },
+    "payments": {
+      "title": "Payments",
+      "titleOf": "Payments of invoice {{number}}",
+      "empty": "No payments yet.",
+      "paid": "Paid",
+      "left": "Left to pay",
+      "overpaid": "Overpaid",
+      "add": "Add a payment",
+      "addOf": "Add a payment of invoice {{number}}",
+      "change": "Change",
+      "changeOf": "Change the payment of {{sum}} on {{day}}",
+      "remove": "Remove",
+      "removeOf": "Remove the payment of {{sum}} on {{day}}",
+      "addTitle": "New payment",
+      "changeTitle": "Change the payment",
+      "about": "Invoice {{number}}, {{left}} left to pay.",
+      "amount": "Amount, EUR",
+      "paidOn": "Paid on",
+      "note": "Note",
+      "noteHint": "Optional, the client does not see it.",
+      "cancel": "Cancel",
+      "save": "Save",
+      "saving": "Saving...",
+      "saved": "Payment saved.",
+      "removeTitle": "Remove the payment?",
+      "removeText": "{{sum}} of {{day}} will go from invoice {{number}}. It can only be brought back by writing it again.",
+      "keep": "Keep it",
+      "removed": "Payment removed.",
+      "changed": "The payments have changed meanwhile: a colleague was faster, or this is done already. Close the window and check the list.",
+      "gone": "This payment is no longer there. Close the window and check the list.",
+      "full": "The invoice already has 100 payments, no more can be added."
+    },
+    "invalid": {
+      "deliveredOn": "Choose the day of the delivery, within a year of today.",
+      "paymentDays": "A whole number from 0 to {{max, number}}.",
+      "amount": "A number above 0, with at most two decimals.",
+      "paidOn": "Choose a day no later than today and no earlier than the year 2000."
+    },
+    "conflicts": {
+      "not-approved": "No offer is approved yet. Open the order and approve it.",
+      "not-delivered": "Something else was approved meanwhile and has no delivery note yet. Issue the delivery note first.",
+      "invoiced": "The invoice of this order is already issued. It is on the order's page.",
+      "missing": "The invoice still needs something. The list is at the top of the page.",
+      "changed": "The order has changed meanwhile. This is how it is now. Check it and try again."
+    },
+    "errors": {
+      "400": "Not saved. Check the fields and try again.",
+      "403": "The server did not take the request from this page. Reload it and try again.",
+      "404": "This is no longer there. Reload the page.",
+      "409": "The order has changed meanwhile. Check it and try again.",
+      "429": "Too many PDFs in a row. Try again in a minute."
+    }
+  }
+}

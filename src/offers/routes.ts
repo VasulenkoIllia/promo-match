@@ -14,6 +14,7 @@
 // signed-in scope of src/app.ts. The log has ids, numbers and field names, never a text, a price or a client.
 import type { FastifyInstance, FastifyReply } from "fastify";
 import { signedInUser } from "../auth/routes.js";
+import { today } from "../documents/days.js";
 import { pdfLimit, pdfReply } from "../documents/pdf-reply.js";
 import { OrderNotFound } from "../orders/errors.js";
 import { type OrderItemParams, orderItemParamsSchema, type OrderParams, orderParamsSchema } from "../orders/request.js";
@@ -21,7 +22,7 @@ import { OfferConflict, OfferInputError, OfferNotFound } from "./errors.js";
 import { makeOwnPhoto } from "./pictures.js";
 import {
   addPhotoBodySchema, changeTextBodySchema, choosePhotosBodySchema, type OfferBody, offerBodySchema, type OfferParams, offerParamsSchema,
-  type OfferPhotoParams, offerPhotoParamsSchema, parseTerms, parseTextChange, PHOTO_BODY_LIMIT_BYTES, type PhotoChoice, type TextChange, today,
+  type OfferPhotoParams, offerPhotoParamsSchema, parseTerms, parseTextChange, PHOTO_BODY_LIMIT_BYTES, type PhotoChoice, type TextChange,
 } from "./request.js";
 import type { OffersService } from "./store.js";
 

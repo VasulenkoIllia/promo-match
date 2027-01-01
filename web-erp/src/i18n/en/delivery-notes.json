@@ -1,0 +1,45 @@
+{
+  "deliveryNotes": {
+    "title": "Delivery note for order {{number}}",
+    "loading": "Preparing the delivery note...",
+    "missingTitle": "What the delivery note still needs",
+    "notConfirmed": "A confirmation comes first",
+    "notConfirmedHint": "A delivery note is issued after a confirmation of what is approved now. Issue the confirmation and come back here.",
+    "what": {
+      "title": "What is delivered",
+      "from": "By confirmation {{number}}, the whole quantity ordered."
+    },
+    "terms": {
+      "title": "Delivery and preview",
+      "give": "Issue the delivery note",
+      "giveTitle": "Issue the delivery note?",
+      "giveText": "It gets a number and cannot be changed any more. To correct something, issue a new one.",
+      "giveReplaces": "{{number}} will be marked \"Replaced\". The new delivery note gets a number of its own and cannot be changed any more.",
+      "giveInvoiced": "Invoice {{number}} is already issued, and the delivery note number in it stays as it is.",
+      "given": "{{number}} issued."
+    },
+    "list": {
+      "title": "Delivery notes",
+      "loading": "Reading the delivery notes...",
+      "empty": "No delivery notes yet.",
+      "prepare": "Prepare a delivery note",
+      "open": "{{number}}, open the PDF",
+      "dates": "of {{issued}}, by confirmation {{confirmation}}",
+      "outdated": "The latest delivery note is not of what is approved now. Issue a new one.",
+      "needsConfirmation": "A delivery note can be prepared once a confirmation of what is approved now is issued."
+    },
+    "conflicts": {
+      "not-approved": "No offer is approved yet. Open the order and approve it.",
+      "not-confirmed": "Something else was approved meanwhile and has no confirmation yet. Issue the confirmation first.",
+      "missing": "The delivery note still needs something. The list is at the top of the page.",
+      "changed": "The order has changed meanwhile or the delivery note is already issued. This is how it is now. Check it and try again."
+    },
+    "errors": {
+      "400": "Not saved. Check the address and try again.",
+      "403": "The server did not take the request from this page. Reload it and try again.",
+      "404": "This order is no longer there.",
+      "409": "The order has changed meanwhile. Check it and try again.",
+      "429": "Too many PDFs in a row. Try again in a minute."
+    }
+  }
+}

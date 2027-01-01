@@ -32,6 +32,8 @@
     "moreProducts": "і ще {{formatted}}",
     "approvedOffer": "Затверджено {{number}}",
     "confirmation": "Підтверджено {{number}}",
+    "deliveryNote": "Накладна {{number}}",
+    "invoice": "Рахунок {{number}}: {{state}}",
     "loading": "Відкриваю замовлення...",
     "gone": "Такого замовлення немає",
     "toList": "До всіх замовлень",

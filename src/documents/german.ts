@@ -3,6 +3,9 @@
 import type { Recipient, Seller } from "./parties.js";
 
 export const REGARDS = "Mit freundlichen Grüßen";
+// Of a confirmation and a delivery note, as the client's samples have them
+export const ORDERED_INTRO = "vielen Dank für Ihre Anfrage. Gerne unterbreiten wir Ihnen das gewünschte freibleibende Angebot:";
+export const ORDERED_CLOSING = ["Für Rückfragen stehen wir Ihnen jederzeit gerne zur Verfügung.", "Wir bedanken uns sehr für Ihr Vertrauen."];
 
 const MONEY = new Intl.NumberFormat("de-DE", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 const COUNT = new Intl.NumberFormat("de-DE");
@@ -27,6 +30,24 @@ function personLine({ salutation, firstName, lastName }: Recipient): string {
 export function addressLines(client: Recipient): string[] {
   const { companyName, street, postalCode, city, country } = client;
   return [companyName ?? "", personLine(client), street ?? "", joined([postalCode, city]), country ?? ""].filter(Boolean);
+}
+
+// Where the goods go; null: to the client's own address, which stands at the head already
+export const otherAddress = (address: string | null, client: Recipient): string | null =>
+  (address === addressLines(client).join("\n") ? null : address);
+
+// The firm, or the person: a street put right leaves the client the same
+export const addresseeOf = (client: Recipient): string | undefined => addressLines(client)[0];
+
+// Under an invoice: when and where to pay. days: 0, at once
+export function paymentLines(days: number, dueOn: string): string[] {
+  const isAtOnce = days === 0;
+  return [
+    `Zahlungsbedingungen: ${isAtOnce ? "Zahlbar sofort ohne Abzug." : `Zahlung innerhalb von ${days} ${days === 1 ? "Tag" : "Tagen"} ab Rechnungseingang ohne Abzüge.`}`,
+    "",
+    "Bitte überweisen Sie den Rechnungsbetrag unter Angabe der Rechnungsnummer auf das unten angegebene Konto.",
+    `Der Rechnungsbetrag ist ${isAtOnce ? "sofort" : `bis zum ${dayText(dueOn)}`} fällig.`,
+  ];
 }
 
 // By name only where it is known how the person is addressed

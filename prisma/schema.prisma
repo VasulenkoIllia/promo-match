@@ -1251,6 +1251,8 @@ model ClientOrder {
   offers        Offer[]
   approval      OfferApproval?
   confirmations OrderConfirmation[]
+  deliveryNotes DeliveryNote[]
+  invoices      Invoice[]
 
   @@index([clientId])
   @@map("client_order")
@@ -1424,10 +1426,88 @@ model OrderConfirmation {
   pdf       Bytes
   createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz
 
-  order ClientOrder @relation(fields: [orderId], references: [id], onDelete: Restrict)
-  offer Offer       @relation(fields: [offerId], references: [id], onDelete: Restrict)
+  order         ClientOrder    @relation(fields: [orderId], references: [id], onDelete: Restrict)
+  offer         Offer          @relation(fields: [offerId], references: [id], onDelete: Restrict)
+  deliveryNotes DeliveryNote[]
 
   @@index([orderId])
   @@index([offerId])
   @@map("order_confirmation")
+}
+
+// A delivery note of an order («Lieferschein», stage 10, step 5, docs/integrations.md, «Накладні»): one for all that was
+// ordered, never changed, never deleted. Another with a number of its own replaces it: the newest of an order is the one
+// that holds (owner's decision 2027-01-01).
+// CHECK constraints of migration delivery_notes_invoices, which Prisma does not model: the number and the size of the PDF.
+model DeliveryNote {
+  id             Int      @id @default(autoincrement())
+  orderId        Int      @map("order_id")
+  // The one it delivers: its offer and its quantities
+  confirmationId Int      @map("confirmation_id")
+  // From numbering, in the transaction that writes this row
+  number         String   @unique
+  issuedOn       DateTime @map("issued_on") @db.Date
+  // DeliveryNoteContent of src/delivery-notes/content.ts: every text the PDF has, the client's name and address among
+  // them. Never a price of any kind.
+  content        Json
+  pdf            Bytes
+  createdAt      DateTime @default(now()) @map("created_at") @db.Timestamptz
+
+  order        ClientOrder       @relation(fields: [orderId], references: [id], onDelete: Restrict)
+  confirmation OrderConfirmation @relation(fields: [confirmationId], references: [id], onDelete: Restrict)
+  invoices     Invoice[]
+
+  @@index([orderId])
+  @@index([confirmationId])
+  @@map("delivery_note")
+}
+
+// An invoice after the delivery («Rechnung», stage 10, step 5, docs/integrations.md, «Рахунки й оплати»): never changed,
+// never deleted, and for now never cancelled or replaced (owner's decision 2027-01-01), so the app gives an order one.
+// CHECK constraints of migration delivery_notes_invoices, which Prisma does not model: the number, the day it is due, the
+// sum and the size of the PDF.
+model Invoice {
+  id             Int      @id @default(autoincrement())
+  orderId        Int      @map("order_id")
+  deliveryNoteId Int      @map("delivery_note_id")
+  // From numbering, in the transaction that writes this row; every kind of invoice takes the one series
+  number         String   @unique
+  issuedOn       DateTime @map("issued_on") @db.Date
+  // The last day to pay it
+  dueOn          DateTime @map("due_on") @db.Date
+  // What the client is to pay, with VAT: that of the content, for the payments to be counted against
+  gross          Decimal  @db.Decimal(14, 2)
+  // InvoiceContent of src/invoices/content.ts: every text and price the PDF has, the client's name and address among
+  // them. Never a cost, a markup or a purchase price.
+  content        Json
+  pdf            Bytes
+  createdAt      DateTime @default(now()) @map("created_at") @db.Timestamptz
+
+  order        ClientOrder      @relation(fields: [orderId], references: [id], onDelete: Restrict)
+  deliveryNote DeliveryNote     @relation(fields: [deliveryNoteId], references: [id], onDelete: Restrict)
+  payments     InvoicePayment[]
+
+  @@index([orderId])
+  @@index([deliveryNoteId])
+  @@map("invoice")
+}
+
+// What a client has paid of an invoice, written by hand: several for one invoice, and more than it asks for too. Every
+// role adds, corrects and removes them (owner's decision 2027-01-01); who did is in the server's log alone.
+// CHECK constraints of migration delivery_notes_invoices, which Prisma does not model: the amount and the note's length.
+model InvoicePayment {
+  id        Int      @id @default(autoincrement())
+  invoiceId Int      @map("invoice_id")
+  // EUR
+  amount    Decimal  @db.Decimal(14, 2)
+  paidOn    DateTime @map("paid_on") @db.Date
+  // null: none
+  note      String?
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt DateTime @default(now()) @updatedAt @map("updated_at") @db.Timestamptz
+
+  invoice Invoice @relation(fields: [invoiceId], references: [id], onDelete: Restrict)
+
+  @@index([invoiceId])
+  @@map("invoice_payment")
 }

@@ -2,6 +2,7 @@
 // says of a product is edited with the order and goes into every next one; an offer given is a row that never changes, its
 // PDF in it. A preview is the same PDF with no number.
 import { shownText } from "../catalog/shown-texts.js";
+import { dayAfter, today } from "../documents/days.js";
 import { takeNumber } from "../documents/numbering.js";
 import { type Seller, SELLER_SELECT } from "../documents/parties.js";
 import { mapSettled } from "../embeddings/batch.js";
@@ -19,7 +20,7 @@ import {
 import { OfferConflict, OfferNotFound } from "./errors.js";
 import { renderOffer } from "./pdf.js";
 import type { PictureReader } from "./pictures.js";
-import { dayAfter, MAX_PHOTOS, OFFER_TEXTS, type OfferTerms, type OfferText, type PhotoChoice, type TextChange, today } from "./request.js";
+import { MAX_PHOTOS, OFFER_TEXTS, type OfferTerms, type OfferText, type PhotoChoice, type TextChange } from "./request.js";
 
 type Tx = Prisma.TransactionClient;
 

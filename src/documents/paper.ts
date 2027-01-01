@@ -143,8 +143,19 @@ export function drawSum(doc: Doc, { net, vat, gross }: Sum, vatPercent: string, 
   doc.y += PRODUCT_GAP;
 }
 
+export function drawDeliveryAddress(doc: Doc, address: string): void {
+  const options = { ...PLAIN, width: WIDTH };
+  keepTogether(doc, ROW + font(doc, TEXT, SIZE.text).heightOfString(address, options));
+  write(font(doc, BOLD, SIZE.text), "Lieferadresse", LEFT, doc.y, { width: WIDTH });
+  write(font(doc, TEXT, SIZE.text), address, LEFT, doc.y, { width: WIDTH });
+  doc.y += PRODUCT_GAP;
+}
+
+// The regards and the name under the lines
+const REGARDS_HEIGHT = 50;
+
 export function drawClosing(doc: Doc, lines: string[], manager: string): void {
-  keepTogether(doc, 90);
+  keepTogether(doc, font(doc, TEXT, SIZE.text).heightOfString(lines.join("\n"), { ...PLAIN, width: WIDTH }) + REGARDS_HEIGHT);
   write(font(doc, TEXT, SIZE.text), lines.join("\n"), LEFT, doc.y, { width: WIDTH });
   doc.y += 12;
   write(doc, `${REGARDS}\n${manager}`, LEFT, doc.y, { width: WIDTH });

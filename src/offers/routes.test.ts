@@ -2,9 +2,9 @@ import sharp from "sharp";
 import { afterEach, describe, expect, it } from "vitest";
 import { buildApp } from "../app.js";
 import type { AuthOptions } from "../auth/routes.js";
+import { dayAfter, today } from "../documents/days.js";
 import { OrderNotFound } from "../orders/errors.js";
 import { OfferConflict } from "./errors.js";
-import { dayAfter, today } from "./request.js";
 import type { OfferDraft, OffersService } from "./store.js";
 
 const auth: AuthOptions = {

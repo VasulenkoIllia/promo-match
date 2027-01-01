@@ -45,7 +45,9 @@ describe("setSeries", () => {
     expect(row.nextNumber).toBe(1010);
     // An offer's as much as a client's
     await expect(setSeries(tx, "offer", { nextNumber: 1009 })).rejects.toThrow("offer: number 1009 is given already");
-    await expect(setSeries(tx, "order_confirmation", { nextNumber: 1009 })).rejects.toThrow("order_confirmation: number 1009 is given already");
+    for (const kind of ["order_confirmation", "delivery_note", "invoice"] as const) {
+      await expect(setSeries(tx, kind, { nextNumber: 1009 })).rejects.toThrow(`${kind}: number 1009 is given already`);
+    }
     await setSeries(tx, "client", { nextNumber: 1010 });
     await setSeries(tx, "client", { nextNumber: 2000 });
     expect(row.nextNumber).toBe(2000);

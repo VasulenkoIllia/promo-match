@@ -20,8 +20,10 @@ import { createConfirmationsService } from "./confirmations/store.js";
 import { createCostLedger } from "./costs/ledger.js";
 import { aiCostMarkup } from "./costs/markup.js";
 import { createCostsService } from "./costs/store.js";
+import { createDeliveryNotesService } from "./delivery-notes/store.js";
 import { createDocumentSettingsService } from "./documents/settings.js";
 import { createGradesService } from "./grades/store.js";
+import { createInvoicesService } from "./invoices/store.js";
 import { createPictureReader } from "./offers/pictures.js";
 import { createOffersService } from "./offers/store.js";
 import { createOwnProductsService } from "./own-products/store.js";
@@ -166,6 +168,8 @@ export async function startServer(): Promise<void> {
     orders: createOrdersService(prisma),
     offers: createOffersService(prisma, readOfferPicture, { warn: (fields, message) => app.log.warn(fields, message) }),
     confirmations: createConfirmationsService(prisma),
+    deliveryNotes: createDeliveryNotesService(prisma),
+    invoices: createInvoicesService(prisma),
     profile: createProfileService(prisma),
     documentSettings: createDocumentSettingsService(prisma),
     supplierPhotos,

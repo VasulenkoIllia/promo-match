@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { dayAfter, parseTerms, parseTextChange, today } from "./request.js";
+import { parseTerms, parseTextChange } from "./request.js";
 
 const VERSION = "2026-12-31T11:00:00.000Z";
 
@@ -11,10 +11,6 @@ describe("parseTerms", () => {
   });
   it("refuses a day past, too far or that is none", () => {
     for (const day of ["2026-12-30", "2028-01-01", "2027-02-30", "2027-13-01", null]) expect(() => terms(day)).toThrow("validUntil: ");
-  });
-  it("counts days over a month's end, today being Berlin's", () => {
-    expect(dayAfter("2026-12-31", 14)).toBe("2027-01-14");
-    expect([today(new Date("2026-12-31T22:59:00Z")), today(new Date("2026-12-31T23:00:00Z"))]).toEqual(["2026-12-31", "2027-01-01"]);
   });
 });
 

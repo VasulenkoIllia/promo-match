@@ -37,6 +37,8 @@ export interface OfferContent {
   // «Ihr Ansprechpartner»
   manager: string;
   client: Recipient;
+  // «Kundennummer», which the offer does not print and its invoice does; the offers given before stage 10, step 5, lack it
+  clientNumber?: string;
   vatPercent: string;
   productionTime: string | null;
   products: OfferProduct[];
@@ -122,7 +124,7 @@ export interface OfferParts {
 
 export function offerContent({ order, texts, seller, manager, productionTime }: OfferParts): OfferContent {
   return {
-    seller, manager, client: clientOf(order.client), vatPercent: order.vatPercent, productionTime,
+    seller, manager, client: clientOf(order.client), clientNumber: order.client.number, vatPercent: order.vatPercent, productionTime,
     products: order.items.map((item) => {
       const shown = texts.get(item.id);
       if (!shown) throw new Error(`no texts for product ${item.id} of order ${order.id}`);

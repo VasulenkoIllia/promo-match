@@ -22,6 +22,8 @@ const ComparisonsPage = lazyWithPreload(() => import("@/pages/ComparisonsPage").
 const ComparisonPage = lazyWithPreload(() => import("@/pages/ComparisonPage").then((m) => m.ComparisonPage));
 const OrdersPage = lazyWithPreload(() => import("@/pages/OrdersPage").then((m) => m.OrdersPage));
 const ConfirmationPage = lazyWithPreload(() => import("@/pages/ConfirmationPage").then((m) => m.ConfirmationPage));
+const DeliveryNotePage = lazyWithPreload(() => import("@/pages/DeliveryNotePage").then((m) => m.DeliveryNotePage));
+const InvoicePage = lazyWithPreload(() => import("@/pages/InvoicePage").then((m) => m.InvoicePage));
 const OfferPage = lazyWithPreload(() => import("@/pages/OfferPage").then((m) => m.OfferPage));
 const OrderPage = lazyWithPreload(() => import("@/pages/OrderPage").then((m) => m.OrderPage));
 const ClientsPage = lazyWithPreload(() => import("@/pages/ClientsPage").then((m) => m.ClientsPage));
@@ -126,6 +128,8 @@ const router = createBrowserRouter(
           { path: `${PATHS.orders}/:orderId`, element: <OrderPage /> },
           { path: `${PATHS.orders}/:orderId/offer`, element: <OfferPage /> },
           { path: `${PATHS.orders}/:orderId/confirmation`, element: <ConfirmationPage /> },
+          { path: `${PATHS.orders}/:orderId/delivery-note`, element: <DeliveryNotePage /> },
+          { path: `${PATHS.orders}/:orderId/invoice`, element: <InvoicePage /> },
           { path: PATHS.clients, element: <ClientsPage /> },
           { path: PATHS.account, element: <AccountPage /> },
           { path: PATHS.suppliers, element: <SuppliersPage /> },
