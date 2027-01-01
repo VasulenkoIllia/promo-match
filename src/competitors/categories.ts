@@ -9,15 +9,20 @@ import { ImportStopped } from "../import/errors.js";
 import { findSource } from "../import/lock.js";
 import { checkDatabase } from "../import/run.js";
 import { jsonParam } from "../import/write.js";
+import { SearchTimedOut } from "../search/errors.js";
 import { DEFAULT_SEARCH_MODEL } from "../search/models.js";
 import { indexSql, readInTransaction } from "../search/store.js";
 
 // The nearest suppliers' models a model is held against, and the share of them that must agree
 export const NEIGHBOURS = 10;
 export const MIN_SHARE = 0.5;
-// Models per query: each walks the index for its NEIGHBOURS, a few ms; a query stays well inside the 5 s a Prisma
-// transaction holds (readInTransaction), as measured on the photo measurement's (about 40 ms a model)
+// Models per query: each walks the index for its NEIGHBOURS, a few ms; on a warm cache a query stays well inside the 5 s
+// a Prisma transaction holds (readInTransaction), as measured on the photo measurement's (about 40 ms a model)
 const MODELS_PER_QUERY = 50;
+// Tries of one such query. The first of a run find the index out of the database's file cache and read it from disk past
+// their timeout (prod, two runs of 2027-01-01: the first source, then the first two, the rest passed); what a try has
+// read stays in the cache for the next. Nobody waits for the answer here, so a run does not give up as a search does.
+export const READ_TRIES = 5;
 // A run that would remove more of a source's rows stops before writing (the import's and the categories' 20%)
 const MASS_REMOVAL_SHARE = 0.2;
 // The pairs of disagreeing categories printed by the measurement, the most frequent first
@@ -112,12 +117,24 @@ async function readNearestCategories(db: PrismaClient, modelIds: number[], witho
   return nearest;
 }
 
-async function nearestChoices(db: PrismaClient, modelIds: number[], withoutPairs: boolean, signal: AbortSignal):
-  Promise<Map<number, CategoryChoice>> {
+async function readAgainOnTimeout<T>(read: () => Promise<T>, signal: AbortSignal, log: (line: string) => void): Promise<T> {
+  for (let tries = 1; ; tries += 1) {
+    signal.throwIfAborted();
+    try {
+      return await read();
+    } catch (error) {
+      if (!(error instanceof SearchTimedOut) || tries >= READ_TRIES) throw error;
+      log(`reading the nearest models again, try ${tries} of ${READ_TRIES} failed: ${error.message}`);
+    }
+  }
+}
+
+export async function nearestChoices(db: PrismaClient, modelIds: number[], withoutPairs: boolean, signal: AbortSignal,
+  log: (line: string) => void): Promise<Map<number, CategoryChoice>> {
   const choices = new Map<number, CategoryChoice>();
   for (let start = 0; start < modelIds.length; start += MODELS_PER_QUERY) {
-    signal.throwIfAborted();
-    const nearest = await readNearestCategories(db, modelIds.slice(start, start + MODELS_PER_QUERY), withoutPairs);
+    const batch = modelIds.slice(start, start + MODELS_PER_QUERY);
+    const nearest = await readAgainOnTimeout(() => readNearestCategories(db, batch, withoutPairs), signal, log);
     for (const [modelId, categoryIds] of nearest) {
       const result = vote(categoryIds);
       if (result) choices.set(modelId, { modelId, ...result, method: "nearest" });
@@ -220,12 +237,13 @@ async function runSource(db: PrismaClient, code: string, sourceId: number, categ
   const groupOf = (id: number) => byId.get(id)?.parentId ?? undefined;
   const byCode = codeChoices(await readCodeRows(db, sourceId));
   const withText = await readModelsWithText(db, sourceId);
+  const logSlow = (line: string) => log(`${code}: ${line}`);
   if (options.isDryRun) {
     const settled = withText.filter((id) => byCode.has(id));
-    const measured = await nearestChoices(db, settled, true, signal);
+    const measured = await nearestChoices(db, settled, true, signal, logSlow);
     for (const line of measurementLines(code, measure(byCode, measured, groupOf), codeOf)) log(line);
   }
-  const byNearest = await nearestChoices(db, withText.filter((id) => !byCode.has(id)), false, signal);
+  const byNearest = await nearestChoices(db, withText.filter((id) => !byCode.has(id)), false, signal, logSlow);
   const nearest = [...byNearest.values()].filter((choice) => choice.share >= MIN_SHARE);
   // In the models' order, so two runs write their rows alike and lock them in one order
   const choices = [...byCode.values(), ...nearest].sort((one, other) => one.modelId - other.modelId);

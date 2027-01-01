@@ -1,5 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
-import { type CategoryChoice, codeChoices, measure, MIN_SHARE, vote } from "./categories.js";
+import type { PrismaClient } from "../generated/prisma/client.js";
+import { SearchTimedOut } from "../search/errors.js";
+import { type CategoryChoice, codeChoices, measure, MIN_SHARE, nearestChoices, READ_TRIES, vote } from "./categories.js";
 
 // config.ts reads DATABASE_URL on import, through the search's store; the vote needs none of it
 vi.mock("../config.js", () => ({ ConfigError: class extends Error {}, required: () => "", config: {} }));
@@ -52,5 +54,44 @@ describe("measure", () => {
       settled: 5, voted: 3, sameCategory: 1, sameGroup: 2, sameCategoryAnyShare: 2,
       pairs: [{ code: 10, nearest: 11, models: 1 }, { code: 10, nearest: 20, models: 1 }],
     });
+  });
+});
+
+describe("nearestChoices", () => {
+  const signal = new AbortController().signal;
+  // A database whose first reads fail, one error each, and whose every later one finds model 1 in the category 5
+  const failingFirst = (errors: Error[]) => {
+    const reads = vi.fn(() => {
+      const error = errors.shift();
+      return error ? Promise.reject(error) : Promise.resolve([[], [{ modelId: 1, categoryId: 5, distance: 0.1 }]]);
+    });
+    return { reads, db: { $queryRaw: () => undefined, $transaction: reads } as unknown as PrismaClient };
+  };
+  const timeouts = (count: number) => Array.from({ length: count }, () => new SearchTimedOut("ran past its statement_timeout"));
+
+  it("reads a batch again after a timeout, and says so", async () => {
+    const { db, reads } = failingFirst(timeouts(2));
+    const lines: string[] = [];
+    const choices = await nearestChoices(db, [1], false, signal, (line) => lines.push(line));
+    expect([...choices.values()]).toEqual([nearest(1, 5, 1)]);
+    expect(reads).toHaveBeenCalledTimes(3);
+    expect(lines).toHaveLength(2);
+  });
+
+  it("gives up after its last try, and at once on another error", async () => {
+    const slow = failingFirst(timeouts(100));
+    await expect(nearestChoices(slow.db, [1], false, signal, () => undefined)).rejects.toThrow(SearchTimedOut);
+    expect(slow.reads).toHaveBeenCalledTimes(READ_TRIES);
+    const missing = new Error("relation text_embedding does not exist");
+    const broken = failingFirst([missing]);
+    await expect(nearestChoices(broken.db, [1], false, signal, () => undefined)).rejects.toBe(missing);
+    expect(broken.reads).toHaveBeenCalledTimes(1);
+  });
+
+  it("does not read again once it is told to stop", async () => {
+    const stop = new AbortController();
+    const { db, reads } = failingFirst(timeouts(100));
+    await expect(nearestChoices(db, [1], false, stop.signal, () => stop.abort())).rejects.toThrow();
+    expect(reads).toHaveBeenCalledTimes(1);
   });
 });

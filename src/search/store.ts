@@ -137,7 +137,8 @@ const SCAN_MEM_MULTIPLIER = 1;
 // The most candidates an exact list ranks, about 100 ms locally (EXPLAIN 2026-10-30): the bound of before stage 4, so an
 // exact list costs what it did
 export const EXACT_MAX_ROWS = 20_000;
-// Prisma gives up on a transaction after 5 s with an error of its own: a nearest query fails before that, as a timeout
+// Prisma gives up on a transaction after 5 s with an error of its own: a nearest query is to fail before that, as a
+// timeout, and is read as one when it does not (expiredAfterMs)
 // (a filter no row passes scans to its bounds in 160-350 ms on a warm cache, EXPLAIN 2026-12-08; about 1 s locally on
 // 2026-10-29)
 const STATEMENT_TIMEOUT = "4s";
@@ -146,6 +147,8 @@ const STATEMENT_TIMEOUT = "4s";
 // under a minimum stock alone, and 20 of those at once 571-698 ms (the copy of prod, EXPLAIN 2026-12-08).
 export const COUNT_TIMEOUT = "1s";
 const STATEMENT_TIMEOUT_CODE = "57014";
+// Prisma's code of every failure of a transaction itself
+const TRANSACTION_ERROR_CODE = "P2028";
 // hnsw.ef_search at least the rows asked for, which pgvector caps at 1000
 const MAX_EF_SEARCH = 1_000;
 const MIN_EF_SEARCH = 100;
@@ -395,6 +398,15 @@ function sqlState(error: unknown): unknown {
   return isRecord(cause) ? cause.originalCode : undefined;
 }
 
+// A transaction past Prisma's 5 s: the next step of it, the rollback of a query that ran past its statement_timeout too,
+// fails with this in place of the query's own error, so on prod such a search answered 500 (2027-01-01, docs
+// «Пошук»). How long it took, in ms; undefined for another error: a transaction that never began has the same code and no
+// time taken.
+function expiredAfterMs(error: unknown): number | undefined {
+  if (!(error instanceof Prisma.PrismaClientKnownRequestError) || error.code !== TRANSACTION_ERROR_CODE) return undefined;
+  return typeof error.meta?.timeTaken === "number" ? error.meta.timeTaken : undefined;
+}
+
 // One query of a list in a transaction of its own, so its settings hold for it alone; the lists of a search run side
 // by side, each within Prisma's 5 s for a transaction. The catalogue reads its pages so too (src/catalog/store.ts)
 export async function readInTransaction<T>(db: PrismaClient, settings: Prisma.Sql, query: Prisma.Sql): Promise<T[]> {
@@ -403,6 +415,8 @@ export async function readInTransaction<T>(db: PrismaClient, settings: Prisma.Sq
     return rows;
   } catch (error) {
     if (sqlState(error) === STATEMENT_TIMEOUT_CODE) throw new SearchTimedOut("a query of the search ran past its statement_timeout");
+    const expiredMs = expiredAfterMs(error);
+    if (expiredMs !== undefined) throw new SearchTimedOut(`a query of the search ran past the time of its transaction (${expiredMs} ms)`);
     throw error;
   }
 }

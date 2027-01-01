@@ -248,6 +248,18 @@ describe("readNearestPhotos and readNearestTexts", () => {
     const missing = new Error("relation photo does not exist");
     await expect(readNearestPhotos(failingDb(missing), query)).rejects.toBe(missing);
   });
+
+  // Prod answered 500 to such a search (2027-01-01): Prisma had closed the transaction before the query's timeout came back
+  it("says a query timed out when its transaction expired first, and passes on one that never began", async () => {
+    const transactionError = (meta?: Record<string, unknown>) =>
+      new Prisma.PrismaClientKnownRequestError("Transaction API error", { code: "P2028", clientVersion: "7.10.0", ...(meta ? { meta } : {}) });
+    const expired = transactionError({ operation: "rollback", timeout: 5000, timeTaken: 5871 });
+    const read = readNearestPhotos(failingDb(expired), query);
+    await expect(read).rejects.toThrow(SearchTimedOut);
+    await expect(read).rejects.toThrow("5871 ms");
+    const notBegun = transactionError();
+    await expect(readNearestPhotos(failingDb(notBegun), query)).rejects.toBe(notBegun);
+  });
 });
 
 describe("sharedCategoryTree", () => {
