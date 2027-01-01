@@ -48,10 +48,17 @@ describe("productLine", () => {
 });
 
 describe("orderErrorOf", () => {
-  it("names a conflict by what was asked", () => {
-    const conflict = new ApiError({ kind: "status", status: 409, detail: "the product has this quantity already" });
-    expect(orderErrorOf(conflict, "quantityTwice")).toMatchObject({ detail: "the product has this quantity already" });
+  const failed = (status: number, detail: string) => new ApiError({ kind: "status", status, detail });
+
+  it("names a conflict by what was asked, without the server's own line", () => {
+    const conflict = failed(409, "the product has this quantity already");
+    expect(orderErrorOf(conflict, "quantityTwice").detail).toBeNull();
     expect(orderErrorOf(conflict, "quantityTwice").message(uk)).toBe("Така кількість у цього товару вже є.");
-    expect(orderErrorOf(conflict).message(uk)).toBe("Замовлення тим часом змінилось. Перевірте його й спробуйте ще раз.");
+  });
+
+  it("keeps the server's line where the words do not say what is wrong", () => {
+    const full = orderErrorOf(failed(409, "a product has at most 10 quantities"), "quantityTwice");
+    expect([full.message(uk), full.detail]).toEqual(["Замовлення тим часом змінилось. Перевірте його й спробуйте ще раз.", "a product has at most 10 quantities"]);
+    expect(orderErrorOf(failed(400, "body must be object"), "quantityTwice").detail).toBe("body must be object");
   });
 });

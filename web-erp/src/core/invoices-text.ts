@@ -3,6 +3,7 @@ import type { StatusIcon, StatusTone } from "@/lib/statuses";
 import type { ApiFailure } from "./api";
 import { wholeIn } from "./catalog-query";
 import { FIRST_PAYMENT_DAY, type InvoiceHead, MAX_DELIVERY_DAYS, MAX_PAYMENT_DAYS, MAX_PREPAYMENT_PERCENT, type PaymentState } from "./invoices-api";
+import { MAX_VALID_DAYS } from "./offers-api";
 import { failureReason } from "./offers-text";
 import { CENT_DECIMALS, typedDecimal } from "./orders-form";
 import { defaultStatusText, type ErrorText, errorTextFor, isOneOf, statusErrorText } from "./text";
@@ -58,6 +59,9 @@ const shifted = (day: string, days: number) => new Date(Date.parse(day) + days *
 
 // The days, YYYY-MM-DD, an invoice of this day may name as those of the delivery
 export const deliveryDays = (issuedOn: string) => ({ min: shifted(issuedOn, -MAX_DELIVERY_DAYS), max: shifted(issuedOn, MAX_DELIVERY_DAYS) });
+
+// The same of an offer of this day, as its last day
+export const validUntilDays = (issuedOn: string) => ({ min: issuedOn, max: shifted(issuedOn, MAX_VALID_DAYS) });
 
 // As a date field gives them: "" for none or an unfinished one
 export const isDayWithin = (day: string, { min, max }: { min: string; max: string }): boolean => day >= min && day <= max;

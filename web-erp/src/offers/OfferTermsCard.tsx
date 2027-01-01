@@ -1,6 +1,7 @@
 import { useId, useState } from "react";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { announce } from "@/lib/announce";
+import { isDayWithin, validUntilDays } from "@/core/invoices-text";
 import { MAX_PRODUCTION_TIME_CHARS, type OfferDraft, type OfferTerms } from "@/core/offers-api";
 import { offerErrorOf } from "@/core/offers-text";
 import { useWords } from "@/core/words";
@@ -25,9 +26,14 @@ export function OfferTermsCard({ draft, saved, onGiven, onFailed }: OfferTermsCa
   const [validUntil, setValidUntil] = useState(draft.validUntil);
   const [productionTime, setProductionTime] = useState(draft.productionTime ?? "");
 
-  // NotSent: a field is not filled in or not saved, and the offer would go out without what stands in it
+  const range = validUntilDays(issuedOn);
+  const isDayRight = isDayWithin(validUntil, range);
+  const checkDay = () => {
+    if (!isDayRight) throw new NotSent((words) => words.t("offers.invalid.validUntil"));
+  };
+  // NotSent: the day is not right, or a field above is not saved and the offer would go out without what stands in it
   const terms = async (): Promise<OfferTerms> => {
-    if (!validUntil) throw new NotSent((words) => words.t("offers.invalid.validUntil"));
+    checkDay();
     const version = await saved();
     if (version === null) throw new NotSent((words) => words.t("offers.terms.unsaved"));
     return { validUntil, productionTime: productionTime.trim() || null, version };
@@ -44,7 +50,8 @@ export function OfferTermsCard({ draft, saved, onGiven, onFailed }: OfferTermsCa
       <CardHeader><CardTitle><h2>{t("offers.terms.title")}</h2></CardTitle></CardHeader>
       <CardContent className="space-y-4">
         <div className="flex flex-wrap gap-4">
-          <TextField id={`${id}-until`} className="w-44" type="date" min={issuedOn} label={t("offers.terms.validUntil")} value={validUntil} onChange={setValidUntil} />
+          <TextField id={`${id}-until`} className="w-44" type="date" required {...range} label={t("offers.terms.validUntil")}
+            error={isDayRight ? null : t("offers.invalid.validUntil")} value={validUntil} onChange={setValidUntil} />
           <TextField id={`${id}-time`} className="w-full max-w-md" label={t("offers.terms.productionTime")} hint={t("offers.terms.productionTimeHint")}
             value={productionTime} maxLength={MAX_PRODUCTION_TIME_CHARS} autoComplete="off" onChange={setProductionTime} />
         </div>
@@ -57,7 +64,8 @@ export function OfferTermsCard({ draft, saved, onGiven, onFailed }: OfferTermsCa
           </div>
         )}
         {missing.length ? null : <p className="text-muted-foreground">{t(hasSum ? "offers.terms.withSum" : "offers.terms.noSum")}</p>}
-        <DocumentActions isOff={missing.length > 0} preview={async () => previewOffer(orderId, await terms())} give={give} errorOf={offerErrorOf} onFailed={onFailed}
+        <DocumentActions isOff={missing.length > 0} check={checkDay} preview={async () => previewOffer(orderId, await terms())} give={give}
+          errorOf={offerErrorOf} onFailed={onFailed}
           words={{ give: t("offers.terms.give"), title: t("offers.terms.giveTitle"), text: t("offers.terms.giveText") }} />
       </CardContent>
     </Card>

@@ -110,4 +110,15 @@ function documentSettingsErrorText(failure: ApiFailure): ErrorText {
     : defaultStatusText(status)));
 }
 
-export const documentSettingsErrorOf = (error: unknown): ErrorText => errorTextFor(error, documentSettingsErrorText);
+// The first free number, as the refusal of one given already ends (src/documents/numbering.ts)
+const FREE_FROM = /, go on from (\d+) or above$/;
+
+// Where the refusal names a field, the field says what is wrong with it, and the server's own line adds nothing but the
+// number to go on from, which is said here
+export function documentSettingsErrorOf(error: unknown): ErrorText {
+  const text = errorTextFor(error, documentSettingsErrorText);
+  const [issue] = Object.values(refusedFieldOf(error));
+  if (issue !== "taken") return issue ? { ...text, detail: null } : text;
+  const number = FREE_FROM.exec(text.detail ?? "")?.[1];
+  return number === undefined ? text : { message: ({ t }) => t("documents.errors.taken", { number }), detail: null };
+}

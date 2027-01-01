@@ -13,6 +13,7 @@ export const OFFER_TEXT_CHARS: Record<OfferText, number> = { title: 200, descrip
 export const MAX_OFFER_PHOTOS = 6;
 export const OWN_PHOTO_SIDE_PX = 1_200;
 export const MAX_PRODUCTION_TIME_CHARS = 200;
+export const MAX_VALID_DAYS = 365;
 
 export interface CataloguePhoto {
   photoId: number;

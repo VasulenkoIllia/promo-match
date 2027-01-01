@@ -52,10 +52,14 @@ export function productLine({ supplierName, code, sku, color, size }: Pick<Order
 const ORDER_STATUS_CODES = [400, 403, 404, 409] as const;
 export type OrderConflictWords = "itemsFull" | "quantityTwice" | "noListPrice" | "onlyQuantity";
 
+// Another 409 of a quantity added, which «quantityTwice» does not name: a colleague has just added the last one it takes
+// (src/orders/store.ts)
+const PRODUCT_FULL = "a product has at most";
+
 // conflict: what a 409 means for the call made
 export function orderErrorOf(error: unknown, conflict?: OrderConflictWords): ErrorText {
-  return errorTextFor(error, (failure: ApiFailure) => statusErrorText(failure, (status) => {
-    if (status === 409 && conflict) return ({ t }) => t(`orders.conflicts.${conflict}`);
-    return isOneOf(ORDER_STATUS_CODES, status) ? ({ t }) => t(`orders.errors.${status}`) : defaultStatusText(status);
-  }));
+  return errorTextFor(error, (failure: ApiFailure) => {
+    if (conflict && failure.kind === "status" && failure.status === 409 && !failure.detail?.startsWith(PRODUCT_FULL)) return { message: ({ t }) => t(`orders.conflicts.${conflict}`), detail: null };
+    return statusErrorText(failure, (status) => (isOneOf(ORDER_STATUS_CODES, status) ? ({ t }) => t(`orders.errors.${status}`) : defaultStatusText(status)));
+  });
 }

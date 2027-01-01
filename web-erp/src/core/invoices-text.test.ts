@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { ApiError } from "./api";
 import type { InvoiceHead } from "./invoices-api";
 import {
-  deliveryDays, documentDay, invoiceBadge, invoiceErrorOf, invoiceNote, isDayWithin, paymentDayRange, paymentErrorOf, reminderErrorOf, reminderName, typedAmount, typedPaymentDays, typedPercent,
+  deliveryDays, documentDay, invoiceBadge, invoiceErrorOf, invoiceNote, isDayWithin, paymentDayRange, paymentErrorOf, reminderErrorOf, reminderName, typedAmount, typedPaymentDays, typedPercent, validUntilDays,
 } from "./invoices-text";
 import { wordsIn } from "./words-fixture";
 
@@ -74,6 +74,11 @@ describe("isDayWithin", () => {
     expect(delivery).toEqual({ min: "2026-01-05", max: "2028-01-05" });
     expect(["2026-01-05", "2027-02-01", "2028-01-06", "0027-01-05", ""].map((day) => isDayWithin(day, delivery))).toEqual([true, true, false, false, false]);
     expect(["2027-01-05", "2027-01-06", "0027-01-05", ""].map((day) => isDayWithin(day, paymentDayRange("2027-01-05")))).toEqual([true, false, false, false]);
+  });
+
+  it("takes an offer's last day from its own day to a year ahead", () => {
+    const range = validUntilDays("2027-01-05");
+    expect(["2027-01-04", "2027-01-05", "2028-01-05", "2028-01-06", ""].map((day) => isDayWithin(day, range))).toEqual([false, true, true, false, false]);
   });
 });
 

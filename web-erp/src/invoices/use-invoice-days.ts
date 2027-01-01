@@ -33,12 +33,10 @@ export function useInvoiceDays({ issuedOn, deliveredOn, paymentDays }: StartDays
       error: isDayRight || (typedDay === null && !isDayAsked) ? null : t("invoices.invalid.deliveredOn"),
     },
     days: { id: `${id}-days`, value: days, onChange: setTypedDays, error: wholeDays === null ? t("invoices.invalid.paymentDays", { max: MAX_PAYMENT_DAYS }) : null },
-    // For the request, on a press of a button. NotSent: one of the two is not right
+    askForDay: () => setIsDayAsked(true),
+    // For the request. NotSent: one of the two is not right
     read: (): { deliveredOn: string; paymentDays: number } => {
-      if (!isDayRight) {
-        setIsDayAsked(true);
-        throw new NotSent((words) => words.t("invoices.invalid.deliveredOn"));
-      }
+      if (!isDayRight) throw new NotSent((words) => words.t("invoices.invalid.deliveredOn"));
       if (wholeDays === null) throw new NotSent((words) => words.t("invoices.invalid.paymentDays", { max: MAX_PAYMENT_DAYS }));
       return { deliveredOn: day, paymentDays: wholeDays };
     },

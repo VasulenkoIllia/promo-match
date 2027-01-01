@@ -19,7 +19,7 @@ interface InvoiceTermsCardProps {
 export function InvoiceTermsCard({ draft, onGiven, onFailed }: InvoiceTermsCardProps) {
   const { t } = useWords();
   const { orderId, version, issuedOn, deliveredOn, paymentDays, manager, missing, left } = draft;
-  const { day, days, read } = useInvoiceDays({ issuedOn, deliveredOn, paymentDays });
+  const { day, days, askForDay, read } = useInvoiceDays({ issuedOn, deliveredOn, paymentDays });
   const terms = (): InvoiceTerms => ({ ...read(), version });
   const give = async () => {
     const { invoice } = await giveInvoice(orderId, terms());
@@ -36,7 +36,8 @@ export function InvoiceTermsCard({ draft, onGiven, onFailed }: InvoiceTermsCardP
             hint={t(isNothing(left.gross) ? "invoices.terms.nothingHint" : "invoices.terms.paymentDaysHint")} {...days} />
         </div>
         {manager === null ? null : <p className="break-words">{t("confirmations.terms.manager", { name: manager })}</p>}
-        <DocumentActions isOff={missing.length > 0} check={terms} preview={async () => previewInvoice(orderId, terms())} give={give} errorOf={invoiceErrorOf} onFailed={onFailed}
+        <DocumentActions isOff={missing.length > 0} check={terms} onStopped={askForDay} preview={async () => previewInvoice(orderId, terms())} give={give}
+          errorOf={invoiceErrorOf} onFailed={onFailed}
           words={{ give: t("invoices.terms.give"), title: t("invoices.terms.giveTitle"), text: t("invoices.terms.giveText") }} />
       </CardContent>
     </Card>

@@ -44,7 +44,8 @@ export function DeliveryNoteTermsCard({ draft, onGiven, onFailed }: DeliveryNote
       <CardContent className="space-y-4">
         <DeliveryAddressField id={`${id}-address`} value={address} onChange={(value) => setTyped({ client, address: value })} />
         {manager === null ? null : <p className="break-words">{t("confirmations.terms.manager", { name: manager })}</p>}
-        <DocumentActions isOff={missing.length > 0} preview={async () => previewDeliveryNote(orderId, terms())} give={give} errorOf={deliveryNoteErrorOf} onFailed={onFailed}
+        <DocumentActions isOff={missing.length > 0} check={terms} preview={async () => previewDeliveryNote(orderId, terms())} give={give}
+          errorOf={deliveryNoteErrorOf} onFailed={onFailed}
           words={{ give: t("deliveryNotes.terms.give"), title: t("deliveryNotes.terms.giveTitle"), text: question }} />
       </CardContent>
     </Card>

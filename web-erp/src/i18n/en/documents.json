@@ -160,6 +160,7 @@
     "nothingChanged": "Nothing changed.",
     "errors": {
       "400": "Not saved. Check the marked fields.",
+      "taken": "Not saved. This number has been given already, go on from {{number}}.",
       "403": "Only an administrator can change these settings."
     },
     "actions": {

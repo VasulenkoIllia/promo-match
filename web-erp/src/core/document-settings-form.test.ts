@@ -1,7 +1,10 @@
 import { describe, expect, it } from "vitest";
 import { ApiError } from "./api";
 import type { DocumentSettings } from "./document-settings-api";
-import { checkedSettingsOf, refusedFieldOf, settingsDraftOf } from "./document-settings-form";
+import { checkedSettingsOf, documentSettingsErrorOf, refusedFieldOf, settingsDraftOf } from "./document-settings-form";
+import { wordsIn } from "./words-fixture";
+
+const uk = await wordsIn("uk");
 
 const STORED: DocumentSettings = {
   settings: {
@@ -59,5 +62,21 @@ describe("refusedFieldOf", () => {
     expect(refusedFieldOf(refusal("body must have required property 'settings'"))).toEqual({});
     expect(refusedFieldOf(refusal("iban: x", 500))).toEqual({});
     expect(refusedFieldOf(new Error("iban: x"))).toEqual({});
+  });
+});
+
+describe("documentSettingsErrorOf", () => {
+  it("leaves the server's own line out where the field says what is wrong", () => {
+    expect(documentSettingsErrorOf(refusal("iban: the check digits do not match")).detail).toBeNull();
+    expect(documentSettingsErrorOf(refusal("body must be object")).detail).toBe("body must be object");
+  });
+
+  it("says from which number to go on", () => {
+    const taken = documentSettingsErrorOf(refusal("client: number K-1009 is given already, go on from 1010 or above"));
+    expect([taken.message(uk), taken.detail]).toEqual(["Не збережено. Такий номер уже видано, вільні від 1010.", null]);
+  });
+
+  it("keeps the server's line of a series refused for another reason", () => {
+    expect(documentSettingsErrorOf(refusal("client: give the prefix, empty for none")).detail).toBe("client: give the prefix, empty for none");
   });
 });

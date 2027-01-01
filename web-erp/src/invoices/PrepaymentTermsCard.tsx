@@ -29,7 +29,7 @@ export function PrepaymentTermsCard({ draft, onGiven, onFailed }: PrepaymentTerm
   const percent = typedPercent(typed);
   const isWhole = percent === MAX_PREPAYMENT_PERCENT;
   // The whole sum before the delivery is to be paid at once, as in the client's samples
-  const { day, days, read } = useInvoiceDays({ issuedOn, deliveredOn: "", paymentDays: isWhole ? 0 : draft.paymentDays });
+  const { day, days, askForDay, read } = useInvoiceDays({ issuedOn, deliveredOn: "", paymentDays: isWhole ? 0 : draft.paymentDays });
   const part = percent === null ? undefined : parts[percent - 1];
   const terms = (): PrepaymentTerms => {
     if (percent === null) throw new NotSent((words) => words.t("invoices.invalid.percent", { max: MAX_PREPAYMENT_PERCENT }));
@@ -63,7 +63,8 @@ export function PrepaymentTermsCard({ draft, onGiven, onFailed }: PrepaymentTerm
           {part ? <SumLines sum={part} vatPercent={vatPercent} /> : <p className="text-muted-foreground">{t("invoices.prepayment.noSum")}</p>}
         </div>
         {manager === null ? null : <p className="break-words">{t("confirmations.terms.manager", { name: manager })}</p>}
-        <DocumentActions isOff={missing.length > 0} check={terms} preview={async () => previewPrepayment(orderId, terms())} give={give} errorOf={invoiceErrorOf} onFailed={onFailed}
+        <DocumentActions isOff={missing.length > 0} check={terms} onStopped={askForDay} preview={async () => previewPrepayment(orderId, terms())} give={give}
+          errorOf={invoiceErrorOf} onFailed={onFailed}
           words={{ give: t("invoices.terms.give"), title: t("invoices.terms.giveTitle"), text: question }} />
       </CardContent>
     </Card>

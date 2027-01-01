@@ -31,8 +31,11 @@ interface DocumentActionsProps {
   words: Asked;
   // For a screen reader, where the page has these buttons more than once; each starts with what its button says
   labels?: { preview: string; give: string };
-  // Throws NotSent for what is wrong with the fields, before the question is asked or a tab is opened
+  // Throws NotSent for what is wrong with the fields: it stops a press of either button, and its words stand here until the
+  // fields are right. Asked on every render, so it sets nothing
   check?: () => void;
+  // A press it has stopped: a field nobody has filled in yet may say so from now on
+  onStopped?: () => void;
   // Both throw the call's error, or NotSent
   preview: () => Promise<Blob>;
   give: () => Promise<void>;
@@ -43,26 +46,38 @@ interface DocumentActionsProps {
 
 type Work = "preview" | "give";
 
+function wrongOf(check?: () => void): ErrorText | null {
+  try {
+    check?.();
+    return null;
+  } catch (caught) {
+    if (caught instanceof NotSent) return caught.text;
+    throw caught;
+  }
+}
+
 // The preview of a document of an order, and the button that gives it a number for good
-export function DocumentActions({ isOff, words, labels, check, preview, give, errorOf, onFailed }: DocumentActionsProps) {
+export function DocumentActions({ isOff, words, labels, check, onStopped, preview, give, errorOf, onFailed }: DocumentActionsProps) {
   const { t } = useWords();
   const [working, setWorking] = useState<Work | null>(null);
   const [error, setError] = useState<ErrorText | null>(null);
   const [isAsking, setIsAsking] = useState(false);
   // What was confirmed stays in the question while it closes: the words may be of the next document by then
   const [confirmed, setConfirmed] = useState<Asked | null>(null);
+  const wrong = wrongOf(check);
+  // A press was stopped by it, and it is not put right yet
+  const [isStopped, setIsStopped] = useState(false);
+  if (isStopped && !wrong) setIsStopped(false);
+  const shown = isStopped ? wrong : error;
   const isDisabled = isOff || working !== null;
   const question = confirmed ?? words;
 
   const isRight = (): boolean => {
-    try {
-      check?.();
-      return true;
-    } catch (caught) {
-      if (!(caught instanceof NotSent)) throw caught;
-      setError(caught.text);
-      return false;
-    }
+    setError(null);
+    if (!wrong) return true;
+    setIsStopped(true);
+    onStopped?.();
+    return false;
   };
 
   // false: it failed
@@ -87,7 +102,6 @@ export function DocumentActions({ isOff, words, labels, check, preview, give, er
   };
 
   const ask = () => {
-    setError(null);
     if (!isRight()) return;
     setConfirmed(null);
     setIsAsking(true);
@@ -120,7 +134,7 @@ export function DocumentActions({ isOff, words, labels, check, preview, give, er
 
   return (
     <>
-      {error ? <ErrorNote error={error} /> : null}
+      {shown ? <ErrorNote error={shown} /> : null}
       <div className="flex flex-wrap gap-3">
         <Button type="button" variant="outline" disabled={isDisabled} focusableWhenDisabled aria-label={working === "preview" ? undefined : labels?.preview}
           onClick={() => void show()}>

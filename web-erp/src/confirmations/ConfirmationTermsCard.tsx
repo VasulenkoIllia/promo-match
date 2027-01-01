@@ -60,7 +60,8 @@ export function ConfirmationTermsCard({ draft, onGiven, onFailed }: Confirmation
         <LinesField id={`${id}-comment`} label={t("confirmations.terms.comment")} hint={t("confirmations.terms.commentHint")}
           value={comment} maxLength={MAX_COMMENT_CHARS} onChange={setField("comment")} />
         {manager === null ? null : <p className="break-words">{t("confirmations.terms.manager", { name: manager })}</p>}
-        <DocumentActions isOff={missing.length > 0} preview={async () => previewConfirmation(orderId, terms())} give={give} errorOf={confirmationErrorOf} onFailed={onFailed}
+        <DocumentActions isOff={missing.length > 0} check={terms} preview={async () => previewConfirmation(orderId, terms())} give={give}
+          errorOf={confirmationErrorOf} onFailed={onFailed}
           words={{
             give: t("confirmations.terms.give"), title: t("confirmations.terms.giveTitle"),
             text: replaces === null ? t("confirmations.terms.giveText") : t("confirmations.terms.giveReplaces", { number: replaces }),
