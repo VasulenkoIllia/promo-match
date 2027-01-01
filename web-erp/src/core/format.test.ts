@@ -117,6 +117,9 @@ describe("askedMatches", () => {
     expect(askedMatches({ ...none, gsm: "unknown", printTechniques: "fits", sheets: "against" })).toEqual([
       { key: "printTechniques", value: "fits" }, { key: "sheets", value: "against" }, { key: "gsm", value: "unknown" },
     ]);
+    expect(askedMatches({ ...none, priceEur: "against", volumeMl: "fits" })).toEqual([
+      { key: "volumeMl", value: "fits" }, { key: "priceEur", value: "against" },
+    ]);
   });
 
   it("says near of what fits only by the room around its number, and of nothing else", () => {

@@ -20,7 +20,7 @@
     "textInvalid": "No more than {{max, number}} words.",
     "priceMin": "Price from",
     "priceMax": "Price to",
-    "priceHint": "The main price of at least one variant, in the supplier's currency.",
+    "priceHint": "The lowest price of the product, as on its card, in the supplier's currency.",
     "priceInvalid": "Price: a number from 0, up to four decimal places.",
     "priceUpsideDown": "\"Price to\" has to be no less than \"Price from\".",
     "offers": "Supplier's offers",
@@ -55,7 +55,11 @@
     "columns": {
       "name": "Model",
       "code": "Code",
-      "supplier": "Supplier",
+      "sourceOf": {
+        "suppliers": "Supplier",
+        "competitors": "Competitor",
+        "all": "Whose product"
+      },
       "category": "Category",
       "variants": "Variants",
       "stock": "Stock",
@@ -64,6 +68,8 @@
     },
     "model": {
       "loading": "Reading the product card...",
+      "allPhotos": "Show all photos ({{formatted}})",
+      "fewerPhotos": "Show fewer photos",
       "facts": "Details",
       "material": "Material",
       "brand": "Brand",

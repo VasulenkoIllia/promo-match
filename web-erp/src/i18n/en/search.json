@@ -115,7 +115,7 @@
   },
   "exact": {
     "switch": "Exact matches only",
-    "switchHint": "The catalogue has to confirm the conditions of the description: volume, material, size, print, sheets, weight.",
+    "switchHint": "The catalogue has to confirm the conditions of the description: volume, material, size, print, sheets, weight, price in euros.",
     "legend": "Only products whose catalogue confirms:",
     "option": "{{name}} ({{count, number}})",
     "together": "All conditions together: {{count, number}}.",
@@ -130,7 +130,7 @@
       "off": "Exact matches are not applied: reading the description is turned off in the search settings.",
       "noText": "Exact matches are not applied: there is no description. Add conditions, for example \"330 ml\".",
       "notRead": "Exact matches are not applied: this search did not read the description.",
-      "none": "Exact matches are not applied: the description names no condition the catalogue can confirm (volume, material, size, print, sheets, weight)."
+      "none": "Exact matches are not applied: the description names no condition the catalogue can confirm (volume, material, size, print, sheets, weight, price in euros)."
     }
   },
   "grades": {
@@ -191,7 +191,8 @@
       "sizeCm": "Size",
       "printTechniques": "Print",
       "sheets": "Sheets",
-      "gsm": "Paper weight"
+      "gsm": "Paper weight",
+      "priceEur": "Price"
     },
     "matches": {
       "fits": "fits",

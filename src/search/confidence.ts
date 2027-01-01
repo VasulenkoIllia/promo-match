@@ -85,8 +85,9 @@ function doublingsPastTop(rank: number): number {
   return Math.max(0, Math.log2(rank / TOP_RANKS));
 }
 
+// The price was no condition when the odds were fit, and says nothing of what the product is
 function overallMatch(match: ConditionMatch | null): Match | null {
-  const asked = match ? Object.values(match).filter((value) => value !== null) : [];
+  const asked = match ? Object.values({ ...match, priceEur: null }).filter((value) => value !== null) : [];
   if (asked.includes("against")) return "against";
   if (asked.includes("unknown")) return "unknown";
   return asked.length ? "fits" : null;

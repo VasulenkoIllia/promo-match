@@ -21,12 +21,15 @@ const provider: EmbeddingProvider = {
 
 const volumes: Record<number, number | null> = { 1: 480, 2: null, 3: 500, 4: 900 };
 const HELD = "m.volume_ml >=";
+const HELD_TO_PRICE = "(m.id + 0) = ANY(";
 
-// A catalogue of bottles by volumes; the text list finds all of them, or the one of 500 ml when held to the condition
+// A catalogue of bottles by volumes; the text list finds all of them, the one of 500 ml when held to the condition, or the
+// two a price of the text lets through
 function bottlesDb(countError?: Error) {
   const order: string[] = [];
   const answer = (sql: string): unknown[] | Error => {
     const isHeld = sql.includes(HELD);
+    if (sql.includes("HAVING min(pr.amount)")) return [{ id: 2 }, { id: 4 }];
     if (sql.includes("AS together")) return countError ?? [{ models: [1], together: 1 }];
     if (sql.includes("AS candidates")) {
       order.push(isHeld ? "count held" : "count");
@@ -44,7 +47,7 @@ function bottlesDb(countError?: Error) {
       }));
     }
     if (sql.includes("AS distance") && sql.includes("FROM text_embedding")) {
-      return (isHeld ? [3] : [1, 2, 3, 4]).map((modelId, index) => ({ modelId, distance: 0.1 + index / 100 }));
+      return (isHeld ? [3] : sql.includes(HELD_TO_PRICE) ? [2, 4] : [1, 2, 3, 4]).map((modelId, index) => ({ modelId, distance: 0.1 + index / 100 }));
     }
     return [];
   };
@@ -101,6 +104,16 @@ describe("a search held to the conditions of its text", () => {
     expect(response.exact).toEqual({ conditions: [{ key: "volumeMl", models: 1, isHeld: false }], together: 1, hidden: null });
     expect(response.results.map(({ conditionMatch, nearConditions }) => [conditionMatch?.volumeMl, nearConditions]))
       .toEqual([["fits", ["volumeMl"]], ["unknown", []], ["fits", []], ["against", []]]);
+  });
+
+  it("holds the results to the price the text names, and without the switch leaves them all in their order", async () => {
+    const upTo10 = read([{ ...NO_CONDITIONS, priceEur: { min: null, max: 10 } }]);
+    const held = await searchBottles("all", upTo10);
+    expect(held.ids).toEqual([2, 4]);
+    expect(held.response.exact?.conditions).toEqual([{ key: "priceEur", models: 1, isHeld: true }]);
+    const all = await searchBottles(undefined, upTo10);
+    expect(all.ids).toEqual([1, 2, 3, 4]);
+    expect(all.response.exact?.conditions).toEqual([{ key: "priceEur", models: 1, isHeld: false }]);
   });
 
   it("holds nothing when the ticked condition is not of this text", async () => {

@@ -26,8 +26,8 @@ import {
   rankTextHits,
 } from "./rank.js";
 import { ModelNotConfigured, SearchInputError, SearchTimedOut } from "./errors.js";
-import { type ExactAnswer, oneProductConditions, withExact } from "./exact.js";
-import { keepConfirmed, type OnCountFailure, readConditionCounts, readHiddenCount } from "./exact-store.js";
+import { type ExactAnswer, oneProductConditions } from "./exact.js";
+import { type HeldQuery, holdToConditions, keepConfirmed, type OnCountFailure, readHiddenCount } from "./exact-store.js";
 import { withNameHits } from "./name-match.js";
 import { NameIndexCache, NO_NAME_MATCH, readNameMatch } from "./name-match-store.js";
 import { sinkOtherTypes } from "./other-types.js";
@@ -656,7 +656,7 @@ interface PreparedQuery {
   candidates: CandidateQuery;
   scans: Partial<Record<ListKind, ListScan>>;
   // Never rejects; still on its way, as only the answer waits for it
-  counts: Promise<Omit<ExactAnswer, "hidden"> | null>;
+  counts: HeldQuery["counts"];
 }
 
 // The text read, then, side by side, the query embedded, the candidates of its lists counted and so the models that
@@ -668,14 +668,9 @@ async function prepareQuery(db: PrismaClient, embedder: QueryEmbedder, parser: T
   }, signal: AbortSignal, spends: SearchSpends, onListTimeout: OnListTimeout, onCountFailure: OnCountFailure): Promise<PreparedQuery> {
   // Codes alone leave nothing to read or to embed
   const reading = lists.length ? readText(embedder, parser, input, lists, signal, spends) : Promise.resolve(NOTHING_READ);
-  const held = (read: TextReading): CandidateQuery =>
-    ({ ...base, filters: withExact(base.filters, input.exactConditions, oneProductConditions(read.conditions)) });
-  const narrowing = input.exactConditions === undefined ? Promise.resolve(base) : reading.then(held);
   // A reading that fails fails the search below
-  const counts = reading.then((each) => {
-    const asked = each.queryParse?.status === "ok" ? oneProductConditions(each.conditions) : null;
-    return asked && readConditionCounts(db, base, asked, held(each).filters.exact, onCountFailure);
-  }, () => null);
+  const named = reading.then((each) => (each.queryParse?.status === "ok" ? oneProductConditions(each.conditions) : null));
+  const { candidates: narrowing, counts } = holdToConditions(db, base, input.exactConditions, named, onCountFailure);
   const [read, candidates, embedded, scans] = await Promise.all([
     reading, narrowing,
     lists.length ? reading.then((each) => embedQuery(embedder, input, each, lists, hasCodeHits, categories, signal, spends)) : NOTHING_EMBEDDED,

@@ -5,6 +5,8 @@ import type { CategoryEntry } from "../categories/taxonomy.js";
 import { isMaterialCode, MATERIAL_CODES, type MaterialCode } from "../suppliers/materials.js";
 import { isRecord } from "../suppliers/normalize.js";
 import { isPrintTechnique, PRINT_TECHNIQUES, type PrintTechnique } from "../suppliers/printing.js";
+import { penPhrase } from "./pen-phrase.js";
+import { withPriceCondition } from "./price-condition.js";
 
 // Plain colour groups, one list for every source. Only Midocean gives a group (variant.color_group), Axpol a colour name
 // alone (2026-10-30): a later colour filter has to map every source to these first, or it would hide the others
@@ -22,7 +24,7 @@ const MAX_SIDES = 3;
 export type ColorGroup = (typeof COLOR_GROUPS)[number];
 type PriceCurrency = (typeof PRICE_CURRENCIES)[number];
 
-interface PriceRange {
+export interface PriceRange {
   min: number | null;
   max: number | null;
   currency: PriceCurrency | null;
@@ -61,6 +63,8 @@ export interface Conditions {
   sheets?: ValueRange | null;
   // The weight of the paper or fabric in g/m2
   gsm?: ValueRange | null;
+  // The price the query names, where it is one the catalogue's can be held to (src/search/price-condition.ts)
+  priceEur?: ValueRange | null;
 }
 
 export interface ParsedQuery {
@@ -69,8 +73,8 @@ export interface ParsedQuery {
   englishText: string | null;
   // One search phrase per product the query asks for: a letter about two products would blur into a vector of neither
   products: string[];
-  // What each product is asked to be, in the order of products; a query that names only a print technique has no
-  // product and one item here, with the technique alone
+  // What each product is asked to be, in the order of products; a query that names only a print technique or a price has
+  // no product and one item here, with that alone
   conditions: Conditions[];
   suggestedFilters: SuggestedFilters;
   // Suggestions out of the contract, left out: the rest of the answer still holds
@@ -367,7 +371,7 @@ function productsOf(value: unknown): ProductItem[] {
   }
   const items = new Map<string, ProductItem>();
   for (const item of value as Record<string, unknown>[]) {
-    const phrase = cleanText(item.phrase as string);
+    const phrase = penPhrase(cleanText(item.phrase as string), item.printTechniques);
     if (phrase && !items.has(phrase)) items.set(phrase, { phrase, item });
   }
   return [...items.values()];
@@ -404,5 +408,7 @@ export function readParsedQuery(text: string, codes: ReadonlySet<string>): Parse
     materials: [...new Set(conditions.flatMap((each) => each.materials))],
     price: suggestion("price", null, dropped, () => priceOf(value.price)),
   };
-  return { englishText: englishText || null, products, conditions, suggestedFilters, dropped };
+  return {
+    englishText: englishText || null, products, conditions: withPriceCondition(conditions, suggestedFilters.price), suggestedFilters, dropped,
+  };
 }

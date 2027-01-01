@@ -106,9 +106,11 @@ interface CombinedEntry {
 }
 
 // Several photos of one product in a query (feedback item 14, owner's decision 2026-11-24): the lists of one kind, one
-// per photo, fused by RRF into one list, so a model near several of the photos goes higher, and the photos together
-// weigh against the text as one photo did. A model's similarity is its best, its matched photos the best of all lists.
-// One list comes back as it is.
+// per photo, become one list, so the photos together weigh against the text as one photo did. A model stands by its best
+// place among the photos, and by the sum of RRF over them among models of one best place (owner's decision 2027-01-01):
+// the sum alone put a model middling for every photo over the one first for a single photo, so adding photos lost the
+// product (docs/decisions.md). A model's similarity is its best, its matched photos the best of all lists. One list
+// comes back as it is.
 export function combineLists(lists: ListEntry[][]): ListEntry[] {
   const [only, ...others] = lists;
   if (!only || !others.length) return only ?? [];
@@ -125,7 +127,7 @@ export function combineLists(lists: ListEntry[][]): ListEntry[] {
     }
   }
   return [...combined.values()].map((each) => ({ ...each, score: Number(each.score.toFixed(SCORE_DIGITS)) }))
-    .sort((left, right) => right.score - left.score || left.bestRank - right.bestRank
+    .sort((left, right) => left.bestRank - right.bestRank || right.score - left.score
       || tieOrder(left.entry.modelId) - tieOrder(right.entry.modelId))
     .map(({ entry }, index) => {
       const photos: MatchedPhoto[] = [];

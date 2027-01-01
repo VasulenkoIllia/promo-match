@@ -1,7 +1,7 @@
 // The suppliers' catalogue (docs/integrations.md, «Каталог»; decision 2026-11-29): a page of models by the search's own
-// filters and a few of its own, and one model's card. A variant filter (stock, price, offer) holds on one variant: a
-// model passes when one of its active variants has the stock, the price and the offer asked for. Prices are purchase
-// prices in the supplier's currency (confidential: never in logs, git or dumps).
+// filters and a few of its own, and one model's card. A variant filter (stock, offer) holds on one variant: a model
+// passes when one of its active variants has the stock and the offer asked for. The price is the model's own, the lowest
+// one its card shows. Prices are purchase prices in the supplier's currency (confidential: never in logs, git or dumps).
 import { decideMatch } from "../competitors/match-decisions.js";
 import { onlineDiscountOf, withOnlinePrice } from "../competitors/online-discount.js";
 import { isCompetitorCode } from "../competitors/supplier-codes.js";
@@ -10,7 +10,7 @@ import { thumbUrl } from "../photos/thumbs.js";
 import {
   categoryOf, pagedVariant, resultPhoto, type ResultPhoto, type ResultVariant, shownPhotos, type ShownPrice, variantOf,
 } from "../search/results.js";
-import { scopeFilters } from "../search/scope.js";
+import { scopeFilters, type SourceScope } from "../search/scope.js";
 import { resolveFilters } from "../search/search.js";
 import {
   FAILED_PHOTO_LAST, type FreshRuns, freshStock, offerFilter, type PhotoRow, placeFilters, readFreshRuns, readInTransaction,
@@ -114,25 +114,30 @@ export interface CatalogService {
   decide(modelId: number, matchedModelId: number, isSame: boolean): Promise<ModelMatches>;
 }
 
-// Of variant v: a primary price in the range and an offer asked for
-function variantFilters(query: CatalogQuery, freshRuns: FreshRuns): Prisma.Sql {
-  const { min, max } = query.price;
-  const price = min === undefined && max === undefined ? Prisma.empty
-    : Prisma.sql`AND EXISTS (SELECT 1 FROM price pr WHERE pr.variant_id = v.id AND pr.is_primary AND pr.is_active
-        ${min === undefined ? Prisma.empty : Prisma.sql`AND pr.amount >= ${min}::numeric`}
-        ${max === undefined ? Prisma.empty : Prisma.sql`AND pr.amount <= ${max}::numeric`})`;
-  return Prisma.sql`${stockFilter(query.filters.minStock, freshRuns)} ${price} ${offerFilter(query.offers)}`;
+// The prices of variant v a card shows (itemsSql, low)
+const SHOWN_PRICE = Prisma.sql`pr.variant_id = v.id AND pr.is_primary AND pr.is_active`;
+
+// Of model m: its card's price, the lowest of its active variants, in the range (owner's decision 2027-01-01: with any
+// variant's, «1 до 2» showed cards of 0.26). One list of models and not a subquery on each: 0.2 s a count against 2 s on
+// 84 thousand models (EXPLAIN 2027-01-01, docs/integrations.md, «Каталог»)
+function priceFilter({ min, max }: CatalogQuery["price"], scope: SourceScope): Prisma.Sql[] {
+  const bounds = [
+    ...(min === undefined ? [] : [Prisma.sql`min(pr.amount) >= ${min}::numeric`]),
+    ...(max === undefined ? [] : [Prisma.sql`min(pr.amount) <= ${max}::numeric`]),
+  ];
+  return bounds.length ? [Prisma.sql`m.id IN (SELECT v.model_id FROM variant v JOIN price pr ON ${SHOWN_PRICE}
+    JOIN source s ON s.id = v.source_id WHERE ${Prisma.join([...scopeFilters(scope), Prisma.sql`v.is_active`], " AND ")}
+    GROUP BY v.model_id HAVING ${Prisma.join(bounds, " AND ")})`] : [];
 }
 
 // On product_model m joined with source s
 export function catalogWhere(query: CatalogQuery, filters: StoreFilters, freshRuns: FreshRuns): Prisma.Sql {
-  const parts = [...placeFilters(filters, query.scope), ...scopeFilters(query.scope)];
-  const hasVariantFilter = query.filters.minStock !== undefined || query.price.min !== undefined
-    || query.price.max !== undefined || query.offers.length > 0;
+  const parts = [...placeFilters(filters, query.scope), ...scopeFilters(query.scope), ...priceFilter(query.price, query.scope)];
+  const hasVariantFilter = query.filters.minStock !== undefined || query.offers.length > 0;
   if (!query.isInactiveShown) parts.push(Prisma.sql`m.is_active`);
   if (!query.isInactiveShown || hasVariantFilter) {
     parts.push(Prisma.sql`EXISTS (SELECT 1 FROM variant v WHERE v.model_id = m.id AND v.is_active
-      ${variantFilters(query, freshRuns)})`);
+      ${stockFilter(query.filters.minStock, freshRuns)} ${offerFilter(query.offers)})`);
   }
   // The name in every language the model has: managers copy it from the supplier's German site, and Axpol, Blue
   // Collection, Easy Gifts and Macma give a German name beside the English one (feedback 2026-12-02, item 1).
@@ -152,7 +157,7 @@ export function catalogWhere(query: CatalogQuery, filters: StoreFilters, freshRu
 // Ties and models without a price or stock keep the code's order; those go last whichever the direction
 export function catalogOrderBy(order: CatalogOrder, freshRuns: FreshRuns): Prisma.Sql {
   const lowestPrice = Prisma.sql`(SELECT min(pr.amount) FROM variant v
-    JOIN price pr ON pr.variant_id = v.id AND pr.is_primary AND pr.is_active WHERE v.model_id = m.id AND v.is_active)`;
+    JOIN price pr ON ${SHOWN_PRICE} WHERE v.model_id = m.id AND v.is_active)`;
   const stock = Prisma.sql`(SELECT sum(st.in_stock) FROM variant v
     JOIN stock st ON st.variant_id = v.id AND ${freshStock(freshRuns)} WHERE v.model_id = m.id AND v.is_active)`;
   const byCode = Prisma.sql`m.code, s.code, m.id`;
@@ -287,7 +292,7 @@ function itemsSql(modelIds: number[], freshRuns: FreshRuns, words: string[]): Pr
       FROM variant v LEFT JOIN stock st ON st.variant_id = v.id AND ${freshStock(freshRuns)}
       WHERE v.model_id = m.id AND v.is_active) agg ON true
     LEFT JOIN LATERAL (SELECT pr.amount, pr.currency, pr.min_quantity FROM variant v
-      JOIN price pr ON pr.variant_id = v.id AND pr.is_primary AND pr.is_active
+      JOIN price pr ON ${SHOWN_PRICE}
       WHERE v.model_id = m.id AND v.is_active ORDER BY pr.amount, pr.id LIMIT 1) low ON true
     WHERE m.id = ANY(${modelIds}::integer[])`;
 }

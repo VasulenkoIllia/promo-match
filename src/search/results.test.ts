@@ -14,7 +14,7 @@ const model = (id: number, coverPhotoUrl: string | null = null, coverThumbSha256
 });
 const SHA = "ab".repeat(32);
 
-const against = { volumeMl: "against", materials: null, sizeCm: null, printTechniques: null, sheets: null, gsm: null } as const;
+const against = { volumeMl: "against", materials: null, sizeCm: null, printTechniques: null, sheets: null, gsm: null, priceEur: null } as const;
 
 const query = { model: "gemini-embedding-2/1536", isRead: true, isByText: true, isLong: false, hasCloseMatch: true } as const;
 

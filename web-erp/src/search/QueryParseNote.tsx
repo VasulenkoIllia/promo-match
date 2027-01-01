@@ -54,9 +54,9 @@ function Suggestions({ label, items }: { label: string; items: Suggestion[] }) {
   );
 }
 
-// How Claude read the text: the English that went into the search and the filters it
-// suggests. Colours and price have no filter yet and are shown for information. What it asks the catalogue to confirm is
-// in ExactConditions.tsx for one product; of several, the materials are named here.
+// How Claude read the text: the English that went into the search and the filters it suggests. Colours have no filter yet
+// and are shown for information, as is a price no condition takes: in another currency, or of several products. What it
+// asks the catalogue to confirm is in ExactConditions.tsx for one product; of several, the materials are named here.
 export function QueryParseNote({ parse, categories, appliedCategories, hasCodeHit, isPending, isStale, onApplyCategory }: QueryParseNoteProps) {
   const words = useWords();
   const { t } = words;
@@ -66,10 +66,11 @@ export function QueryParseNote({ parse, categories, appliedCategories, hasCodeHi
 
   const { sharedCategories, colors, materials, price } = parse.suggestedFilters;
   const isOneProduct = parse.conditions.length === 1;
+  const isPriceAsked = parse.conditions.some(({ priceEur }) => priceEur);
   const other = [
     ...colors.map((group) => colorName(words, group)),
     ...(isOneProduct ? [] : materials.map((code) => t("parse.material", { name: materialName(words, code) }))),
-    ...(price ? [suggestedPriceText(words, price)] : []),
+    ...(price && !isPriceAsked ? [suggestedPriceText(words, price)] : []),
   ].filter(Boolean);
   const categoryItems = sharedCategories.map((code) => {
     const category = categories.get(code);

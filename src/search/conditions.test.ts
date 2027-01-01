@@ -9,8 +9,8 @@ import type { FusedModel } from "./rank.js";
 const demotion: Demotion = { against: 0.5, otherMaterial: "against", hasMaterials: true };
 const near = Math.sqrt(0.5);
 const facts = (fields: Partial<ModelFacts>): ModelFacts =>
-  ({ volumeMl: null, materials: [], sizesCm: [], printTechniques: [], sheets: null, gsm: null, ...fields });
-const noneAsked = { volumeMl: null, materials: null, sizeCm: null, printTechniques: null, sheets: null, gsm: null };
+  ({ volumeMl: null, materials: [], sizesCm: [], printTechniques: [], sheets: null, gsm: null, priceEur: null, ...fields });
+const noneAsked = { volumeMl: null, materials: null, sizeCm: null, printTechniques: null, sheets: null, gsm: null, priceEur: null };
 const fused = (modelId: number, score: number): FusedModel => ({
   modelId, score, lists: { "text-text": { rank: modelId, similarity: 0.5 } }, photos: [],
 });

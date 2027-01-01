@@ -26,6 +26,13 @@ describe("conditionName", () => {
     expect(conditionName(en, asked, "gsm")).toBe("from 140 g/m²");
   });
 
+  it("names a price as the cards write one", () => {
+    const priced = (min: number | null, max: number | null) => conditionName(uk, { ...asked, priceEur: { min, max } }, "priceEur");
+    expect(priced(null, 10)).toBe("ціна до 10,00 EUR");
+    expect(priced(9, 11)).toBe("ціна від 9,00 до 11,00 EUR");
+    expect(conditionName(en, { ...asked, priceEur: { min: 2.5, max: null } }, "priceEur")).toBe("price from 2.50 EUR");
+  });
+
   it("names an upper bound alone, and a size by its sides", () => {
     expect(conditionName(uk, { ...asked, volumeMl: { min: null, max: 300 } }, "volumeMl")).toBe("до 300 мл");
     expect(conditionName(uk, { ...asked, sizeCm: { min: [], max: [15] } }, "sizeCm")).toBe("до 15 см");

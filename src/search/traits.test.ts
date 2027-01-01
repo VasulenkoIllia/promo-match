@@ -8,7 +8,7 @@ const fused = (...scores: number[]): FusedModel[] =>
   scores.map((score, index) => ({ modelId: index + 1, score, lists: {}, photos: [] }));
 const order = (models: FusedModel[]) => models.map(({ modelId }) => modelId);
 const facts = (...materials: ModelFacts["materials"]): ModelFacts =>
-  ({ volumeMl: null, materials, sizesCm: [], printTechniques: [], sheets: null, gsm: null });
+  ({ volumeMl: null, materials, sizesCm: [], printTechniques: [], sheets: null, gsm: null, priceEur: null });
 const notPlastic: Conditions = { ...NO_CONDITIONS, excludedMaterials: ["plastic"] };
 const notBlack: Conditions = { ...NO_CONDITIONS, excludedColors: ["black"] };
 

@@ -14,7 +14,7 @@ function found(similarity: number | undefined, overrides: Partial<Found> = {}): 
 }
 
 function asked(volumeMl: Match | null, materials: Match | null = null): Found["conditionMatch"] {
-  return { volumeMl, materials, sizeCm: null, printTechniques: null, sheets: null, gsm: null };
+  return { volumeMl, materials, sizeCm: null, printTechniques: null, sheets: null, gsm: null, priceEur: null };
 }
 
 const percentOf = (each: Found, query: MeasuredQuery = QUERY) => confidenceOf(each, query)?.percent;
@@ -43,6 +43,11 @@ describe("confidenceOf", () => {
     expect(at(asked("fits", "against"))).toBe(25);
     // A query's exclusions alone say nothing here
     expect(at(asked(null))).toBe(80);
+  });
+
+  it("does not move with the price, which was no condition when it was measured", () => {
+    const priced = (match: Match) => percentOf(found(0.75, { conditionMatch: { ...asked("fits"), priceEur: match } } as Partial<Found>));
+    expect(["fits", "unknown", "against"].map((match) => priced(match as Match))).toEqual([60, 60, 60]);
   });
 
   it("holds a result against the query at 25 however close its text", () => {

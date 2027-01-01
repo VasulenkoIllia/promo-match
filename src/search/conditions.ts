@@ -1,4 +1,4 @@
-// What a query asks of a product's capacity, materials, size and print, against what the catalogue knows of a model. Vectors
+// What a query asks of a product's capacity, materials, size, print and price, against what the catalogue knows of a model. Vectors
 // cannot do this: "over 800 ml" is near every thermo mug. It works softly, as a factor on the fused score: a model whose
 // known value goes against the query falls down the list, a model the catalogue says nothing of stays where it is, so a
 // gap in a feed costs no one a place. Asks nothing of the source. A hard filter is another thing: filters in
@@ -19,6 +19,8 @@ export interface ModelFacts {
   printTechniques: PrintFact[];
   sheets: number | null;
   gsm: number | null;
+  // The price on its card in EUR (src/search/exact-sql.ts, CARD_PRICE_EUR); null: no price, or one in another currency
+  priceEur: number | null;
 }
 
 // A value this share outside the bounds is near, not against: "500 ml" and 480 ml in the catalogue. A size is looser:
@@ -61,17 +63,20 @@ export interface ConditionMatch {
   printTechniques: Match | null;
   sheets: Match | null;
   gsm: Match | null;
+  priceEur: Match | null;
 }
 
 // Every condition the catalogue can confirm, in the order the cards and the exact conditions show them
-export const CONDITION_KEYS = ["volumeMl", "materials", "sizeCm", "printTechniques", "sheets", "gsm"] as const satisfies
+export const CONDITION_KEYS = ["volumeMl", "materials", "sizeCm", "printTechniques", "sheets", "gsm", "priceEur"] as const satisfies
   readonly (keyof ConditionMatch)[];
 export type ConditionKey = (typeof CONDITION_KEYS)[number];
 
-export const NO_FACTS: ModelFacts = { volumeMl: null, materials: [], sizesCm: [], printTechniques: [], sheets: null, gsm: null };
+export const NO_FACTS: ModelFacts = {
+  volumeMl: null, materials: [], sizesCm: [], printTechniques: [], sheets: null, gsm: null, priceEur: null,
+};
 
-export function hasConditions({ volumeMl, materials, sizeCm, printTechniques, sheets, gsm }: Conditions): boolean {
-  return volumeMl !== null || materials.length > 0 || sizeCm !== null || Boolean(printTechniques?.length || sheets || gsm);
+export function hasConditions({ volumeMl, materials, sizeCm, printTechniques, sheets, gsm, priceEur }: Conditions): boolean {
+  return volumeMl !== null || materials.length > 0 || sizeCm !== null || Boolean(printTechniques?.length || sheets || gsm || priceEur);
 }
 
 export function isDemoting(conditions: Conditions, demotion: Demotion): boolean {
@@ -230,7 +235,8 @@ function printMatch(asked: PrintTechnique[], techniques: PrintFact[]): Match {
   return techniques.includes(UNCONFIRMED_PRINT) ? "unknown" : "against";
 }
 
-export function conditionMatch({ volumeMl, materials, sizeCm, printTechniques, sheets, gsm }: Conditions, facts: ModelFacts): ConditionMatch {
+export function conditionMatch({ volumeMl, materials, sizeCm, printTechniques, sheets, gsm, priceEur }: Conditions, facts: ModelFacts):
+  ConditionMatch {
   return {
     volumeMl: volumeMl && amountMatch(volumeMl, facts.volumeMl),
     materials: materials.length ? materialMatch(materials, facts.materials) : null,
@@ -238,6 +244,8 @@ export function conditionMatch({ volumeMl, materials, sizeCm, printTechniques, s
     printTechniques: printTechniques?.length ? printMatch(printTechniques, facts.printTechniques) : null,
     sheets: sheets ? amountMatch(sheets, facts.sheets) : null,
     gsm: gsm ? amountMatch(gsm, facts.gsm) : null,
+    // Strict, its room given already (src/search/price-condition.ts): 10.50 is no "up to 10"
+    priceEur: exactAmountMatch(priceEur, facts.priceEur),
   };
 }
 

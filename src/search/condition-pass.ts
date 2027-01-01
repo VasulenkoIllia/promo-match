@@ -36,8 +36,10 @@ export function passConditions(asked: Conditions, pass: ConditionPass | null, fi
   if (!pass || filters.volumeMl || filters.materials || filters.sizeCm || filters.exact) return null;
   const isPrintHeld = pass.hasPrint && !asked.printTechniques?.some((each) => UNEVEN_TECHNIQUES.includes(each));
   const conditions: Conditions = {
-    // The weight in g/m2 is in the texts of few models, and unevenly so between suppliers: a card says it, a vote does not
+    // The weight in g/m2 is in the texts of few models, and unevenly so between suppliers: a card says it, a vote does not.
+    // A price orders nothing (src/search/price-condition.ts).
     ...asked, materials: pass.hasMaterials ? asked.materials : [], printTechniques: isPrintHeld ? asked.printTechniques : [], gsm: null,
+    priceEur: null,
   };
   return hasConditions(conditions) ? conditions : null;
 }
@@ -51,7 +53,7 @@ function isFitting(conditions: Conditions, facts: ModelFacts): boolean {
 }
 
 function isAgainst(conditions: Conditions, facts: ModelFacts): boolean {
-  return Object.values(conditionMatch(conditions, facts)).includes("against");
+  return Object.values(conditionMatch({ ...conditions, priceEur: null }, facts)).includes("against");
 }
 
 // The filter is the API's, wider than a card's word in one place: a side a model does not state passes it; and narrower in

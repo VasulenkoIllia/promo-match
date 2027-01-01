@@ -43,12 +43,21 @@ describe("catalogItem", () => {
 });
 
 describe("catalogWhere", () => {
-  it("holds stock, price and offer to one active variant, and the words to the code, the name or a SKU", () => {
+  it("holds stock and offer to one active variant, and the words to the code, the name or a SKU", () => {
     const query = parseCatalogBody({ filters: { minStock: 10 }, price: { max: 2 }, offers: ["sale"], text: "v_1" });
     const where = catalogWhere(query, { minStock: 10 }, { 1: 7 });
     expect(where.sql.match(/EXISTS \(SELECT 1 FROM variant v /g)).toHaveLength(1);
     expect(where.sql).toContain("m.is_active");
     expect(where.values).toEqual(expect.arrayContaining([10, 2, ["sale"], "%v\\_1%"]));
+  });
+
+  // With any variant's price «1 до 2» showed cards of 0.26 (test on the live site, 2027-01-01)
+  it("holds the price to the lowest of the model's active variants, apart from the variant of the stock", () => {
+    const priced = catalogWhere(parseCatalogBody({ price: { min: 1, max: 2 }, filters: { minStock: 10 } }), { minStock: 10 }, {});
+    expect(priced.sql).toMatch(/m\.id IN \(SELECT v\.model_id FROM variant v JOIN price pr .*pr\.is_primary AND pr\.is_active\s+JOIN source s ON s\.id = v\.source_id WHERE s\.kind = 'supplier' AND v\.is_active\s+GROUP BY v\.model_id HAVING min\(pr\.amount\) >= \?::numeric AND min\(pr\.amount\) <= \?::numeric\)/);
+    expect(priced.values).toEqual(expect.arrayContaining([1, 2, 10]));
+    expect(catalogWhere(parseCatalogBody({ price: { min: 1 } }), {}, {}).sql).not.toContain("<=");
+    expect(catalogWhere(parseCatalogBody({}), {}, {}).sql).not.toContain("price pr");
   });
 
   it("finds each word in the name in every language the model has, not only the English one", () => {

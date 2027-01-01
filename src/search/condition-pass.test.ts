@@ -9,7 +9,7 @@ const steel: Conditions = { ...NO_CONDITIONS, materials: ["stainless-steel"] };
 const numbersOnly = { weight: 0.5, hasMaterials: false, hasPrint: false };
 const withPrint = { ...numbersOnly, hasPrint: true };
 const facts = (volumeMl: number | null, materials: ModelFacts["materials"] = [], sizesCm: number[] = []): ModelFacts =>
-  ({ volumeMl, materials, sizesCm, printTechniques: [], sheets: null, gsm: null });
+  ({ volumeMl, materials, sizesCm, printTechniques: [], sheets: null, gsm: null, priceEur: null });
 const entry = (modelId: number, rank: number): ListEntry => ({ modelId, rank, similarity: 0.5, photos: [] });
 
 describe("CONDITION_PASS", () => {
@@ -42,6 +42,14 @@ describe("passConditions", () => {
     const sheets = { min: 80, max: 80 };
     expect(passConditions({ ...NO_CONDITIONS, sheets }, numbersOnly, {})?.sheets).toEqual(sheets);
     expect(passConditions({ ...NO_CONDITIONS, gsm: { min: 160, max: 160 } }, numbersOnly, {})).toBeNull();
+  });
+
+  it("takes no vote from a price, which orders nothing", () => {
+    const upTo10 = { priceEur: { min: null, max: 10 } };
+    expect(passConditions({ ...NO_CONDITIONS, ...upTo10 }, numbersOnly, {})).toBeNull();
+    expect(passConditions({ ...over800, ...upTo10 }, numbersOnly, {})?.priceEur).toBeNull();
+    const dear = new Map([[1, { ...facts(900), priceEur: 25 }]]);
+    expect(fittingEntries([entry(1, 1)], over800, { ...over800, ...upTo10 }, dear)).toHaveLength(1);
   });
 
   it("runs no pass beside a fact the screen asks for: the room would let past its filter what it left out", () => {

@@ -7,13 +7,13 @@
 import { Prisma, type PrismaClient } from "../generated/prisma/client.js";
 import type { CodeHit } from "./codes.js";
 import type { ConditionKey } from "./conditions.js";
-import { type ExactAnswer, type ExactFilter, isUnconfirmed, namedConditions } from "./exact.js";
-import { confirmedSql, exactSql } from "./exact-sql.js";
+import { type ExactAnswer, type ExactConditions, type ExactFilter, isUnconfirmed, namedConditions, withExact } from "./exact.js";
+import { confirmedSql, exactSql, pricedModelsSql } from "./exact-sql.js";
 import { FAILURE_CHARS } from "./name-match-store.js";
 import type { Conditions } from "./query-parse-contract.js";
 import {
-  type CandidateQuery, COUNT_TIMEOUT, FACT_COLUMNS, factsOf, type FactsRow, modelFilter, readInTransaction, readPassingModels,
-  readSharedCategoryIds, serialSettings, textVectorsSql,
+  type CandidateQuery, COUNT_TIMEOUT, factColumns, factsOf, type FactsRow, modelFilter, readInTransaction, readPassingModels,
+  readSharedCategoryIds, serialSettings, STATEMENT_TIMEOUT, textVectorsSql,
 } from "./store.js";
 
 // The first cards: their categories are those a manager looks for, the far end of a short list may be of any
@@ -37,25 +37,64 @@ function searchedModels({ model, textVariant, filters, freshRuns }: CandidateQue
       AND EXISTS (SELECT 1 FROM text_embedding t WHERE t.model_id = m.id AND t.embedding_model = ${textVectorsSql({ model, textVariant })})`;
 }
 
-export function conditionCountsSql(query: CandidateQuery, conditions: Conditions, keys: ConditionKey[], together: ConditionKey[]): Prisma.Sql {
-  const confirmed = keys.map((key) => confirmedSql(key, conditions));
+export function conditionCountsSql(query: CandidateQuery, conditions: Conditions, keys: ConditionKey[], together: ConditionKey[],
+  pricedModelIds?: number[]): Prisma.Sql {
+  const confirmed = keys.map((key) => confirmedSql(key, conditions, pricedModelIds));
   const counts = confirmed.map((each) => Prisma.sql`count(*) FILTER (WHERE ${each})`);
   return Prisma.sql`SELECT ARRAY[${Prisma.join(counts, ", ")}]::integer[] AS models,
-      (count(*) FILTER (WHERE ${exactSql({ conditions, keys: together })}))::integer AS together
+      (count(*) FILTER (WHERE ${exactSql({ conditions, keys: together, pricedModelIds })}))::integer AS together
     ${searchedModels(query)} AND (${Prisma.join(confirmed.map((each) => Prisma.sql`(${each})`), " OR ")})`;
 }
 
-// query: the search's under the user's filters, held to no condition. held: the filter the results have, if any.
+export type ConditionCounts = Omit<ExactAnswer, "hidden">;
+
+// query: the search's under the user's filters, held to no condition. held: the filter the results have, if any. priced:
+// the models of the price the conditions name, if they name one.
 export async function readConditionCounts(db: PrismaClient, query: CandidateQuery, conditions: Conditions, held: ExactFilter | undefined,
-  onFailure: OnCountFailure): Promise<Omit<ExactAnswer, "hidden">> {
+  onFailure: OnCountFailure, priced: Promise<number[] | undefined> = Promise.resolve(undefined)): Promise<ConditionCounts> {
   const keys = namedConditions(conditions);
   if (!keys.length) return { conditions: [], together: null };
-  const rows = await orNull(readInTransaction<{ models: number[]; together: number }>(db, serialSettings(COUNT_TIMEOUT),
-    conditionCountsSql(query, conditions, keys, held?.keys ?? keys)), onFailure);
+  const rows = await orNull(priced.then((ids) => readInTransaction<{ models: number[]; together: number }>(db, serialSettings(COUNT_TIMEOUT),
+    conditionCountsSql(query, conditions, keys, held?.keys ?? keys, ids))), onFailure);
   const [counts] = rows ?? [];
   return {
     conditions: keys.map((key, index) => ({ key, models: counts?.models[index] ?? null, isHeld: Boolean(held?.keys.includes(key)) })),
     together: counts?.together ?? null,
+  };
+}
+
+// The ids alone: a catalogue holds tens of thousands of models at most, and their array goes back as one parameter
+async function readPricedModels(db: PrismaClient, asked: Conditions | null, scope: CandidateQuery["filters"]["scope"]):
+  Promise<number[] | undefined> {
+  if (!asked?.priceEur) return undefined;
+  const rows = await readInTransaction<{ id: number }>(db, serialSettings(STATEMENT_TIMEOUT), pricedModelsSql(asked.priceEur, scope));
+  return rows.map((row) => row.id);
+}
+
+export interface HeldQuery {
+  // The search's candidates, held to the conditions of the text where that is asked
+  candidates: Promise<CandidateQuery>;
+  // Never rejects; null: the text was not read, or asks for several products
+  counts: Promise<ConditionCounts | null>;
+}
+
+// base: the query under the user's filters alone, which the counts stand on. named: the conditions of the text once it is
+// read. The candidates wait for them only when asked to be held (exactConditions). The models of a price are read once for
+// both: a failure of that read fails a search held to the price, and only takes the numbers from any other.
+export function holdToConditions(db: PrismaClient, base: CandidateQuery, exactConditions: ExactConditions | undefined,
+  named: Promise<Conditions | null>, onFailure: OnCountFailure): HeldQuery {
+  const priced = named.then((asked) => readPricedModels(db, asked, base.filters.scope));
+  // Told where it is awaited, if it is
+  priced.catch(() => undefined);
+  const held = (asked: Conditions | null) => withExact(base.filters, exactConditions, asked);
+  const hold = async (asked: Conditions | null): Promise<CandidateQuery> => {
+    const filters = held(asked);
+    if (!filters.exact?.keys.includes("priceEur")) return { ...base, filters };
+    return { ...base, filters: { ...filters, exact: { ...filters.exact, pricedModelIds: await priced } } };
+  };
+  return {
+    candidates: exactConditions === undefined ? Promise.resolve(base) : named.then(hold),
+    counts: named.then((asked) => asked && readConditionCounts(db, base, asked, held(asked).exact, onFailure, priced), () => null),
   };
 }
 
@@ -76,7 +115,7 @@ async function readNamedCategories(db: PrismaClient, codes: string[]): Promise<n
 }
 
 export function unconfirmedSql(query: CandidateQuery, held: ExactFilter, categoryIds: number[]): Prisma.Sql {
-  return Prisma.sql`SELECT ${FACT_COLUMNS} ${searchedModels({ ...query, filters: { ...query.filters, sharedCategoryIds: categoryIds } })}
+  return Prisma.sql`SELECT ${factColumns(held.keys.includes("priceEur"))} ${searchedModels({ ...query, filters: { ...query.filters, sharedCategoryIds: categoryIds } })}
     AND ${exactSql(held)} IS NOT TRUE`;
 }
 

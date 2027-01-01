@@ -17,6 +17,9 @@ import type { PriceTerms } from "./supplier-codes.js";
 const NO_BRAND = "empty";
 const COLOUR_OPTION = "color";
 const GTIN = /^(?!0+$)\d{12,14}$/;
+// The site writes 100 000 000 pieces for a product it does not count (25 products on 2027-01-01, the next largest stock
+// being 1.4 million), and they stood first by stock. No shop here keeps so many.
+const UNCOUNTED_STOCK = 100_000_000;
 
 // A site's scale of { quantity, price } per piece, the smallest quantity primary: competitor-d's and competitor-e's too
 export function pricesOf(data: Row, checks: Checks, example: string): PriceInput[] {
@@ -40,11 +43,14 @@ export function pricesOf(data: Row, checks: Checks, example: string): PriceInput
   return prices;
 }
 
-// The stock of the variant the page opens with; none where the site does not count it. competitor-e's too
+// The stock of the variant the page opens with; none where the site does not count it. competitor-c's, competitor-e's and
+// competitor-g's too
 export function stockOf(data: Row, checks: Checks, example: string): StockInput | null {
   const inStock = checks.read("stock quantities", data.stock_quantity, parseInteger, example);
   if (inStock === null) checks.add("products without a stock quantity", example);
-  return inStock === null ? null : {
+  const isUncounted = inStock !== null && inStock >= UNCOUNTED_STOCK;
+  if (isUncounted) checks.add("stock quantities that stand for an uncounted stock", example);
+  return inStock === null || isUncounted ? null : {
     inStock, reserved: null, onOrder: null, nextArrivalQuantity: null, nextArrivalDate: null, leadTime: null, arrivals: [],
     sourceUpdatedAt: null,
   };

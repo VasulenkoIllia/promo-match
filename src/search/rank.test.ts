@@ -39,13 +39,23 @@ describe("combineLists", () => {
     expect(combineLists([])).toEqual([]);
   });
 
-  it("puts a model near several photos over one nearest to a single photo, by RRF", () => {
+  it("puts a model by its best place among the photos, then by how many of them it is near", () => {
     const front = [entry(1, 1, 0.9, [10]), entry(2, 2, 0.8, [20]), entry(3, 3, 0.7)];
     const side = [entry(2, 1, 0.85, [21]), entry(3, 2, 0.84), entry(4, 3, 0.6)];
     const combined = combineLists([front, side]);
     expect(combined.map(({ modelId, rank, similarity }) => [modelId, rank, similarity]))
-      .toEqual([[2, 1, 0.85], [3, 2, 0.84], [1, 3, 0.9], [4, 4, 0.6]]);
+      .toEqual([[2, 1, 0.85], [1, 2, 0.9], [3, 3, 0.84], [4, 4, 0.6]]);
     expect(combined[0]?.photos.map((photo) => photo.photoId)).toEqual([21, 20]);
+  });
+
+  // The product stood 1st by one photo and 12th by three (prod test 2027-01-01)
+  it("keeps the product first for one photo above the models middling for every photo", () => {
+    const others = (first: number) => [2, 3, 4, 5].map((modelId, index) => entry(modelId, first + index, 0.7));
+    const [front, side, back] = [[entry(1, 1, 0.95), ...others(2)], [...others(1), entry(1, 40, 0.5)], others(1)];
+    const combined = combineLists([front, side, back]);
+    expect(combined.map(({ modelId }) => modelId).slice(0, 2)).toEqual([2, 1]);
+    // Each photo has one first model, so a product first for a photo never falls past the number of photos
+    expect(combined.findIndex(({ modelId }) => modelId === 1)).toBeLessThan(3);
   });
 
   it("keeps the best few matched photos of a model over all the lists, each picture once", () => {

@@ -178,6 +178,14 @@ describe("competitorBModel", () => {
     expect(checks.counts).toMatchObject({ "products without a stock quantity": 1 });
   });
 
+  it("takes the site's 100 000 000 pieces for an unknown stock, and a large real one as it is", () => {
+    const checks = new Checks();
+    const stock = (quantity: number) => competitorBModel(pageB({ stock_quantity: quantity }), checks)?.variants[0]?.stock;
+    expect(stock(100_000_000)).toBeNull();
+    expect(checks.counts).toMatchObject({ "stock quantities that stand for an uncounted stock": 1 });
+    expect(stock(1_405_636)).toMatchObject({ inStock: 1_405_636 });
+  });
+
   it("says whether the scale holds the printing, and keeps the day the shop delivers from when it names no days", () => {
     const attributes = (data: Record<string, unknown>) => competitorBModel(pageB(data), new Checks())?.attributes;
     expect(attributes({ price_includes_print: true })).toMatchObject({ priceTerms: "printed-net" });

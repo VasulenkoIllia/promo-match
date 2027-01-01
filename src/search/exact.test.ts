@@ -1,9 +1,9 @@
 import { describe, expect, it } from "vitest";
 import { Prisma, type PrismaClient } from "../generated/prisma/client.js";
-import { exactMatch, exactSize, type ModelFacts, nearConditions, NO_CONDITIONS, NO_FACTS } from "./conditions.js";
+import { CONDITION_KEYS, exactMatch, exactSize, type ModelFacts, nearConditions, NO_CONDITIONS, NO_FACTS } from "./conditions.js";
 import { type ExactFilter, isUnconfirmed, namedConditions, oneProductConditions, withExact } from "./exact.js";
-import { exactSql } from "./exact-sql.js";
-import { conditionCountsSql, keepConfirmed, readConditionCounts, readHiddenCount } from "./exact-store.js";
+import { exactSql, pricedModelsSql } from "./exact-sql.js";
+import { conditionCountsSql, holdToConditions, keepConfirmed, readConditionCounts, readHiddenCount, unconfirmedSql } from "./exact-store.js";
 import type { Conditions } from "./query-parse-contract.js";
 import type { CandidateQuery } from "./store.js";
 
@@ -57,12 +57,13 @@ describe("exactMatch", () => {
   it("confirms nothing the catalogue does not say, nor denies it", () => {
     const every: Conditions = {
       ...volume(500, 500), materials: ["cotton"], sizeCm: { min: [35], max: [] }, printTechniques: ["laser"],
-      sheets: { min: 80, max: 80 }, gsm: { min: 140, max: null },
+      sheets: { min: 80, max: 80 }, gsm: { min: 140, max: null }, priceEur: { min: null, max: 10 },
     };
     expect(exactMatch(every, NO_FACTS)).toEqual({
       volumeMl: "unknown", materials: "unknown", sizeCm: "unknown", printTechniques: "unknown", sheets: "unknown", gsm: "unknown",
+      priceEur: "unknown",
     });
-    expect(Object.values(exactMatch(NO_CONDITIONS, facts({ volumeMl: 500 })))).toEqual([null, null, null, null, null, null]);
+    expect(Object.values(exactMatch(NO_CONDITIONS, facts({ volumeMl: 500 })))).toEqual(CONDITION_KEYS.map(() => null));
   });
 });
 
@@ -134,6 +135,25 @@ describe("exactSql", () => {
   });
 });
 
+describe("a price as SQL", () => {
+  const upTo10 = asked({ priceEur: { min: null, max: 10 } });
+
+  it("takes the lowest primary price in euro of a model's active variants, as its card does, in the sources of the scope", () => {
+    const sql = pricedModelsSql({ min: 5, max: 10 });
+    expect(sql.text).toContain("pr.is_primary AND pr.is_active AND pr.currency = 'EUR'");
+    expect(sql.text).toContain("s.kind = 'supplier' AND v.is_active");
+    expect(sql.text).toMatch(/GROUP BY v\.model_id HAVING min\(pr\.amount\) >= \$1::numeric AND min\(pr\.amount\) <= \$2::numeric$/);
+    expect(sql.values).toEqual([5, 10]);
+    expect(pricedModelsSql({ min: null, max: 10 }, "all").text).not.toContain("s.kind");
+  });
+
+  it("holds the lists to the models read for it, and never runs without them", () => {
+    const held = exactSql({ conditions: upTo10, keys: ["priceEur"], pricedModelIds: [3, 7] });
+    expect([held.text, held.values]).toEqual(["(((m.id + 0) = ANY($1::integer[])))", [[3, 7]]]);
+    expect(() => exactSql({ conditions: upTo10, keys: ["priceEur"] })).toThrow("the models read for it");
+  });
+});
+
 interface StoreAnswers {
   counts?: { models: number[]; together: number } | Error;
   categoryIds?: number[];
@@ -141,11 +161,14 @@ interface StoreAnswers {
   unconfirmed?: number[] | Error;
   known?: Record<number, Partial<ModelFacts>>;
   passing?: number[];
+  // The models of the price asked
+  priced?: number[] | Error;
 }
 
-function fakeDb({ counts, categoryIds = [], unconfirmed = [], known = {}, passing = [] }: StoreAnswers) {
+function fakeDb({ counts, categoryIds = [], unconfirmed = [], known = {}, passing = [], priced = [] }: StoreAnswers) {
   const reads: Prisma.Sql[] = [];
   const answer = (sql: string): unknown[] | Error => {
+    if (sql.includes("HAVING min(pr.amount)")) return priced instanceof Error ? priced : priced.map((id) => ({ id }));
     if (sql.includes("AS together")) return counts instanceof Error ? counts : counts ? [counts] : [];
     if (sql.includes("IS NOT TRUE")) return unconfirmed instanceof Error ? unconfirmed : unconfirmed.map((id) => ({ id, ...facts(known[id] ?? {}) }));
     if (sql.includes("sc.category_id AS id")) return categoryIds.map((id) => ({ id }));
@@ -212,6 +235,51 @@ describe("readConditionCounts", () => {
   });
 });
 
+describe("holdToConditions", () => {
+  const cheapSteel = asked({ materials: ["stainless-steel"], priceEur: { min: null, max: 10 } });
+  const counts = { models: [182, 40], together: 24 };
+  const pricedReads = (reads: Prisma.Sql[]) => reads.filter((sql) => sql.sql.includes("HAVING min(pr.amount)"));
+
+  it("reads the models of a price once, for the results held to it and for the counts", async () => {
+    const { db, reads } = fakeDb({ counts, priced: [3, 7] });
+    const search = holdToConditions(db, query, "all", Promise.resolve(cheapSteel), none);
+    expect((await search.candidates).filters).toEqual({
+      ...query.filters, exact: { conditions: cheapSteel, keys: ["materials", "priceEur"], pricedModelIds: [3, 7] },
+    });
+    expect((await search.counts)?.conditions.map(({ key, models, isHeld }) => [key, models, isHeld]))
+      .toEqual([["materials", 182, true], ["priceEur", 40, true]]);
+    expect(pricedReads(reads)).toHaveLength(1);
+    expect(reads.find((sql) => sql.sql.includes("AS together"))?.values).toContainEqual([3, 7]);
+  });
+
+  it("holds nothing without the switch, and waits for no reading of the text then", async () => {
+    const never = holdToConditions(fakeDb({}).db, query, undefined, new Promise<null>(() => undefined), none);
+    expect(await never.candidates).toEqual(query);
+  });
+
+  it("a price whose models could not be read takes the numbers, and fails only a search held to it", async () => {
+    const reasons: string[] = [];
+    const run = (exact: "all" | ["materials"] | undefined) =>
+      holdToConditions(fakeDb({ counts, priced: timedOut() }).db, query, exact, Promise.resolve(cheapSteel), (reason) => void reasons.push(reason));
+    await expect(run("all").candidates).rejects.toThrow("statement_timeout");
+    expect((await run(["materials"]).candidates).filters.exact?.keys).toEqual(["materials"]);
+    const unheld = run(undefined);
+    expect(await unheld.candidates).toEqual(query);
+    expect(await unheld.counts).toEqual({
+      conditions: [{ key: "materials", models: null, isHeld: false }, { key: "priceEur", models: null, isHeld: false }], together: null,
+    });
+    expect(reasons).toContainEqual(expect.stringContaining("statement_timeout"));
+  });
+
+  it("gives no counts for a text not read, and reads no prices for one that names none", async () => {
+    const failed = holdToConditions(fakeDb({}).db, query, undefined, Promise.reject(new Error("no reading")), none);
+    expect(await failed.counts).toBeNull();
+    const { db, reads } = fakeDb({ counts: { models: [125, 182], together: 24 } });
+    await holdToConditions(db, query, "all", Promise.resolve(steel), none).counts;
+    expect(pricedReads(reads)).toEqual([]);
+  });
+});
+
 describe("readHiddenCount", () => {
   const known = { 1: { volumeMl: 620 }, 2: { volumeMl: 500 }, 3: { materials: ["stainless-steel" as const] }, 4: {} };
 
@@ -220,6 +288,12 @@ describe("readHiddenCount", () => {
     // 2 holds 500 ml, against 600-650
     expect(await readHiddenCount(db, query, held, [10, 11], [], none)).toBe(3);
     expect(reads.find((sql) => sql.sql.includes("IS NOT TRUE"))?.values).toContainEqual([4]);
+  });
+
+  it("reads the prices of those thousands of models only for a price held", () => {
+    expect(unconfirmedSql(query, held, [4]).sql).toContain('NULL::float8 AS "priceEur"');
+    const priced: ExactFilter = { conditions: { ...NO_CONDITIONS, priceEur: { min: null, max: 10 } }, keys: ["priceEur"], pricedModelIds: [1] };
+    expect(unconfirmedSql(query, priced, [4]).sql).toContain("min(pr.amount)::float8");
   });
 
   it("with no results takes the categories the user filters by, else those the text names, else gives no number", async () => {

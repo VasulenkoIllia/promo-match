@@ -5,6 +5,7 @@ import { isKindOf, MATERIAL_CODES, type MaterialCode } from "../suppliers/materi
 import { type ConditionKey, exactSize, isAnySide, sideRanges } from "./conditions.js";
 import type { ExactFilter } from "./exact.js";
 import type { Conditions, SizeRange, ValueRange } from "./query-parse-contract.js";
+import { DEFAULT_SCOPE, scopeFilters, type SourceScope } from "./scope.js";
 
 const NOTHING = Prisma.sql`false`;
 
@@ -37,8 +38,25 @@ function sizeSql(asked: SizeRange): Prisma.Sql {
   return Prisma.sql`EXISTS (SELECT 1 FROM ${Prisma.join(sides, ", ")} WHERE ${Prisma.join([...places, ...within], " AND ")})`;
 }
 
-// Whether the catalogue confirms one condition; null where it does not say, which passes no filter
-export function confirmedSql(key: ConditionKey, conditions: Conditions): Prisma.Sql {
+// Of variant v, its price pr as a card shows it, where that is in EUR
+const SHOWN_EUR_PRICE = Prisma.sql`pr.variant_id = v.id AND pr.is_primary AND pr.is_active AND pr.currency = 'EUR'`;
+
+// The price on the card of product_model m: the lowest of its active variants, as the orders by price take it
+export const CARD_PRICE_EUR = Prisma.sql`(SELECT min(pr.amount)::float8 FROM variant v JOIN price pr ON ${SHOWN_EUR_PRICE}
+  WHERE v.model_id = m.id AND v.is_active)`;
+
+// The models of the scope whose card has the price asked. Read once a search and given to each of its queries as ids: as a
+// condition inside them it took 350-720 ms in each, four to six of them a search, against 170-350 ms once (21 and 84
+// thousand models, locally, 2027-01-01).
+export function pricedModelsSql(asked: ValueRange, scope: SourceScope = DEFAULT_SCOPE): Prisma.Sql {
+  return Prisma.sql`SELECT v.model_id AS id FROM variant v JOIN price pr ON ${SHOWN_EUR_PRICE} JOIN source s ON s.id = v.source_id
+    WHERE ${Prisma.join([...scopeFilters(scope), Prisma.sql`v.is_active`], " AND ")}
+    GROUP BY v.model_id HAVING ${inRange(Prisma.sql`min(pr.amount)`, asked)}`;
+}
+
+// Whether the catalogue confirms one condition; null where it does not say, which passes no filter. pricedModelIds: what
+// pricedModelsSql found, for the price alone.
+export function confirmedSql(key: ConditionKey, conditions: Conditions, pricedModelIds?: number[]): Prisma.Sql {
   switch (key) {
     case "volumeMl":
       return conditions.volumeMl ? inRange(Prisma.sql`m.volume_ml`, conditions.volumeMl) : NOTHING;
@@ -52,9 +70,14 @@ export function confirmedSql(key: ConditionKey, conditions: Conditions): Prisma.
       return conditions.sizeCm ? sizeSql(conditions.sizeCm) : NOTHING;
     case "printTechniques":
       return Prisma.sql`m.print_techniques && ${conditions.printTechniques ?? []}::text[]`;
+    case "priceEur":
+      if (!pricedModelIds) throw new Error("a price is held to the models read for it");
+      // + 0 keeps the ids out of the primary key's condition: an index list joins the models one by one, and each would go
+      // through the whole list of ids, up to 83 thousand (1.9 s a list against 0.07 s, 2027-01-01). As a filter it is hashed once
+      return Prisma.sql`(m.id + 0) = ANY(${pricedModelIds}::integer[])`;
   }
 }
 
-export function exactSql({ conditions, keys }: ExactFilter): Prisma.Sql {
-  return Prisma.sql`(${Prisma.join(keys.map((key) => Prisma.sql`(${confirmedSql(key, conditions)})`), " AND ")})`;
+export function exactSql({ conditions, keys, pricedModelIds }: ExactFilter): Prisma.Sql {
+  return Prisma.sql`(${Prisma.join(keys.map((key) => Prisma.sql`(${confirmedSql(key, conditions, pricedModelIds)})`), " AND ")})`;
 }

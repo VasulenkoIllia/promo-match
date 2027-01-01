@@ -15,7 +15,7 @@ import { type CodeMatch, REF_CODE_SOURCES } from "./codes.js";
 import type { ModelFacts } from "./conditions.js";
 import { SearchTimedOut } from "./errors.js";
 import type { ExactFilter } from "./exact.js";
-import { confirmingMaterials, exactSql } from "./exact-sql.js";
+import { CARD_PRICE_EUR, confirmingMaterials, exactSql } from "./exact-sql.js";
 import { isSearchModelName, isTextVariantName, SEARCH_MODELS, type SearchModelName, TEXT_VARIANTS, type TextVariantName } from "./models.js";
 import type { SizeRange, ValueRange } from "./query-parse-contract.js";
 import type { PhotoHit, TextHit } from "./rank.js";
@@ -141,7 +141,7 @@ export const EXACT_MAX_ROWS = 20_000;
 // timeout, and is read as one when it does not (expiredAfterMs)
 // (a filter no row passes scans to its bounds in 160-350 ms on a warm cache, EXPLAIN 2026-12-08; about 1 s locally on
 // 2026-10-29)
-const STATEMENT_TIMEOUT = "4s";
+export const STATEMENT_TIMEOUT = "4s";
 // A count runs beside the provider's call and gives up sooner: its list then goes through the index, as before the
 // count (src/search/search.ts, listScans). A count up to EXACT_MAX_ROWS takes 2-104 ms under a source and 111-255 ms
 // under a minimum stock alone, and 20 of those at once 571-698 ms (the copy of prod, EXPLAIN 2026-12-08).
@@ -538,21 +538,26 @@ export interface FactsRow {
   printTechniques: string[];
   sheets: number | null;
   gsm: number | null;
+  priceEur: number | null;
 }
 
-// What the catalogue says of product_model m, and its row as the conditions take it (src/search/conditions.ts)
-export const FACT_COLUMNS = Prisma.sql`m.id, m.volume_ml AS "volumeMl", coalesce(m.materials, '{}') AS materials,
-  coalesce(m.sizes_cm, '{}')::float8[] AS "sizesCm", coalesce(m.print_techniques, '{}') AS "printTechniques", m.sheets, m.gsm`;
+// What the catalogue says of product_model m, and its row as the conditions take it (src/search/conditions.ts). The price
+// is a read of its own for each model, so thousands of them leave it out where nothing asks it (hasPrice)
+export const factColumns = (hasPrice: boolean) => Prisma.sql`m.id, m.volume_ml AS "volumeMl", coalesce(m.materials, '{}') AS materials,
+  coalesce(m.sizes_cm, '{}')::float8[] AS "sizesCm", coalesce(m.print_techniques, '{}') AS "printTechniques", m.sheets, m.gsm,
+  ${hasPrice ? CARD_PRICE_EUR : Prisma.sql`NULL::float8`} AS "priceEur"`;
 
-export function factsOf({ volumeMl, materials, sizesCm, printTechniques, sheets, gsm }: FactsRow): ModelFacts {
-  return { volumeMl, materials: materials.filter(isMaterialCode), sizesCm, printTechniques: printTechniques.filter(isPrintFact), sheets, gsm };
+export function factsOf({ volumeMl, materials, sizesCm, printTechniques, sheets, gsm, priceEur }: FactsRow): ModelFacts {
+  return {
+    volumeMl, materials: materials.filter(isMaterialCode), sizesCm, printTechniques: printTechniques.filter(isPrintFact), sheets, gsm, priceEur,
+  };
 }
 
 // What the conditions of a query are held against (src/search/conditions.ts): the models shown, for their cards, and
 // with the demotion on the rows of its lists too; bounded by those
 export async function readModelFacts(db: PrismaClient, modelIds: number[]): Promise<Map<number, ModelFacts>> {
   if (!modelIds.length) return new Map();
-  const rows = await db.$queryRaw<FactsRow[]>`SELECT ${FACT_COLUMNS} FROM product_model m WHERE m.id = ANY(${modelIds}::integer[])`;
+  const rows = await db.$queryRaw<FactsRow[]>`SELECT ${factColumns(true)} FROM product_model m WHERE m.id = ANY(${modelIds}::integer[])`;
   return new Map(rows.map((row) => [row.id, factsOf(row)]));
 }
 

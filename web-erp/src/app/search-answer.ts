@@ -77,11 +77,11 @@ const RESULT_CHECKS: readonly Check[] = [
 const isRange = (value: unknown): value is Fields => isObject(value) && isNumberOrNull(value.min) && isNumberOrNull(value.max);
 const isSizeRange = (value: unknown) => isObject(value) && isListOf(value.min, isNumber) && isListOf(value.max, isNumber);
 
-// What a condition says on its tick (core/condition-text.ts); the later three are absent from an older server
+// What a condition says on its tick (core/condition-text.ts); the later four are absent from an older server
 const isCondition = (value: unknown) => isObject(value) && (value.volumeMl === null || isRange(value.volumeMl))
   && isListOf(value.materials, isString) && (value.sizeCm === null || isSizeRange(value.sizeCm))
   && (value.printTechniques === undefined || isListOf(value.printTechniques, isString))
-  && [value.sheets, value.gsm].every((range) => range === undefined || range === null || isRange(range));
+  && [value.sheets, value.gsm, value.priceEur].every((range) => range === undefined || range === null || isRange(range));
 
 // A key of a newer server passes here and is left out of the ticks (exact-conditions.ts, namedConditions)
 const isExactCondition = (value: unknown) => isObject(value) && isString(value.key) && isNumberOrNull(value.models) && typeof value.isHeld === "boolean";

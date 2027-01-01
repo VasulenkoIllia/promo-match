@@ -12,6 +12,7 @@ import { STATUS_ICONS } from "@/lib/icons";
 import type { ChosenPhoto } from "@/lib/photo-choice";
 import type { ConditionKey, Grade, ModelLink, SearchResult } from "@/core/api";
 import { countChoices, DEFAULT_RESULT_COUNT, gradeBody, type SharedCategoryEntry, withGrade } from "@/core/format";
+import { askedPrice, withPriceMark } from "@/core/price-match";
 import { MAX_QUANTITY, parseQuantity, withQuantityPrices } from "@/core/quantity-price";
 import { colorOrder, DEFAULT_ORDER, isResultOrder, PLAIN_ORDERS, type ResultOrder, sortResults, withOrderPhoto } from "@/core/sort";
 import { changedNoteText } from "@/core/settings-text";
@@ -142,7 +143,9 @@ const ResultCards = memo(function ResultCards({ results, search, quantity }: Res
     const { searchId, model } = search.response;
     if (grade) {
       const made = { text: search.query, hasPhoto: search.photos.length > 0, model, filters: search.filters };
-      await setGrade(searchId, result.modelId, gradeBody(grade, made, result));
+      // As the search said it: a run size reads the price's mark again on the screen only (core/price-match.ts)
+      const found = search.response.results.find((each) => each.modelId === result.modelId) ?? result;
+      await setGrade(searchId, result.modelId, gradeBody(grade, made, found));
     } else {
       await removeGrade(searchId, result.modelId);
     }
@@ -190,9 +193,11 @@ export function SearchResults({ state, categories, isStale, isBusy, onApplyCateg
   const found = shown ? shown.response.results : NO_RESULTS;
   // The count picked may be past what this search has, or between its choices
   const visibleCount = countChoices(found.length).find((choice) => choice >= count) ?? found.length;
+  const priceAsked = askedPrice(shown?.response.queryParse ?? null);
   // Priced for the run size before the order, so «price» sorts by the run size's prices; apart, so a new order or count
   // keeps the results the cards are memoized by
-  const priced = useMemo(() => found.map((result) => withQuantityPrices(result, quantity)), [found, quantity]);
+  const priced = useMemo(() => found.map((result) => withPriceMark(withQuantityPrices(result, quantity), priceAsked)),
+    [found, quantity, priceAsked]);
   const sorted = useMemo(() => sortResults(priced.slice(0, visibleCount), order).map((result) => withOrderPhoto(result, order)),
     [priced, visibleCount, order]);
 

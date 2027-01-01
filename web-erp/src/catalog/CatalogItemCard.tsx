@@ -33,11 +33,12 @@ export function itemStockText(words: Words, item: CatalogItem): string {
   return item.stock === null ? words.t("results.noStock") : stockText(words, item.stock, false);
 }
 
-// A competitor's product, the supplier's offers and a model taken off sale, each mark with its word
-export function ItemBadges({ item }: { item: CatalogItem }): ReactNode {
+// A competitor's product, the supplier's offers and a model taken off sale, each mark with its word. isKindShown: false
+// where the page says whose product it is beside its source's name
+export function ItemBadges({ item, isKindShown = true }: { item: CatalogItem; isKindShown?: boolean }): ReactNode {
   const words = useWords();
   const { t } = words;
-  const isCompetitor = item.source.kind === "competitor";
+  const isCompetitor = isKindShown && item.source.kind === "competitor";
   if (!item.offers.length && item.isActive && !isCompetitor) return null;
   return (
     <>

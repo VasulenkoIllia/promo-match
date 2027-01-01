@@ -298,10 +298,10 @@ describe("several photos of one product", () => {
   const side = { bytes: Buffer.from("y"), info: image.info };
   const catalogue: Catalogue = { lists: { imagePhoto: [1, 2, 3], secondPhoto: [2, 3, 4] } };
 
-  it("combines each photo's list into one, a model near both photos first", async () => {
+  it("combines each photo's list into one, a model first for a photo above one near both, and the nearest to both first", async () => {
     const search = run(catalogue, { image, moreImages: [side] });
     const response = await search.response;
-    expect(response.results.map((result) => result.modelId)).toEqual([2, 3, 1, 4]);
+    expect(response.results.map((result) => result.modelId)).toEqual([2, 1, 3, 4]);
     expect(response.lists).toEqual(["image-photo", "image-text"]);
     expect(search.provider.calls).toEqual(["image", "image"]);
   });

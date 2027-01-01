@@ -32,11 +32,15 @@ const VIEWS: { view: CatalogView; icon: (typeof LAYOUT_ICONS)[keyof typeof LAYOU
   { view: "table", icon: LAYOUT_ICONS.table },
 ];
 
-// One page of the catalogue, read again whenever the address asks for another; the page shown stays until the next comes
+// One page of the catalogue, read again whenever the address asks for another; the page shown stays until the next comes,
+// with the scope it was read for
 function useCatalogPage(body: CatalogBody) {
   const key = JSON.stringify(body);
   const load = useCallback(
-    (signal: AbortSignal) => fetchCatalogPage(JSON.parse(key) as CatalogBody, signal).then((page) => ({ key, page })),
+    (signal: AbortSignal) => {
+      const asked = JSON.parse(key) as CatalogBody;
+      return fetchCatalogPage(asked, signal).then((page) => ({ key, page, scope: asked.scope ?? EMPTY_CATALOG_STATE.scope }));
+    },
     [key],
   );
   const loaded = useLoad(load);
@@ -206,6 +210,7 @@ export function CatalogPage() {
           <CatalogResults
             state={catalog.state}
             isRefreshing={catalog.isRefreshing}
+            scope={catalog.state.kind === "ok" ? catalog.state.value.scope : state.scope}
             view={state.view}
             isFiltered={hasFilters(state.form)}
             onResetFilters={() => {

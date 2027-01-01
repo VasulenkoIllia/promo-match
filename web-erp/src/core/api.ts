@@ -140,6 +140,8 @@ export interface Conditions {
   printTechniques?: string[];
   sheets?: { min: number | null; max: number | null } | null;
   gsm?: { min: number | null; max: number | null } | null;
+  // The price the text names in euros (src/search/price-condition.ts); absent from a server of before 2027-01-01
+  priceEur?: { min: number | null; max: number | null } | null;
 }
 
 type ParseFailure = "not-configured" | "budget-spent" | "timed-out" | "rejected" | "provider-failed" | "refused"
@@ -222,6 +224,8 @@ export interface ConditionMatch {
   printTechniques: Match | null;
   sheets: Match | null;
   gsm: Match | null;
+  // Absent from a server of before 2027-01-01
+  priceEur?: Match | null;
 }
 
 export type ConditionKey = keyof ConditionMatch;

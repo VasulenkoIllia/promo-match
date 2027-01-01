@@ -1,7 +1,6 @@
 import { type ReactNode, type RefObject, useCallback, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { LoadingFallback } from "@/components/erp/page-state";
-import { PhotoGallery } from "@/components/erp/photo-gallery";
 import { ProductVariants } from "@/components/erp/product-grid";
 import { StatusBadge } from "@/components/erp/status-badge";
 import { Button } from "@/components/ui/button";
@@ -18,10 +17,11 @@ import { useLoad } from "@/app/use-load";
 import { AddToComparison } from "@/comparisons/AddToComparison";
 import { variantColumns } from "@/search/variant-columns";
 import { CatalogModelLinks } from "./CatalogModelLinks";
-import { CompetitorBadge, galleryPhoto } from "./CatalogItemCard";
+import { CompetitorBadge } from "./CatalogItemCard";
 import { CollectedPrices } from "./CollectedPrices";
 import { DailyPrices } from "./DailyPrices";
 import { ModelMatches } from "./ModelMatches";
+import { ModelPhotos } from "./ModelPhotos";
 
 // The panel's own scroll: a focusable region, so the keys scroll a long card too
 const SCROLL = "min-h-0 flex-1 space-y-5 overflow-y-auto px-4 pt-0.5 pb-4 outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset";
@@ -85,14 +85,7 @@ function ModelCard({ model, hrefOf, onAdded, isPairing, onPaired }: CardProps & 
         <SheetDescription>{`${model.source.name} · ${model.code}`}</SheetDescription>
       </SheetHeader>
       <div role="region" aria-label={name} tabIndex={0} className={SCROLL}>
-        <PhotoGallery
-          photos={model.photos.map(galleryPhoto)}
-          name={name}
-          surface="white"
-          aspect="4/3"
-          thumbSize="lg"
-          className="max-w-sm"
-        />
+        <ModelPhotos photos={model.photos} name={name} />
         <div className="flex flex-wrap items-center gap-3 text-sm">
           {model.isActive ? null : <StatusBadge status={{ id: "inactive", label: t("catalog.inactiveBadge"), tone: "neutral" }} />}
           {isCompetitor ? <CompetitorBadge /> : null}

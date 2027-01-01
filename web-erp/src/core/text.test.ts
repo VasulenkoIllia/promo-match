@@ -195,6 +195,7 @@ describe("results summary", () => {
     expect(conditionText(uk, "printTechniques", "unknown")).toBe("Друк: не перевірено");
     expect(conditionText(uk, "sheets", "fits")).toBe("Аркуші: підходить");
     expect(conditionText(uk, "gsm", "against")).toBe("Щільність: не підходить");
+    expect(conditionText(uk, "priceEur", "fits")).toBe("Ціна: підходить");
     expect(conditionText(en, "sizeCm", "against")).toBe("Size: does not fit");
   });
 

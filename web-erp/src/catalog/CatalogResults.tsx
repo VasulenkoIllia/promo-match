@@ -5,6 +5,7 @@ import { DataTablePager } from "@/components/erp/data-table-pager";
 import { PageState } from "@/components/erp/page-state";
 import { ProductGrid } from "@/components/erp/product-grid";
 import { Button } from "@/components/ui/button";
+import type { SourceScope } from "@/core/api";
 import type { CatalogItem, CatalogPage } from "@/core/catalog-api";
 import type { CatalogView } from "@/core/catalog-query";
 import { catalogErrorText } from "@/core/catalog-text";
@@ -22,6 +23,8 @@ interface CatalogResultsProps {
   state: LoadState<{ page: CatalogPage }>;
   // A newer page is on its way: the cards give way to the grid's own loading, the table keeps its rows under its own
   isRefreshing: boolean;
+  // Of the page shown, which on the way to another scope is still the last one's
+  scope: SourceScope;
   view: CatalogView;
   isFiltered: boolean;
   onResetFilters: () => void;
@@ -33,10 +36,10 @@ interface CatalogResultsProps {
 // The catalogue's page as cards or a table: the same rows, pages and states either way. A page past the last one (an
 // address typed by hand, a catalogue grown shorter) is the page's to move back from (CatalogPage.tsx)
 export function CatalogResults(props: CatalogResultsProps) {
-  const { state, isRefreshing, view, isFiltered, onResetFilters, onRetry, onPageChange, hrefOf } = props;
+  const { state, isRefreshing, scope, view, isFiltered, onResetFilters, onRetry, onPageChange, hrefOf } = props;
   const { t } = useTranslation();
   const format = useFormat();
-  const columns = useCatalogColumns(hrefOf);
+  const columns = useCatalogColumns(scope, hrefOf);
   const renderItem = useCallback((item: CatalogItem) => <CatalogItemCard item={item} href={hrefOf(item.modelId)} />, [hrefOf]);
   if (state.kind === "error") {
     return (

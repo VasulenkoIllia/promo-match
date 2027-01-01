@@ -13,6 +13,8 @@ export interface ExactFilter {
   conditions: Conditions;
   // The conditions held, at least one
   keys: ConditionKey[];
+  // The models whose card has the price asked, where it is among the keys (src/search/exact-store.ts)
+  pricedModelIds?: number[];
 }
 
 export interface ExactAnswer {
@@ -41,6 +43,7 @@ export function namedConditions(conditions: Conditions): ConditionKey[] {
     printTechniques: Boolean(conditions.printTechniques?.length),
     sheets: Boolean(conditions.sheets),
     gsm: Boolean(conditions.gsm),
+    priceEur: Boolean(conditions.priceEur),
   };
   return CONDITION_KEYS.filter((key) => isNamed[key]);
 }

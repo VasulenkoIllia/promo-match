@@ -1,7 +1,7 @@
 // The conditions of a query in words, for their ticks above the results (search/ExactConditions.tsx). Pure.
 import type { ConditionKey, Conditions } from "./api";
 import { printNames } from "./catalog-text";
-import { materialName } from "./text";
+import { materialName, suggestedPriceText } from "./text";
 import type { Words } from "./words";
 
 type Bound = string | undefined;
@@ -23,7 +23,7 @@ function sizeText(words: Words, size: Conditions["sizeCm"]): string {
   return boundsText(words, sides(size?.min), sides(size?.max), words.t("parse.units.cm"));
 }
 
-// «600-650 мл», «нержавійна сталь»: a slash between materials or techniques, any of which will do
+// «600-650 мл», «нержавійна сталь», «ціна до 10,00 EUR»: a slash between materials or techniques, any of which will do
 export function conditionName(words: Words, asked: Conditions, key: ConditionKey): string {
   const { t } = words;
   switch (key) {
@@ -34,5 +34,6 @@ export function conditionName(words: Words, asked: Conditions, key: ConditionKey
       return t("parse.print", { names: (asked.printTechniques ?? []).map((code) => printNames(words, [code])).join(" / ") });
     case "sheets": return rangeText(words, asked.sheets, t("parse.units.sheets"));
     case "gsm": return rangeText(words, asked.gsm, t("parse.units.gsm"));
+    case "priceEur": return suggestedPriceText(words, { min: null, max: null, ...asked.priceEur, currency: "EUR" });
   }
 }

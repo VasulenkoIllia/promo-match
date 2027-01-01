@@ -151,7 +151,7 @@ export function apiFilters(form: FilterState, minStock: number | undefined): Sea
 
 // Every condition of a query, in the order the cards show them: one added to ConditionMatch and not here fails to compile
 const EACH_CONDITION: Record<ConditionKey, true> = {
-  volumeMl: true, materials: true, sizeCm: true, printTechniques: true, sheets: true, gsm: true,
+  volumeMl: true, materials: true, sizeCm: true, printTechniques: true, sheets: true, gsm: true, priceEur: true,
 };
 export const CONDITION_KEYS = Object.keys(EACH_CONDITION) as readonly ConditionKey[];
 
