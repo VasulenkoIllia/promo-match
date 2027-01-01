@@ -13,11 +13,16 @@ const CONFLICTS = [
   "not-approved", "not-confirmed", "not-delivered", "invoiced", "prepaid", "prepayment-differs", "prepayment-exceeds", "missing", "changed",
 ] as const;
 const PAYMENT_CONFLICTS = ["changed", "full"] as const;
+const REMINDER_CONFLICTS = ["changed", "missing", "not-overdue"] as const;
 const FIELDS = ["percent", "deliveredOn", "paymentDays", "amount", "paidOn"] as const;
 
-export const PAYMENT_BADGES: Record<PaymentState, { tone: StatusTone; icon?: StatusIcon }> = {
+const PAYMENT_BADGES: Record<PaymentState, { tone: StatusTone; icon?: StatusIcon }> = {
   nothing: { tone: "neutral", icon: "success" }, unpaid: { tone: "neutral", icon: "pending" }, partly: { tone: "warning" }, paid: { tone: "success" }, overpaid: { tone: "info" },
 };
+
+// What the badge of an invoice says: overdue before how much of it is paid, which stands under it
+export const invoiceBadge = ({ t }: Words, { state, isOverdue }: Pick<InvoiceHead, "state" | "isOverdue">): { id: string; label: string; tone: StatusTone; icon?: StatusIcon } =>
+  (isOverdue ? { id: "overdue", label: t("invoices.states.overdue"), tone: "destructive" } : { id: state, label: t(`invoices.states.${state}`), ...PAYMENT_BADGES[state] });
 
 function errorOf(error: unknown, ownOf: (status: number | null, reason: string) => ErrorText | null): ErrorText {
   return errorTextFor(error, (failure: ApiFailure) => {
@@ -31,6 +36,9 @@ function errorOf(error: unknown, ownOf: (status: number | null, reason: string) 
 
 export const invoiceErrorOf = (error: unknown): ErrorText =>
   errorOf(error, (status, reason) => (status === 409 && isOneOf(CONFLICTS, reason) ? { message: ({ t }) => t(`invoices.conflicts.${reason}`), detail: null } : null));
+
+export const reminderErrorOf = (error: unknown): ErrorText =>
+  errorOf(error, (status, reason) => (status === 409 && isOneOf(REMINDER_CONFLICTS, reason) ? { message: ({ t }) => t(`invoices.reminders.${reason}`), detail: null } : null));
 
 export const paymentErrorOf = (error: unknown): ErrorText =>
   errorOf(error, (status, reason) => {
@@ -69,6 +77,9 @@ export function typedAmount(text: string): string | null {
 }
 
 export const isNothing = (sum: string): boolean => Number(sum) === 0;
+
+// As the document has it: the first one, then «Mahnung 1» and so on
+export const reminderName = ({ t }: Words, level: number): string => (level === 1 ? t("invoices.reminders.first") : t("invoices.reminders.next", { number: level - 1 }));
 
 // When an invoice was given and when it is to be paid, and what it is of
 export function invoiceNote(words: Words, invoice: InvoiceHead): string {

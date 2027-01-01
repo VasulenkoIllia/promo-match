@@ -15,7 +15,8 @@ import { Prisma, type PrismaClient } from "../generated/prisma/client.js";
 import type { InvoiceKind } from "../generated/prisma/enums.js";
 import { deductedOrder, deductionFault, type GivenPrepayment, invoiceContent, type PrepaymentContent } from "./content.js";
 import { commonDraft, type CommonDraft, type MakeInvoice, readInvoiceDefaults } from "./making.js";
-import { type Balance, balanceOf } from "./payments.js";
+import { nextLevel } from "../reminders/content.js";
+import { type Balance, balanceOf, isOverdue } from "./payments.js";
 import { renderInvoice } from "./pdf.js";
 import { makePrepayment, type PrepaymentDraft, prepaymentDraft } from "./prepayment.js";
 import type { InvoiceTerms, PaymentBody, PaymentParams, PrepaymentTerms } from "./request.js";
@@ -28,6 +29,16 @@ export interface Payment extends PaymentBody {
   id: number;
   // When it was written or changed last: what a change of it is asked for with
   version: string;
+}
+
+// One given of an invoice not paid in time
+export interface ReminderHead {
+  id: number;
+  // 1: «Zahlungserinnerung», 2: «Mahnung 1» and so on
+  level: number;
+  number: string;
+  // YYYY-MM-DD
+  issuedOn: string;
 }
 
 export interface InvoiceHead extends Balance {
@@ -50,6 +61,11 @@ export interface InvoiceHead extends Balance {
   gross: string;
   // By the day, the newest last
   payments: Payment[];
+  isOverdue: boolean;
+  // The first one first
+  reminders: ReminderHead[];
+  // The level of the one that can be given now; null: none can
+  nextReminder: number | null;
 }
 
 export interface OrderInvoices {
@@ -117,11 +133,11 @@ async function newestDeliveryNote(db: Tx, orderId: number): Promise<NoteRow | un
   return row;
 }
 
-interface InvoiceRow extends Ordered, Omit<InvoiceHead, keyof Balance | "payments"> {}
+interface InvoiceRow extends Ordered, Omit<InvoiceHead, keyof Balance | "payments" | "isOverdue" | "reminders" | "nextReminder"> {}
 
 const dayOf = (date: Date): string => date.toISOString().slice(0, 10);
 
-async function readInvoices(db: Tx, orderId: number): Promise<OrderInvoices> {
+export async function readInvoices(db: Tx, orderId: number): Promise<OrderInvoices> {
   const approval = await db.offerApproval.findUnique({ where: { orderId }, select: { offerId: true, quantities: true } });
   const confirmation = await newestConfirmation(db, orderId);
   const note = await newestDeliveryNote(db, orderId);
@@ -137,14 +153,22 @@ async function readInvoices(db: Tx, orderId: number): Promise<OrderInvoices> {
     where: { invoice: { orderId } }, orderBy: [{ paidOn: "asc" }, { id: "asc" }],
     select: { id: true, invoiceId: true, amount: true, paidOn: true, note: true, updatedAt: true },
   });
+  const reminders = await db.paymentReminder.findMany({
+    where: { invoice: { orderId } }, orderBy: { level: "asc" }, select: { id: true, invoiceId: true, level: true, number: true, issuedOn: true },
+  });
+  const day = today();
   const [newest] = rows;
   const isGivenAfterDelivery = rows.some(({ kind }) => kind !== "prepayment");
   return {
     invoices: rows.map(({ id, kind, number, issuedOn, dueOn, confirmationNumber, deliveryNoteNumber, percent, prepaymentNumber, gross }) => {
       const own = payments.filter(({ invoiceId }) => invoiceId === id);
+      const balance = balanceOf(new Prisma.Decimal(gross), own.map(({ amount }) => amount));
+      const isLate = isOverdue(balance, new Date(dueOn), day);
+      const given = reminders.filter(({ invoiceId }) => invoiceId === id);
       return {
         id, kind, number, issuedOn, dueOn, confirmationNumber, deliveryNoteNumber, percent, prepaymentNumber, gross,
-        ...balanceOf(new Prisma.Decimal(gross), own.map(({ amount }) => amount)),
+        ...balance, isOverdue: isLate, nextReminder: nextLevel(given.length, isLate),
+        reminders: given.map((reminder) => ({ id: reminder.id, level: reminder.level, number: reminder.number, issuedOn: dayOf(reminder.issuedOn) })),
         payments: own.map((payment) => ({
           id: payment.id, version: payment.updatedAt.toISOString(), amount: payment.amount.toFixed(CENT_PLACES), paidOn: dayOf(payment.paidOn), note: payment.note,
         })),
@@ -246,8 +270,8 @@ function givingOf<Terms extends { paymentDays: number }>(db: PrismaClient, make:
   };
 }
 
-// One change of the payments of an invoice at a time; gives its order
-async function lockInvoice(tx: Tx, invoiceId: number): Promise<number> {
+// One change of the payments or reminders of an invoice at a time; gives its order
+export async function lockInvoice(tx: Tx, invoiceId: number): Promise<number> {
   const [row] = await tx.$queryRaw<{ orderId: number }[]>`SELECT order_id AS "orderId" FROM invoice WHERE id = ${invoiceId} FOR UPDATE`;
   if (!row) throw new DocumentNotFound("no such invoice");
   return row.orderId;

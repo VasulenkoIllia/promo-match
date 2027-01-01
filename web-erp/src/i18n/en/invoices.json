@@ -34,8 +34,8 @@
       "prepaidHint": "There is one per order, on the order's page with its payments. After the delivery note issue the final invoice: it takes the prepayment off.",
       "percent": "Prepayment, %",
       "percentHint": "Of the whole sum of the order. 100 means all of it before the delivery.",
-      "deliveredOn": "Delivery date, if known",
-      "deliveredOnHint": "Left empty, it is not printed on the invoice.",
+      "deliveredOn": "Expected dispatch date",
+      "deliveredOnHint": "The invoice shows it as Lieferdatum.",
       "sum": "Sum of the invoice",
       "prepare": "Prepare a prepayment",
       "giveText": "It gets a number. An issued invoice cannot be changed, replaced or cancelled here yet, and the order gets no second prepayment invoice, so look at the PDF first.",
@@ -58,7 +58,8 @@
       "partly": "Partly paid",
       "paid": "Paid",
       "overpaid": "Overpaid",
-      "nothing": "Nothing to pay"
+      "nothing": "Nothing to pay",
+      "overdue": "Overdue"
     },
     "list": {
       "title": "Invoices and payments",
@@ -113,7 +114,7 @@
     },
     "invalid": {
       "percent": "A whole number from 1 to {{max, number}}, and the sum has to be more than nothing.",
-      "deliveredOn": "Choose the day of the delivery, within a year of today.",
+      "deliveredOn": "Choose a day within a year of today.",
       "paymentDays": "A whole number from 0 to {{max, number}}.",
       "amount": "A number above 0, with at most two decimals.",
       "paidOn": "Choose a day no later than today and no earlier than the year 2000."
@@ -135,6 +136,22 @@
       "404": "This is no longer there. Reload the page.",
       "409": "The order has changed meanwhile. Check it and try again.",
       "429": "Too many PDFs in a row. Try again in a minute."
+    },
+    "reminders": {
+      "title": "Payment reminders",
+      "titleOf": "Payment reminders for invoice {{number}}",
+      "first": "Zahlungserinnerung",
+      "next": "Mahnung {{number}}",
+      "given": "{{name}}, {{issued}}",
+      "overdue": "Payment was due by {{due}}, {{left}} is still open.",
+      "give": "Issue {{name}}",
+      "giveOf": "Issue {{name}} for invoice {{invoice}}",
+      "previewOf": "Preview the PDF: {{name}} for invoice {{invoice}}",
+      "giveTitle": "Issue {{name}}?",
+      "giveText": "For invoice {{invoice}}, {{left}} is still open. It gets the number {{number}}. Once issued, it cannot be changed or removed here, so check the PDF first.",
+      "changed": "The payments or reminders have changed meanwhile. This is how they are now. Check them and try again.",
+      "missing": "Company details are missing (an administrator fills them in under \"Document settings\"), or your name under \"My account\".",
+      "not-overdue": "Nothing of this invoice is overdue any more. This is how it is now."
     }
   }
 }

@@ -47,8 +47,9 @@ import {
 } from "@/core/delivery-notes-api";
 import {
   addPayment as addPaymentCall, changePayment as changePaymentCall, fetchInvoiceDraft as fetchInvoiceDraftCall, fetchInvoices as fetchInvoicesCall,
-  fetchPrepaymentDraft as fetchPrepaymentDraftCall, giveInvoice as giveInvoiceCall, givePrepayment as givePrepaymentCall, type InvoiceTerms, type Payment, type PaymentFields,
-  type PrepaymentTerms, previewInvoice as previewInvoiceCall, previewPrepayment as previewPrepaymentCall, removePayment as removePaymentCall,
+  fetchPrepaymentDraft as fetchPrepaymentDraftCall, giveInvoice as giveInvoiceCall, givePrepayment as givePrepaymentCall, giveReminder as giveReminderCall, type InvoiceTerms, type Payment, type PaymentFields,
+  type PrepaymentTerms, previewInvoice as previewInvoiceCall, previewPrepayment as previewPrepaymentCall, previewReminder as previewReminderCall,
+  type ReminderSeen, removePayment as removePaymentCall,
 } from "@/core/invoices-api";
 import {
   type DocumentSettingsChange, fetchDocumentSettings as fetchDocumentSettingsCall, saveDocumentSettings as saveDocumentSettingsCall,
@@ -300,6 +301,8 @@ export const givePrepayment = (orderId: number, terms: PrepaymentTerms) => guard
 export const addPayment = (invoiceId: number, payment: PaymentFields, paid: string) => guarded(() => addPaymentCall(invoiceId, payment, paid));
 export const changePayment = (invoiceId: number, seen: Payment, payment: PaymentFields) => guarded(() => changePaymentCall(invoiceId, seen, payment));
 export const removePayment = (invoiceId: number, seen: Payment) => guarded(() => removePaymentCall(invoiceId, seen));
+export const previewReminder = (invoiceId: number, seen: ReminderSeen) => guarded(() => previewReminderCall(invoiceId, seen));
+export const giveReminder = (invoiceId: number, seen: ReminderSeen) => guarded(() => giveReminderCall(invoiceId, seen));
 export const fetchProfile = (signal: AbortSignal) => guarded(() => fetchProfileCall(signal));
 export const saveProfileName = (name: string) => guarded(() => saveProfileNameCall(name));
 export const saveProfilePhoto = (image: string) => guarded(() => saveProfilePhotoCall(image));

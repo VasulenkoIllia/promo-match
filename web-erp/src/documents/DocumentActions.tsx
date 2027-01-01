@@ -19,27 +19,51 @@ export class NotSent extends Error {
   }
 }
 
+interface Asked {
+  // Of the button that gives the document its number; title and text: of the question before it
+  give: string;
+  title: string;
+  text: string;
+}
+
 interface DocumentActionsProps {
   isOff: boolean;
-  // give: of the button that gives the document its number; title and text: of the question before it
-  words: { give: string; title: string; text: string };
+  words: Asked;
+  // For a screen reader, where the page has these buttons more than once; each starts with what its button says
+  labels?: { preview: string; give: string };
+  // Throws NotSent for what is wrong with the fields, before the question is asked or a tab is opened
+  check?: () => void;
   // Both throw the call's error, or NotSent
   preview: () => Promise<Blob>;
   give: () => Promise<void>;
   errorOf: (error: unknown) => ErrorText;
   // The order may not be what is on screen
-  onFailed: () => void;
+  onFailed: (error: ErrorText) => void;
 }
 
 type Work = "preview" | "give";
 
 // The preview of a document of an order, and the button that gives it a number for good
-export function DocumentActions({ isOff, words, preview, give, errorOf, onFailed }: DocumentActionsProps) {
+export function DocumentActions({ isOff, words, labels, check, preview, give, errorOf, onFailed }: DocumentActionsProps) {
   const { t } = useWords();
   const [working, setWorking] = useState<Work | null>(null);
   const [error, setError] = useState<ErrorText | null>(null);
   const [isAsking, setIsAsking] = useState(false);
+  // What was confirmed stays in the question while it closes: the words may be of the next document by then
+  const [confirmed, setConfirmed] = useState<Asked | null>(null);
   const isDisabled = isOff || working !== null;
+  const question = confirmed ?? words;
+
+  const isRight = (): boolean => {
+    try {
+      check?.();
+      return true;
+    } catch (caught) {
+      if (!(caught instanceof NotSent)) throw caught;
+      setError(caught.text);
+      return false;
+    }
+  };
 
   // false: it failed
   const work = async (kind: Work, send: () => Promise<void>): Promise<boolean> => {
@@ -52,8 +76,9 @@ export function DocumentActions({ isOff, words, preview, give, errorOf, onFailed
     } catch (caught) {
       if (caught instanceof NotSent) setError(caught.text);
       else {
-        setError(errorOf(caught));
-        onFailed();
+        const failed = errorOf(caught);
+        setError(failed);
+        onFailed(failed);
       }
       return false;
     } finally {
@@ -61,7 +86,21 @@ export function DocumentActions({ isOff, words, preview, give, errorOf, onFailed
     }
   };
 
+  const ask = () => {
+    setError(null);
+    if (!isRight()) return;
+    setConfirmed(null);
+    setIsAsking(true);
+  };
+
+  const confirm = async () => {
+    setConfirmed(words);
+    await work("give", give);
+    setIsAsking(false);
+  };
+
   const show = async () => {
+    if (!isRight()) return;
     // Opened by the press itself: after the wait for the PDF the browser would take it for a pop-up
     const tab = window.open("", "_blank");
     if (!tab) {
@@ -83,25 +122,23 @@ export function DocumentActions({ isOff, words, preview, give, errorOf, onFailed
     <>
       {error ? <ErrorNote error={error} /> : null}
       <div className="flex flex-wrap gap-3">
-        <Button type="button" variant="outline" disabled={isDisabled} focusableWhenDisabled onClick={() => void show()}>
+        <Button type="button" variant="outline" disabled={isDisabled} focusableWhenDisabled aria-label={working === "preview" ? undefined : labels?.preview}
+          onClick={() => void show()}>
           {t(working === "preview" ? "documents.actions.previewing" : "documents.actions.preview")}
         </Button>
-        <Button type="button" disabled={isDisabled} focusableWhenDisabled onClick={() => {
-          setError(null);
-          setIsAsking(true);
-        }}>{words.give}</Button>
+        <Button type="button" disabled={isDisabled} focusableWhenDisabled aria-label={labels?.give} onClick={ask}>{words.give}</Button>
       </div>
       <Dialog open={isAsking} onOpenChange={(isNowOpen) => { if (working === null) setIsAsking(isNowOpen); }}>
         <DialogContent>
           <DialogHeader>
-            <DialogTitle>{words.title}</DialogTitle>
-            <DialogDescription>{words.text}</DialogDescription>
+            <DialogTitle>{question.title}</DialogTitle>
+            <DialogDescription>{question.text}</DialogDescription>
           </DialogHeader>
           <DialogFooter>
             <DialogClose render={<Button variant="outline" disabled={working !== null} focusableWhenDisabled />}>{t("documents.actions.cancel")}</DialogClose>
             {/* What stopped it stands under the fields of the page */}
-            <Button disabled={working !== null} focusableWhenDisabled onClick={() => void work("give", give).then(() => setIsAsking(false))}>
-              {working === "give" ? t("documents.actions.giving") : words.give}
+            <Button disabled={working !== null} focusableWhenDisabled onClick={() => void confirm()}>
+              {working === "give" ? t("documents.actions.giving") : question.give}
             </Button>
           </DialogFooter>
         </DialogContent>

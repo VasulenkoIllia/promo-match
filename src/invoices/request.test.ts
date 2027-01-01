@@ -17,10 +17,10 @@ describe("parseInvoice", () => {
 });
 
 describe("parsePrepayment", () => {
-  const terms = (change: object) => parsePrepayment({ percent: 60, deliveredOn: null, paymentDays: 14, version: VERSION, ...change }, TODAY);
+  const terms = (change: object) => parsePrepayment({ percent: 60, deliveredOn: "2027-01-20", paymentDays: 14, version: VERSION, ...change }, TODAY);
   it("takes a part with no day of the delivery, or with one", () => {
-    expect(terms({})).toEqual({ percent: 60, deliveredOn: null, paymentDays: 14 });
-    expect(terms({ percent: 100, deliveredOn: "2027-01-20", paymentDays: 0 })).toEqual({ percent: 100, deliveredOn: "2027-01-20", paymentDays: 0 });
+    expect(terms({})).toEqual({ percent: 60, deliveredOn: "2027-01-20", paymentDays: 14 });
+    expect(terms({ percent: 100, deliveredOn: "2027-01-21", paymentDays: 0 })).toEqual({ percent: 100, deliveredOn: "2027-01-21", paymentDays: 0 });
   });
   it("refuses no percent, no number of days and a day that is none", () => {
     expect(() => terms({ percent: null })).toThrow("percent: give a number");

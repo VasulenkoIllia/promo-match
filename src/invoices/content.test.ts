@@ -14,7 +14,7 @@ const invoiced = (row = orderRow(QUANTITIES), quantities = [250], prepayment: Gi
 const askedOf = (row: ReturnType<typeof orderRow>, quantities: number[], percent: number): GivenPrepayment => ({
   number: "RE-1000", issuedOn: "2027-01-01",
   content: prepaymentContent({
-    confirmationNumber: "AB-1000", offer: offerOf(row, quantities), seller: SELLER, manager: "Erika Beispiel", terms: { percent, deliveredOn: null, paymentDays: 14 },
+    confirmationNumber: "AB-1000", offer: offerOf(row, quantities), seller: SELLER, manager: "Erika Beispiel", terms: { percent, deliveredOn: "2027-01-20", paymentDays: 14 },
   }),
 });
 
@@ -72,7 +72,7 @@ function sampleOrder(client: typeof CLIENT, discount: string) {
 describe("an invoice before the delivery", () => {
   it("is of the percent of the net sum of an organisation, and of the sum with VAT of a person", () => {
     expect(askedOf(sampleOrder(CLIENT, "5"), [100, 200], 60).content).toMatchObject({
-      confirmationNumber: "AB-1000", clientNumber: "1000", percent: 60, deliveredOn: null, paymentDays: 14, vatPercent: "19.00",
+      confirmationNumber: "AB-1000", clientNumber: "1000", percent: 60, deliveredOn: "2027-01-20", paymentDays: 14, vatPercent: "19.00",
       sum: { net: "228.00", vat: "43.32", gross: "271.32" },
     });
     expect(askedOf(sampleOrder(PERSON, "3"), [100, 200], 60).content.sum).toEqual({ net: "232.80", vat: "44.23", gross: "277.03" });

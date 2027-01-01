@@ -33,6 +33,8 @@ describe("renderOffer", () => {
       "Einzelpreis netto", "2,00 EUR", "(Rabatt 3 %: 60,00 EUR)", "1.940,00 EUR", "2.308,60 EUR", "Umsatzsteuer 19 %",
     ]) expect(texts).toContain(line);
     expect(texts).toContain("Muster GmbH\nHerrn Max Muster\nWeg 2\n12345 Musterstadt\nDeutschland");
+    // The client asked for this line
+    expect(texts.join("\n")).toContain("Dieses Angebot ist bis einschließlich 14.01.2027 gültig.");
     expect(pages).toEqual(["1/1"]);
   });
 

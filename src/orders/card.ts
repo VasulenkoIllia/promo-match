@@ -3,7 +3,7 @@
 import type { ClientEntry } from "../clients/store.js";
 import type { Prisma } from "../generated/prisma/client.js";
 import type { ClientOrderStatus, InvoiceKind } from "../generated/prisma/enums.js";
-import { balanceOf, type PaymentState } from "../invoices/payments.js";
+import { balanceOf, isOverdue, type PaymentState } from "../invoices/payments.js";
 import { thumbUrl } from "../photos/thumbs.js";
 import { ORDER_CURRENCY, orderSums, type PricingTerms, quantityAmounts } from "./pricing.js";
 
@@ -126,7 +126,7 @@ export type OrderSummary = OrderHead & OrderSum & {
   confirmation: string | null;
   deliveryNote: string | null;
   // The one before the delivery first, then the one after it, whichever are given
-  invoices: { number: string; kind: InvoiceKind; state: PaymentState }[];
+  invoices: { number: string; kind: InvoiceKind; state: PaymentState; isOverdue: boolean }[];
 };
 
 const COST_PLACES = 4;
@@ -204,16 +204,22 @@ export interface SummaryRow extends Omit<OrderRow, "updatedAt"> {
   confirmations: { number: string }[];
   deliveryNotes: { number: string }[];
   // In the order given
-  invoices: { number: string; kind: InvoiceKind; gross: Decimal; payments: { amount: Decimal }[] }[];
+  invoices: { number: string; kind: InvoiceKind; gross: Decimal; dueOn: Date; payments: { amount: Decimal }[] }[];
 }
 
-export function orderSummary(order: SummaryRow): OrderSummary {
+function invoiceSummary({ number, kind, gross, dueOn, payments }: SummaryRow["invoices"][number], day: string): OrderSummary["invoices"][number] {
+  const { state } = balanceOf(gross, payments.map(({ amount }) => amount));
+  return { number, kind, state, isOverdue: isOverdue({ state }, dueOn, day) };
+}
+
+// day: today, YYYY-MM-DD
+export function orderSummary(order: SummaryRow, day: string): OrderSummary {
   return {
     id: order.id, status: order.status, createdAt: order.createdAt.toISOString(), client: order.client,
     products: order.items.slice(0, SHOWN_PRODUCTS).map((item) => item.name), productsTotal: order.items.length,
     approvedOffer: order.approval?.offer.number ?? null, confirmation: order.confirmations[0]?.number ?? null,
     deliveryNote: order.deliveryNotes[0]?.number ?? null,
-    invoices: order.invoices.map(({ number, kind, gross, payments }) => ({ number, kind, state: balanceOf(gross, payments.map(({ amount }) => amount)).state })),
+    invoices: order.invoices.map((invoice) => invoiceSummary(invoice, day)),
     ...sumOf(order),
   };
 }

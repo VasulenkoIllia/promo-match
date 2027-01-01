@@ -12,7 +12,7 @@ const content = (row = orderRow(PRICED), pieces = 1000, paymentDays = 14, asked:
   ...from(row, pieces), deliveryNoteNumber: "LI-1000", prepayment: asked && { number: "RE-0999", issuedOn: "2026-12-20", content: asked },
   terms: { deliveredOn: "2026-12-30", paymentDays },
 });
-const asked = (percent: number, row = orderRow(PRICED), pieces = 1000, deliveredOn: string | null = null, paymentDays = 14): PrepaymentContent =>
+const asked = (percent: number, row = orderRow(PRICED), pieces = 1000, deliveredOn = "2027-01-20", paymentDays = 14): PrepaymentContent =>
   prepaymentContent({ ...from(row, pieces), terms: { percent, deliveredOn, paymentDays } });
 const drawnBefore = (shown: PrepaymentContent, number: string | null = "RE-1000") =>
   drawnBy(() => renderPrepayment({ number, issuedOn: "2027-01-02", dueOn: "2027-01-16", content: shown }));
@@ -60,11 +60,10 @@ describe("renderPrepayment", () => {
     expect(pdf.subarray(0, 5).toString()).toBe("%PDF-");
     for (const line of [
       "Teilrechnung Nr. RE-1000 aus Auftragsbestätigung AB-1000", "60 % Teilrechnung aus Auftragsbestätigung AB-1000", "pauschal", "1.164,00 EUR", "221,16 EUR", "1.385,16 EUR",
-      "Ihre Kundennummer", "Umsatzsteuer 19 %",
+      "Ihre Kundennummer", "Umsatzsteuer 19 %", "Lieferdatum", "20.01.2027",
     ]) expect(texts).toContain(line);
     expect(texts.join("\n")).toContain("bis zum 16.01.2027 fällig");
-    // No day of the delivery is made up
-    for (const line of ["Lieferdatum", "Tasse", "1.000 Stk"]) expect(texts).not.toContain(line);
+    for (const line of ["Tasse", "1.000 Stk"]) expect(texts).not.toContain(line);
   });
 
   it("asks for all of it, and says that the goods wait for the money", async () => {

@@ -14,7 +14,7 @@ export const CREATED = 201;
 
 // 400 for what cannot be taken, 404 for what is not there, 409 for an order that gives no document as it is, its text
 // starting with the reason
-function sendFailure(reply: FastifyReply, error: unknown): FastifyReply {
+export function sendFailure(reply: FastifyReply, error: unknown): FastifyReply {
   if (error instanceof DocumentInputError) return reply.code(400).send({ error: error.message });
   if (error instanceof DocumentNotFound || error instanceof OrderNotFound) return reply.code(404).send({ error: error.message });
   if (error instanceof DocumentConflict) return reply.code(409).send({ error: error.message });
@@ -63,7 +63,7 @@ interface DocumentKind<Body, Terms> {
   parse: (body: Body) => Terms;
 }
 
-const fileParamsSchema = {
+export const fileParamsSchema = {
   type: "object", required: ["documentId"], properties: { documentId: { type: "integer", minimum: 1, maximum: MAX_ID } },
 } as const;
 

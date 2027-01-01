@@ -1503,6 +1503,7 @@ model Invoice {
   deliveryNote DeliveryNote?      @relation(fields: [deliveryNoteId], references: [id], onDelete: Restrict)
   confirmation OrderConfirmation? @relation(fields: [confirmationId], references: [id], onDelete: Restrict)
   payments     InvoicePayment[]
+  reminders    PaymentReminder[]
 
   @@index([orderId])
   @@index([deliveryNoteId])
@@ -1528,4 +1529,26 @@ model InvoicePayment {
 
   @@index([invoiceId])
   @@map("invoice_payment")
+}
+
+// A reminder of an invoice not paid in time, as its client has it: never changed afterwards. Each next one follows the one
+// before it (docs/integrations.md, «Нагадування про оплату»).
+// CHECK constraints of migration payment_reminders, which Prisma does not model: the level, the number and the PDF.
+model PaymentReminder {
+  id        Int      @id @default(autoincrement())
+  invoiceId Int      @map("invoice_id")
+  // 1: «Zahlungserinnerung», 2: «Mahnung 1» and so on
+  level     Int      @db.SmallInt
+  // That of the invoice with the level after it
+  number    String   @unique
+  issuedOn  DateTime @map("issued_on") @db.Date
+  // ReminderContent of src/reminders/content.ts: what the PDF has, the client's name and address among it
+  content   Json
+  pdf       Bytes
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz
+
+  invoice Invoice @relation(fields: [invoiceId], references: [id], onDelete: Restrict)
+
+  @@unique([invoiceId, level])
+  @@map("payment_reminder")
 }

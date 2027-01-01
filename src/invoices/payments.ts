@@ -18,6 +18,10 @@ export interface Balance {
   overpaid: string;
 }
 
+// The last day to pay it is past, and not all of it has come. day: today, YYYY-MM-DD
+export const isOverdue = ({ state }: Pick<Balance, "state">, dueOn: Date, day: string): boolean =>
+  (state === "unpaid" || state === "partly") && dueOn.toISOString().slice(0, 10) < day;
+
 // gross: what the invoice asks for, with VAT
 export function balanceOf(gross: Decimal, payments: Decimal[]): Balance {
   const paid = payments.reduce((left, right) => left.add(right), new Prisma.Decimal(0));

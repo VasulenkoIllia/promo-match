@@ -50,6 +50,15 @@ export interface Payment extends PaymentFields {
   version: string;
 }
 
+// One given of an invoice not paid in time
+export interface ReminderHead {
+  id: number;
+  // 1: «Zahlungserinnerung», 2: «Mahnung 1» and so on
+  level: number;
+  number: string;
+  issuedOn: string;
+}
+
 export interface InvoiceHead extends Balance {
   id: number;
   kind: InvoiceKind;
@@ -68,6 +77,12 @@ export interface InvoiceHead extends Balance {
   gross: string;
   // By the day, the newest last
   payments: Payment[];
+  // The last day to pay it is past and something is left, by the server's day
+  isOverdue: boolean;
+  // The first one first
+  reminders: ReminderHead[];
+  // The level of the one that can be given now; null: none can
+  nextReminder: number | null;
 }
 
 export interface OrderInvoices {
@@ -126,12 +141,15 @@ export interface PrepaymentDraft extends CommonDraft {
   parts: Sum[];
 }
 
-export interface PrepaymentTerms {
+// deliveredOn: when the goods are expected to go out
+export interface PrepaymentTerms extends InvoiceTerms {
   percent: number;
-  // null: not known yet, and the invoice names none
-  deliveredOn: string | null;
-  paymentDays: number;
-  version: string;
+}
+
+// The reminder asked for and what is left of the invoice, both as the person sees them: refused once either is not so
+export interface ReminderSeen {
+  level: number;
+  left: string;
 }
 
 const orderUrl = (orderId: number) => `/api/orders/${orderId}`;
@@ -160,6 +178,15 @@ export const givePrepayment = (orderId: number, terms: PrepaymentTerms) =>
   call<{ invoice: InvoiceHead }>(`${orderUrl(orderId)}/prepayment-invoices`, json("POST", terms), PDF_TIMEOUT_MS, []);
 
 export const invoicePdfUrl = (invoiceId: number): string => `/api/invoices/${invoiceId}/pdf`;
+
+// Of an invoice not paid in time, «Нагадування про оплату»; answers with the invoices of the order after it
+export const previewReminder = (invoiceId: number, seen: ReminderSeen) =>
+  callForFile(`/api/invoices/${invoiceId}/reminder/preview`, json("POST", seen), PDF_TIMEOUT_MS);
+
+export const giveReminder = (invoiceId: number, seen: ReminderSeen) =>
+  call<OrderInvoices>(`/api/invoices/${invoiceId}/reminders`, json("POST", seen), PDF_TIMEOUT_MS, ["invoices"]);
+
+export const reminderPdfUrl = (reminderId: number): string => `/api/reminders/${reminderId}/pdf`;
 
 // paid: what was paid already as the person saw it when they began, so the same payment is never written twice. The three
 // answer with the invoices of the order after the change

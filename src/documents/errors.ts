@@ -22,9 +22,9 @@ export class DocumentNotFound extends Error {
 // before it; prepayment-differs, prepayment-exceeds: that one cannot be taken off what is approved now
 // (src/invoices/content.ts, DeductionFault); missing: something the document needs is not there (src/documents/parties.ts,
 // MissingParty); changed: the approval or the payments are not as the user saw them, or a document was given since; full:
-// the invoice has all the payments it may have
+// the invoice has all the payments it may have; not-overdue: it has nothing to be reminded of
 export type DocumentConflictReason = "not-approved" | "confirmed" | "not-confirmed" | "not-delivered" | "invoiced" | "prepaid"
-  | "prepayment-differs" | "prepayment-exceeds" | "missing" | "changed" | "full";
+  | "prepayment-differs" | "prepayment-exceeds" | "missing" | "changed" | "full" | "not-overdue";
 
 // The message starts with the reason: the screen has its own words for each
 export class DocumentConflict extends Error {

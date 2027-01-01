@@ -2,13 +2,14 @@ import { useCallback, useRef, useState } from "react";
 import { Link } from "react-router";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { type InvoiceHead, invoicePdfUrl, type OrderInvoices, type Payment } from "@/core/invoices-api";
-import { invoiceErrorOf, invoiceNote, PAYMENT_BADGES } from "@/core/invoices-text";
+import { invoiceBadge, invoiceErrorOf, invoiceNote } from "@/core/invoices-text";
 import { moneyText } from "@/core/orders-text";
 import { dayText, useWords } from "@/core/words";
 import { invoicePath, prepaymentPath } from "@/app/Shell";
 import type { Loaded } from "@/app/use-load";
 import { GivenCard, GivenLine } from "@/documents/GivenCard";
 import { type OpenedPayment, PaymentDialog } from "@/invoices/PaymentDialog";
+import { Reminders } from "@/invoices/Reminders";
 import type { RunChange } from "@/orders/use-order-changes";
 
 function PaymentLine({ payment, open }: { payment: Payment; open: (kind: "change" | "remove") => void }) {
@@ -103,7 +104,8 @@ interface InvoicesCardProps {
   loaded: Loaded<OrderInvoices>;
 }
 
-// The invoices of an order, each as the PDF the client has, with the payments of it, and how to make the next
+// The invoices of an order, each as the PDF the client has, with the payments and the reminders of it, and how to make the
+// next
 export function InvoicesCard({ orderId, loaded }: InvoicesCardProps) {
   const words = useWords();
   const { t } = words;
@@ -128,10 +130,11 @@ export function InvoicesCard({ orderId, loaded }: InvoicesCardProps) {
       }}
       linesOf={({ invoices }) => invoices.map((invoice) => (
         <GivenLine key={invoice.id} number={invoice.number} href={invoicePdfUrl(invoice.id)} label={t("invoices.list.open", { number: invoice.number })}
-          badge={{ id: invoice.state, label: t(`invoices.states.${invoice.state}`), ...PAYMENT_BADGES[invoice.state] }}
+          badge={invoiceBadge(words, invoice)}
           note={invoiceNote(words, invoice)}
           aside={t("invoices.list.gross", { sum: moneyText(words, invoice.gross) })}>
           <Payments invoice={invoice} run={run} />
+          <Reminders invoice={invoice} onGiven={replace} onFailed={() => void recheck()} />
         </GivenLine>
       ))}
     >

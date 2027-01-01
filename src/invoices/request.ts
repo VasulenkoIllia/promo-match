@@ -12,7 +12,7 @@ const MAX_DELIVERY_DAYS = 365;
 // A payment before it is a year mistyped too
 const FIRST_PAYMENT_DAY = "2000-01-01";
 // As the migration delivery_notes_invoices bounds them: numeric(14,2)
-const AMOUNT_PATTERN = "^\\d{1,12}(\\.\\d{1,2})?$";
+export const AMOUNT_PATTERN = "^\\d{1,12}(\\.\\d{1,2})?$";
 const MAX_NOTE_CHARS = 500;
 const ID = { type: "integer", minimum: 1, maximum: MAX_ID } as const;
 const DAY = { type: "string", pattern: DAY_PATTERN } as const;
@@ -63,29 +63,23 @@ export const prepaymentBodySchema = {
     ...invoiceBodySchema.properties,
     // null is refused by parsePrepayment, as that of paymentDays
     percent: { type: ["integer", "null"], minimum: 1, maximum: MAX_PERCENT },
-    deliveredOn: { ...DAY, type: ["string", "null"] },
   },
 };
 
-export interface PrepaymentBody extends Omit<InvoiceBody, "deliveredOn"> {
+export interface PrepaymentBody extends InvoiceBody {
   percent: number | null;
-  deliveredOn: string | null;
 }
 
 // What the user may set before an invoice of a part of the sum, or of all of it, is given
-export interface PrepaymentTerms {
+// deliveredOn: the day the goods are expected to go out, as the client's papers ask
+export interface PrepaymentTerms extends InvoiceTerms {
   // Of the sum of the order, whole percents
   percent: number;
-  // The day the goods are to come; null: not known yet, and the invoice names none
-  deliveredOn: string | null;
-  paymentDays: number;
 }
 
-export function parsePrepayment({ percent, deliveredOn, paymentDays }: PrepaymentBody, today: string): PrepaymentTerms {
+export function parsePrepayment({ percent, ...rest }: PrepaymentBody, today: string): PrepaymentTerms {
   if (percent === null) throw new DocumentInputError("percent: give a number");
-  if (deliveredOn !== null) checkDeliveryDay(deliveredOn, today);
-  if (paymentDays === null) throw new DocumentInputError("paymentDays: give a number");
-  return { percent, deliveredOn, paymentDays };
+  return { percent, ...parseInvoice(rest, today) };
 }
 
 export const invoiceParamsSchema = { type: "object", required: ["invoiceId"], properties: { invoiceId: ID } } as const;

@@ -61,7 +61,7 @@ clean_sql="begin;
   update competitor_settings set updated_by_id = null where updated_by_id is not null;
   update document_settings set updated_by_id = null where updated_by_id is not null;
   truncate search_journal, search_settings, result_grade, user_session, user_invite, user_profile,
-    invoice_payment, invoice, delivery_note, offer_item_text, offer_item_photo, order_confirmation, offer_approval, offer, client_order_quantity, client_order_item, client_order, client;
+    payment_reminder, invoice_payment, invoice, delivery_note, offer_item_text, offer_item_photo, order_confirmation, offer_approval, offer, client_order_quantity, client_order_item, client_order, client;
   delete from app_user;
   update photo set thumb_sha256 = null where thumb_sha256 is not null;
   delete from worker_lease;
@@ -76,7 +76,7 @@ say "Working database"
 sql_in "" <deploy/counts.sql | tee "$OUT_DIR/counts-working-$stamp.tsv"
 say "Left out of the copy"
 sql_in "" <<<"$left_out_sql"
-echo "users, sessions, invites, profiles, clients, orders, offers, confirmations, delivery notes, invoices, payments, grades, journal of searches, the admin's search settings: all rows (see the rows lines above)"
+echo "users, sessions, invites, profiles, clients, orders, offers, confirmations, delivery notes, invoices, payments, reminders, grades, journal of searches, the admin's search settings: all rows (see the rows lines above)"
 
 if [ "$mode" != --write ]; then
   [ -z "$(export_exists)" ] || echo "note: $EXPORT_DB exists already, --write will stop"
@@ -119,5 +119,5 @@ chmod 600 "$dump"
 is_copy_started=
 ls -l "$dump"
 shasum -a 256 "$dump"
-echo "differences from the working database (expected: vectors left out, users, clients, orders, offers, confirmations, delivery notes, invoices, payments, grades, journal and search settings 0):"
+echo "differences from the working database (expected: vectors left out, users, clients, orders, offers, confirmations, delivery notes, invoices, payments, reminders, grades, journal and search settings 0):"
 diff "$OUT_DIR/counts-working-$stamp.tsv" "$OUT_DIR/counts-export-$stamp.tsv" || true

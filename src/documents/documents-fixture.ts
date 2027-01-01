@@ -53,6 +53,12 @@ interface PaymentRow {
   updatedAt: Date;
 }
 
+interface ReminderRow extends Row {
+  invoiceId: number;
+  level: number;
+  issuedOn: Date;
+}
+
 const NOTE_DAY = "2027-01-05";
 const day = (date: Date): string => date.toISOString().slice(0, 10);
 
@@ -60,6 +66,7 @@ export function fakeDocuments({ seller = {}, managerName = "Erika Beispiel" }: {
   const state = {
     now: Date.parse("2027-01-02T10:00:00Z"), approval: null as { offerId: number; quantities: number[]; updatedAt: Date } | null,
     confirmations: [] as ConfirmationRow[], notes: [] as NoteRow[], invoices: [] as InvoiceRow[], payments: [] as PaymentRow[],
+    reminders: [] as ReminderRow[], names: { manager: managerName },
     next: { order_confirmation: 1000, delivery_note: 1000, invoice: 1000 } as Record<string, number>,
   };
   // Each write of the approval has a later time of its own, as the database has
@@ -119,7 +126,7 @@ export function fakeDocuments({ seller = {}, managerName = "Erika Beispiel" }: {
     },
     clientOrder: { count: ({ where }: { where: { id: number } }) => Promise.resolve(where.id === 12 ? 1 : 0) },
     documentSettings: { findUniqueOrThrow: () => Promise.resolve({ ...SELLER, ...seller, paymentDays: 14, prepaymentPercent: 60 }) },
-    userProfile: { findUnique: () => Promise.resolve({ name: managerName }) },
+    userProfile: { findUnique: () => Promise.resolve({ name: state.names.manager }) },
     offer: { findFirst: ({ where }: { where: { id: number } }) => Promise.resolve(OFFERS.find(({ id }) => id === where.id) ?? null) },
     offerApproval: {
       findUnique: () => Promise.resolve(state.approval && { ...state.approval, offer: OFFERS.find(({ id }) => id === state.approval?.offerId) }),
@@ -136,11 +143,19 @@ export function fakeDocuments({ seller = {}, managerName = "Erika Beispiel" }: {
     invoice: {
       ...table(state.invoices),
       count: (args: KindWhere) => Promise.resolve(invoicesOf(args).length),
+      findUnique: ({ where }: { where: { id: number } }) => {
+        const row = state.invoices.find(({ id }) => id === where.id);
+        const own = ({ invoiceId }: { invoiceId: number }) => invoiceId === where.id;
+        return Promise.resolve(row ? {
+          ...row, gross: new Prisma.Decimal(row.gross), payments: state.payments.filter(own), _count: { reminders: state.reminders.filter(own).length },
+        } : null);
+      },
       findFirst: (args: KindWhere) => {
         const row = invoicesOf(args).at(-1);
         return Promise.resolve(row ? { ...row, gross: new Prisma.Decimal(row.gross), payments: state.payments.filter(({ invoiceId }) => invoiceId === row.id) } : null);
       },
     },
+    paymentReminder: { ...table(state.reminders), findMany: () => Promise.resolve([...state.reminders]) },
     invoicePayment: {
       aggregate: ({ where }: { where: { invoiceId: number } }) => {
         const own = state.payments.filter(({ invoiceId }) => invoiceId === where.invoiceId);

@@ -12,7 +12,7 @@ export type Tx = Prisma.TransactionClient;
 
 const SETTINGS_ID = 1;
 // The PDF is drawn inside it, 50 products at the most
-const GIVE_TIMEOUT_MS = 30_000;
+export const GIVE_TIMEOUT_MS = 30_000;
 // Of one order on screen; more than anyone gives
 export const MAX_GIVEN = 100;
 

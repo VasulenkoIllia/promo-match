@@ -83,7 +83,7 @@ export type OrderSummary = OrderHead & OrderSum & {
   confirmation: string | null;
   deliveryNote: string | null;
   // The one before the delivery first, then the one after it, whichever are given
-  invoices: { number: string; kind: InvoiceKind; state: PaymentState }[];
+  invoices: { number: string; kind: InvoiceKind; state: PaymentState; isOverdue: boolean }[];
 };
 
 export interface OrdersPage {

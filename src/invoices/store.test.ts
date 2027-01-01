@@ -7,7 +7,7 @@ import { OrderNotFound } from "../orders/errors.js";
 import { createInvoicesService, type OrderInvoices } from "./store.js";
 
 const TERMS = { deliveredOn: "2027-01-04", paymentDays: 14 };
-const PART = { percent: 60, deliveredOn: null, paymentDays: 14 };
+const PART = { percent: 60, deliveredOn: "2027-01-20", paymentDays: 14 };
 const conflict = (reason: string) => expect.objectContaining({ name: "DocumentConflict", reason }) as DocumentConflict;
 
 type Options = Parameters<typeof fakeDocuments>[0] & { offerId?: number; quantities?: number[] };
@@ -119,7 +119,7 @@ describe("an invoice before the delivery", () => {
       id: 1, kind: "prepayment", number: "RE-1000", confirmationNumber: "AB-1000", deliveryNoteNumber: null, percent: 60, gross: "311.66", state: "unpaid", left: "311.66",
     });
     const [given] = state.invoices;
-    expect(given).toMatchObject({ orderId: 12, kind: "prepayment", confirmationId: 1, gross: "311.66", content: { percent: 60, deliveredOn: null } });
+    expect(given).toMatchObject({ orderId: 12, kind: "prepayment", confirmationId: 1, gross: "311.66", content: { percent: 60, deliveredOn: "2027-01-20" } });
     expect(given).not.toHaveProperty("deliveryNoteId");
     expect(Buffer.from(given?.pdf ?? []).subarray(0, 5).toString()).toBe("%PDF-");
     for (const secret of SECRETS) expect(JSON.stringify(given?.content)).not.toContain(secret);

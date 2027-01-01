@@ -43,6 +43,8 @@ import { registerOrderRoutes } from "./orders/routes.js";
 import type { OrdersService } from "./orders/store.js";
 import { registerProfileRoutes } from "./profile/routes.js";
 import type { ProfileService } from "./profile/store.js";
+import { registerReminderRoutes } from "./reminders/routes.js";
+import type { RemindersService } from "./reminders/store.js";
 import type { SearchJournal } from "./search/journal.js";
 import { registerSearchRoutes } from "./search/routes.js";
 import type { SearchService } from "./search/search.js";
@@ -115,6 +117,9 @@ export interface AppOptions {
   // The invoice of an order and its payments (/api/orders/:orderId/invoice, /api/invoices), for every signed-in role;
   // unset, the app has none
   invoices?: InvoicesService;
+  // The reminders of an invoice not paid in time (/api/invoices/:invoiceId/reminders, /api/reminders), for every signed-in
+  // role; unset, the app has none
+  reminders?: RemindersService;
   // The user's own name and photo for the documents (/api/profile); unset, the app has none
   profile?: ProfileService;
   // Our details, the defaults and the numbers of the documents (/api/admin/document-settings); unset, the app has none
@@ -240,7 +245,7 @@ export function buildApp(options: AppOptions = {}): FastifyInstance {
   const {
     auth, users, search, searchSettings, ownProducts, priceComparisons, priceCollections, grades, suppliers, supplierSettings, catalog, supplierPhotos,
     archivePhotos, imageServerPhotos, photoStoreDir, costs, competitorPrices, onlineDiscounts, competitorSettings,
-    clients, orders, offers, confirmations, deliveryNotes, invoices, profile, documentSettings,
+    clients, orders, offers, confirmations, deliveryNotes, invoices, reminders, profile, documentSettings,
   } = options;
   if (auth) {
     app.decorateRequest("user", null);
@@ -275,6 +280,7 @@ export function buildApp(options: AppOptions = {}): FastifyInstance {
       if (confirmations) registerConfirmationRoutes(signedIn, confirmations);
       if (deliveryNotes) registerDeliveryNoteRoutes(signedIn, deliveryNotes);
       if (invoices) registerInvoiceRoutes(signedIn, invoices);
+      if (reminders) registerReminderRoutes(signedIn, reminders);
       if (profile) registerProfileRoutes(signedIn, profile);
       if (supplierPhotos) registerPhotoRoutes(signedIn, supplierPhotos);
       if (archivePhotos) registerPhotoRoutes(signedIn, archivePhotos, ARCHIVE_PHOTO_PATH, "macma");

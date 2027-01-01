@@ -79,23 +79,25 @@ describe("sumOf", () => {
 describe("orderSummary", () => {
   it("names the first three products and counts them all", () => {
     const items = ["A", "B", "C", "D"].map((name) => itemRow([quantityRow(1)], { name }));
-    expect(orderSummary({ ...orderRow(items), approval: null, confirmations: [], deliveryNotes: [], invoices: [] })).toMatchObject({
+    expect(orderSummary({ ...orderRow(items), approval: null, confirmations: [], deliveryNotes: [], invoices: [] }, "2027-01-20")).toMatchObject({
       id: 12, products: ["A", "B", "C"], productsTotal: 4, sum: null, noSum: "no-price", approvedOffer: null, confirmation: null, deliveryNote: null, invoices: [],
     });
   });
 
   it("names the offer approved, the documents that hold and how each invoice is paid", () => {
     const invoices = [
-      { number: "RE-1003", kind: "prepayment" as const, gross: new Prisma.Decimal("100"), payments: [{ amount: new Prisma.Decimal("40") }] },
+      { number: "RE-1003", kind: "prepayment" as const, gross: new Prisma.Decimal("100"), dueOn: new Date("2027-01-19"), payments: [{ amount: new Prisma.Decimal("40") }] },
       // Nothing is left to pay after the whole sum was asked for before
-      { number: "RE-1004", kind: "final" as const, gross: new Prisma.Decimal("0"), payments: [] },
+      { number: "RE-1004", kind: "final" as const, gross: new Prisma.Decimal("0"), dueOn: new Date("2027-01-19"), payments: [] },
     ];
     const row = {
       ...orderRow([]), approval: { offer: { number: "AN-1001" } }, confirmations: [{ number: "AB-1002" }], deliveryNotes: [{ number: "LI-1004" }], invoices,
     };
-    expect(orderSummary(row)).toMatchObject({
+    expect(orderSummary(row, "2027-01-20")).toMatchObject({
       approvedOffer: "AN-1001", confirmation: "AB-1002", deliveryNote: "LI-1004",
-      invoices: [{ number: "RE-1003", kind: "prepayment", state: "partly" }, { number: "RE-1004", kind: "final", state: "nothing" }],
+      invoices: [{ number: "RE-1003", kind: "prepayment", state: "partly", isOverdue: true }, { number: "RE-1004", kind: "final", state: "nothing", isOverdue: false }],
     });
+    // The last day to pay it is still in time
+    expect(orderSummary(row, "2027-01-19").invoices.map(({ isOverdue }) => isOverdue)).toEqual([false, false]);
   });
 });

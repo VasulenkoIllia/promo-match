@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { ApiError } from "./api";
 import type { InvoiceHead } from "./invoices-api";
 import {
-  deliveryDays, documentDay, invoiceErrorOf, invoiceNote, isDayWithin, paymentDayRange, paymentErrorOf, typedAmount, typedPaymentDays, typedPercent,
+  deliveryDays, documentDay, invoiceBadge, invoiceErrorOf, invoiceNote, isDayWithin, paymentDayRange, paymentErrorOf, reminderErrorOf, reminderName, typedAmount, typedPaymentDays, typedPercent,
 } from "./invoices-text";
 import { wordsIn } from "./words-fixture";
 
@@ -27,6 +27,7 @@ describe("invoiceNote", () => {
   const head: InvoiceHead = {
     id: 1, kind: "delivery", number: "RE-1001", issuedOn: "2027-01-05", dueOn: "2027-01-19", confirmationNumber: "AB-1000", deliveryNoteNumber: "LI-1000", percent: null,
     prepaymentNumber: null, gross: "184.69", state: "unpaid", paid: "0.00", left: "184.69", overpaid: "0.00", payments: [],
+    isOverdue: false, reminders: [], nextReminder: null,
   };
   it("says what each kind of invoice is of", () => {
     expect(invoiceNote(words, head)).toContain("за накладною LI-1000");
@@ -36,6 +37,27 @@ describe("invoiceNote", () => {
   });
   it("names no day to pay by where nothing is left to pay", () => {
     expect(invoiceNote(words, { ...head, kind: "final", prepaymentNumber: "RE-1000", gross: "0.00", state: "nothing", left: "0.00" })).not.toContain("сплатити до");
+  });
+});
+
+describe("invoiceBadge", () => {
+  it("says overdue before how much is paid", () => {
+    expect(invoiceBadge(words, { state: "partly", isOverdue: true })).toMatchObject({ label: "Прострочено", tone: "destructive" });
+    expect(invoiceBadge(words, { state: "partly", isOverdue: false })).toMatchObject({ label: "Оплачено частково", tone: "warning" });
+  });
+});
+
+describe("reminderName", () => {
+  it("names them as the documents do", () => {
+    expect([1, 2, 3].map((level) => reminderName(words, level))).toEqual(["Zahlungserinnerung", "Mahnung 1", "Mahnung 2"]);
+  });
+});
+
+describe("reminderErrorOf", () => {
+  it("says why there is no reminder, and that someone was quicker", () => {
+    expect(reminderErrorOf(failure(409, "not-overdue: no")).message(words)).toContain("нічого не прострочено");
+    expect(reminderErrorOf(failure(409, "changed: read the invoice again")).message(words)).toContain("тим часом змінились");
+    expect(reminderErrorOf(failure(409, "missing: no-manager")).message(words)).toContain("Моєму акаунті");
   });
 });
 

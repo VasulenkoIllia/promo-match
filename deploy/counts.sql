@@ -42,6 +42,7 @@ select line from (
     ('delivery_note', (select count(*) from delivery_note)),
     ('invoice', (select count(*) from invoice)),
     ('invoice_payment', (select count(*) from invoice_payment)),
+    ('payment_reminder', (select count(*) from payment_reminder)),
     ('result_grade', (select count(*) from result_grade)),
     ('search_journal', (select count(*) from search_journal)),
     ('search_settings', (select count(*) from search_settings)),

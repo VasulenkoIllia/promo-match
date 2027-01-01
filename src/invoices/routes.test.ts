@@ -11,7 +11,7 @@ const HEAD = { id: 5, number: "RE-1000" } as InvoiceHead;
 const VERSION = "2027-01-02T10:00:00.000Z";
 const TERMS = { deliveredOn: today(), paymentDays: 14 };
 const BODY = { ...TERMS, version: VERSION };
-const PART = { percent: 60, deliveredOn: null, paymentDays: 14 };
+const PART = { percent: 60, deliveredOn: today(), paymentDays: 14 };
 const PAYMENT = { amount: "100.50", paidOn: today(), note: null };
 
 let app: ReturnType<typeof buildApp> | undefined;
@@ -74,7 +74,7 @@ describe("the invoices API", () => {
   it("refuses a part it cannot take", async () => {
     const { calls, send } = start();
     for (const change of [
-      { percent: 0 }, { percent: 101 }, { percent: 33.3 }, { percent: null }, { percent: undefined }, { paymentDays: null }, { deliveredOn: "" }, { deliveredOn: undefined },
+      { percent: 0 }, { percent: 101 }, { percent: 33.3 }, { percent: null }, { percent: undefined }, { paymentDays: null }, { deliveredOn: "" }, { deliveredOn: null }, { deliveredOn: undefined },
       { deliveredOn: dayAfter(today(), 400) }, { version: undefined }, { gross: "1" },
     ]) expect([change, (await send("POST", "/api/orders/12/prepayment-invoices", { ...PART, version: VERSION, ...change })).statusCode]).toEqual([change, 400]);
     expect(calls).toEqual([]);

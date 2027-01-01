@@ -34,6 +34,7 @@ import { PriceCollections } from "./price-comparisons/collection.js";
 import { createPriceComparisonsService } from "./price-comparisons/store.js";
 import { createOrdersService } from "./orders/store.js";
 import { createProfileService } from "./profile/store.js";
+import { createRemindersService } from "./reminders/store.js";
 import { createSearchJournal } from "./search/journal.js";
 import { journalWriter, pruneSearchJournal, scheduleJournalPrune } from "./search/journal-store.js";
 import { FeatureChecker } from "./search/feature-check.js";
@@ -170,6 +171,7 @@ export async function startServer(): Promise<void> {
     confirmations: createConfirmationsService(prisma),
     deliveryNotes: createDeliveryNotesService(prisma),
     invoices: createInvoicesService(prisma),
+    reminders: createRemindersService(prisma),
     profile: createProfileService(prisma),
     documentSettings: createDocumentSettingsService(prisma),
     supplierPhotos,

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { Prisma } from "../generated/prisma/client.js";
-import { balanceOf } from "./payments.js";
+import { balanceOf, isOverdue } from "./payments.js";
 
 const balance = (gross: string, ...payments: string[]) => balanceOf(new Prisma.Decimal(gross), payments.map((amount) => new Prisma.Decimal(amount)));
 
@@ -24,5 +24,13 @@ describe("balanceOf", () => {
   it("has nothing left to pay of an invoice for nothing", () => {
     expect(balance("0.00")).toEqual({ state: "nothing", paid: "0.00", left: "0.00", overpaid: "0.00" });
     expect(balance("0.00", "5").state).toBe("overpaid");
+  });
+});
+
+describe("isOverdue", () => {
+  const dueOn = new Date("2027-01-15");
+  it("is so from the day after the last one to pay, while something is left", () => {
+    expect([isOverdue({ state: "unpaid" }, dueOn, "2027-01-15"), isOverdue({ state: "unpaid" }, dueOn, "2027-01-16"), isOverdue({ state: "partly" }, dueOn, "2027-02-01")]).toEqual([false, true, true]);
+    for (const state of ["nothing", "paid", "overpaid"] as const) expect(isOverdue({ state }, dueOn, "2027-02-01")).toBe(false);
   });
 });

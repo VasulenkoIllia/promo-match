@@ -40,7 +40,7 @@ function renderNamed({ number, issuedOn, content }: InvoicePaper<InvoiceContent 
     drawHead(doc, {
       seller, client, portrait: null,
       details: [
-        ["Rechnungs-Nr.", number ?? "Entwurf"], ["Rechnungsdatum", dayText(issuedOn)], ["Lieferdatum", deliveredOn && dayText(deliveredOn)],
+        ["Rechnungs-Nr.", number ?? "Entwurf"], ["Rechnungsdatum", dayText(issuedOn)], ["Lieferdatum", dayText(deliveredOn)],
         ["Ihre Kundennummer", clientNumber], ["Ihr Ansprechpartner", manager],
       ],
     });

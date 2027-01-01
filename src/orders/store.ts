@@ -2,6 +2,7 @@
 // change answers with the order as it is after it, its sums computed anew (src/orders/card.ts).
 import { escapeLike } from "../catalog/request.js";
 import { CLIENT_SELECT, clientHasWord } from "../clients/store.js";
+import { today } from "../documents/days.js";
 import { readPriceDefaults } from "../documents/settings.js";
 import type { Prisma, PrismaClient } from "../generated/prisma/client.js";
 import { prismaCode } from "../own-products/store.js";
@@ -72,7 +73,7 @@ const SUMMARY_SELECT = {
   ...SELECT, approval: { select: { offer: { select: { number: true } } } },
   confirmations: { orderBy: { id: "desc" }, take: 1, select: { number: true } },
   deliveryNotes: { orderBy: { id: "desc" }, take: 1, select: { number: true } },
-  invoices: { orderBy: { id: "asc" }, take: MAX_INVOICES, select: { number: true, kind: true, gross: true, payments: { select: { amount: true } } } },
+  invoices: { orderBy: { id: "asc" }, take: MAX_INVOICES, select: { number: true, kind: true, gross: true, dueOn: true, payments: { select: { amount: true } } } },
 } as const satisfies Prisma.ClientOrderSelect;
 
 function whereOf({ words, status }: OrdersQuery): Prisma.ClientOrderWhereInput {
@@ -207,7 +208,7 @@ export function createOrdersService(db: PrismaClient): OrdersService {
           where, select: SUMMARY_SELECT, orderBy: { id: "desc" }, skip: (query.page - 1) * ORDERS_PAGE_SIZE, take: ORDERS_PAGE_SIZE,
         }),
       ]);
-      return { total, page: query.page, pageSize: ORDERS_PAGE_SIZE, items: rows.map(orderSummary) };
+      return { total, page: query.page, pageSize: ORDERS_PAGE_SIZE, items: rows.map((row) => orderSummary(row, today())) };
     },
 
     create: (clientId) => db.$transaction(async (tx) => {

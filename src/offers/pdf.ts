@@ -9,7 +9,10 @@ import type { OfferContent, OfferPrice, OfferProduct } from "./content.js";
 
 // As the client's samples have them, until the texts of step 8
 const INTRO = "vielen Dank für Ihre Anfrage und Ihr Interesse an unseren Produkten. Gerne unterbreiten wir Ihnen folgendes freibleibendes Angebot:";
-const CLOSING = ["Für Rückfragen oder Änderungswünsche stehen wir Ihnen gerne zur Verfügung.", "Wir freuen uns auf Ihren Auftrag."];
+const closingLines = (validUntil: string): string[] => [
+  `Dieses Angebot ist bis einschließlich ${dayText(validUntil)} gültig.`, "",
+  "Für Rückfragen oder Änderungswünsche stehen wir Ihnen gerne zur Verfügung.", "Wir freuen uns auf Ihren Auftrag.",
+];
 
 const LINK = "#0b57b0";
 const MAIN_PHOTO = 150;
@@ -134,7 +137,7 @@ function drawProduct(doc: Doc, product: OfferProduct, index: number, photos: Buf
   doc.y += PRODUCT_GAP;
 }
 
-function drawEnd(doc: Doc, { sum, vatPercent, manager }: OfferContent): void {
+function drawEnd(doc: Doc, { sum, vatPercent, manager }: OfferContent, validUntil: string): void {
   if (sum) drawSum(doc, sum, vatPercent, COLUMN.gross);
   else {
     // The rate stands beside the sum, and without one it would be nowhere
@@ -142,7 +145,7 @@ function drawEnd(doc: Doc, { sum, vatPercent, manager }: OfferContent): void {
     write(font(doc, TEXT, SIZE.text), `Bruttopreise inkl. ${percentText(vatPercent)} Umsatzsteuer.`, LEFT, doc.y, { width: WIDTH });
     doc.y += PRODUCT_GAP;
   }
-  drawClosing(doc, CLOSING, manager);
+  drawClosing(doc, closingLines(validUntil), manager);
 }
 
 export function renderOffer({ number, issuedOn, validUntil, content, portrait, pictures }: OfferPaper): Promise<Buffer> {
@@ -158,6 +161,6 @@ export function renderOffer({ number, issuedOn, validUntil, content, portrait, p
     });
     drawOpening(doc, title, client, INTRO);
     products.forEach((product, index) => drawProduct(doc, product, index, pictures[index] ?? [], client.kind === "person"));
-    drawEnd(doc, content);
+    drawEnd(doc, content, validUntil);
   });
 }

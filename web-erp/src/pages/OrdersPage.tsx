@@ -11,6 +11,7 @@ import type { DataTableColumn } from "@/lib/data-table-core";
 import { ACTION_ICONS } from "@/lib/icons";
 import { wordsOf } from "@/core/catalog-query";
 import { clientName } from "@/core/clients-form";
+import { invoiceBadge } from "@/core/invoices-text";
 import { ORDER_STATUSES, type OrdersQuery, type OrderStatus, type OrderSummary } from "@/core/orders-api";
 import { MAX_ORDER_SEARCH_CHARS, MAX_ORDER_SEARCH_WORDS, ordersParamsOf, ordersQueryOf } from "@/core/orders-form";
 import { moneyText, orderErrorOf, STATUS_TONES } from "@/core/orders-text";
@@ -63,7 +64,7 @@ function useColumns(): DataTableColumn<OrderSummary>[] {
             {[approvedOffer === null ? "" : t("orders.approvedOffer", { number: approvedOffer }),
               confirmation === null ? "" : t("orders.confirmation", { number: confirmation }),
               deliveryNote === null ? "" : t("orders.deliveryNote", { number: deliveryNote }),
-              ...invoices.map(({ number, kind, state }) => t(`orders.invoices.${kind}`, { number, state: t(`invoices.states.${state}`) }))].filter(Boolean).join("\n")}
+              ...invoices.map(({ number, kind, state, isOverdue }) => t(`orders.invoices.${kind}`, { number, state: invoiceBadge(words, { state, isOverdue }).label }))].filter(Boolean).join("\n")}
           </span>
         ),
       },
