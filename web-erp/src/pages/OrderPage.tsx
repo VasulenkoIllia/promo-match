@@ -19,7 +19,7 @@ import { useWords } from "@/core/words";
 import { changeOrder, fetchConfirmations, fetchDeliveryNotes, fetchInvoices, fetchOffers, fetchOrder } from "@/app/api";
 import { ErrorNote } from "@/app/ErrorNote";
 import { usePageHeading } from "@/app/page-heading";
-import { confirmationPath, deliveryNotePath, invoicePath, offerPath, PATHS } from "@/app/Shell";
+import { confirmationPath, deliveryNotePath, offerPath, PATHS } from "@/app/Shell";
 import { type Loaded, useLoad } from "@/app/use-load";
 import { ConfirmationsCard } from "@/confirmations/ConfirmationsCard";
 import { OfferApproval } from "@/confirmations/OfferApproval";
@@ -140,9 +140,7 @@ function OrderDocuments({ orderId, confirmed }: { orderId: number; confirmed: Lo
       <DeliveryNotesCard loaded={deliveryNotes}>
         <Link to={deliveryNotePath(orderId)} className={buttonVariants({ variant: "outline" })}>{t("deliveryNotes.list.prepare")}</Link>
       </DeliveryNotesCard>
-      <InvoicesCard loaded={invoices}>
-        <Link to={invoicePath(orderId)} className={buttonVariants({ variant: "outline" })}>{t("invoices.list.prepare")}</Link>
-      </InvoicesCard>
+      <InvoicesCard orderId={orderId} loaded={invoices} />
     </section>
   );
 }

@@ -3,15 +3,20 @@
 import { createConfirmationsService } from "../confirmations/store.js";
 import type { DeliveryTerms } from "../confirmations/request.js";
 import { Prisma, type PrismaClient } from "../generated/prisma/client.js";
+import type { InvoiceKind } from "../generated/prisma/enums.js";
 import { CLIENT, contentOf, orderRow, quantity, SELLER } from "../offers/offer-fixture.js";
 
 const net = (price: string) => ({ markupPercent: null, netPrice: new Prisma.Decimal(price) });
 export const NO_TERMS: DeliveryTerms = { deliveryTime: null, deliveryAddress: null, comment: null };
-// 1 offers a product for 100 pieces or 250, 2 for 250 alone at another price, 3 is made out to a person with no address
+// 1 offers a product for 100 pieces or 250, 2 for 250 alone at another price, 3 is made out to a person with no address, 4 to
+// another client, 5 with another VAT, 6 costs a cent
 const OFFERS = [
   { id: 1, number: "AN-1000", content: contentOf(orderRow([quantity(5, 100, net("2")), quantity(6, 250, net("1.8"))])) },
   { id: 2, number: "AN-1001", content: contentOf(orderRow([quantity(6, 250, net("1.7"))])) },
   { id: 3, number: "AN-1002", content: contentOf(orderRow([quantity(5, 100, net("2"))], { ...CLIENT, kind: "person", companyName: null, street: null })) },
+  { id: 4, number: "AN-1003", content: contentOf(orderRow([quantity(5, 250, net("2"))], { ...CLIENT, number: "1001", companyName: "Andere GmbH" })) },
+  { id: 5, number: "AN-1004", content: contentOf({ ...orderRow([quantity(5, 250, net("2"))]), vatPercent: new Prisma.Decimal("7") }) },
+  { id: 6, number: "AN-1005", content: contentOf(orderRow([quantity(5, 1, net("0.01"))])) },
 ];
 
 interface Row {
@@ -30,7 +35,10 @@ interface NoteRow extends Row {
 }
 
 interface InvoiceRow extends Row {
-  deliveryNoteId: number;
+  kind: InvoiceKind;
+  // One of the two
+  deliveryNoteId?: number;
+  confirmationId?: number;
   issuedOn: Date;
   dueOn: Date;
   gross: string;
@@ -78,10 +86,12 @@ export function fakeDocuments({ seller = {}, managerName = "Erika Beispiel" }: {
       return { id: row.id, number: row.number, issuedOn: NOTE_DAY, confirmationNumber: confirmation.number, ...orderedOf(confirmation) };
     }).reverse()],
     ["FROM invoice i", () => state.invoices.map((row) => {
-      const note = noteOf(row.deliveryNoteId);
+      const note = row.deliveryNoteId === undefined ? null : noteOf(row.deliveryNoteId);
+      const confirmation = confirmationOf(row.confirmationId ?? note?.confirmationId ?? 0);
       return {
-        id: row.id, number: row.number, issuedOn: day(row.issuedOn), dueOn: day(row.dueOn), gross: row.gross, deliveryNoteNumber: note.number,
-        ...orderedOf(confirmationOf(note.confirmationId)),
+        id: row.id, kind: row.kind, number: row.number, issuedOn: day(row.issuedOn), dueOn: day(row.dueOn), gross: row.gross,
+        confirmationNumber: row.content.confirmationNumber ?? confirmation.number, deliveryNoteNumber: note?.number ?? null, percent: row.content.percent ?? null,
+        prepaymentNumber: (row.content.prepayment as { number: string } | null | undefined)?.number ?? null, ...orderedOf(confirmation),
       };
     }).reverse()],
     ["FROM invoice WHERE", (id) => (state.invoices.some((row) => row.id === id) ? [{ orderId: 12 }] : [])],
@@ -96,6 +106,9 @@ export function fakeDocuments({ seller = {}, managerName = "Erika Beispiel" }: {
       return Promise.resolve({ id });
     },
   });
+  type KindWhere = { where: { kind?: InvoiceKind | { not: InvoiceKind } } };
+  const invoicesOf = ({ where: { kind } }: KindWhere) => state.invoices.filter((row) =>
+    kind === undefined || (typeof kind === "string" ? row.kind === kind : row.kind !== kind.not));
   const db = {
     $transaction: (work: (tx: unknown) => Promise<unknown>) => work(db),
     $queryRaw: (strings: TemplateStringsArray, id: number) => {
@@ -105,7 +118,7 @@ export function fakeDocuments({ seller = {}, managerName = "Erika Beispiel" }: {
       return Promise.resolve(query[1](id));
     },
     clientOrder: { count: ({ where }: { where: { id: number } }) => Promise.resolve(where.id === 12 ? 1 : 0) },
-    documentSettings: { findUniqueOrThrow: () => Promise.resolve({ ...SELLER, ...seller, paymentDays: 14 }) },
+    documentSettings: { findUniqueOrThrow: () => Promise.resolve({ ...SELLER, ...seller, paymentDays: 14, prepaymentPercent: 60 }) },
     userProfile: { findUnique: () => Promise.resolve({ name: managerName }) },
     offer: { findFirst: ({ where }: { where: { id: number } }) => Promise.resolve(OFFERS.find(({ id }) => id === where.id) ?? null) },
     offerApproval: {
@@ -119,7 +132,15 @@ export function fakeDocuments({ seller = {}, managerName = "Erika Beispiel" }: {
         return Promise.resolve({ orderId: 12 });
       },
     },
-    orderConfirmation: table(state.confirmations), deliveryNote: table(state.notes), invoice: table(state.invoices),
+    orderConfirmation: table(state.confirmations), deliveryNote: table(state.notes),
+    invoice: {
+      ...table(state.invoices),
+      count: (args: KindWhere) => Promise.resolve(invoicesOf(args).length),
+      findFirst: (args: KindWhere) => {
+        const row = invoicesOf(args).at(-1);
+        return Promise.resolve(row ? { ...row, gross: new Prisma.Decimal(row.gross), payments: state.payments.filter(({ invoiceId }) => invoiceId === row.id) } : null);
+      },
+    },
     invoicePayment: {
       aggregate: ({ where }: { where: { invoiceId: number } }) => {
         const own = state.payments.filter(({ invoiceId }) => invoiceId === where.invoiceId);

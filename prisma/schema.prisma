@@ -1429,6 +1429,8 @@ model OrderConfirmation {
   order         ClientOrder    @relation(fields: [orderId], references: [id], onDelete: Restrict)
   offer         Offer          @relation(fields: [offerId], references: [id], onDelete: Restrict)
   deliveryNotes DeliveryNote[]
+  // Those before the delivery alone
+  prepayments   Invoice[]
 
   @@index([orderId])
   @@index([offerId])
@@ -1462,33 +1464,49 @@ model DeliveryNote {
   @@map("delivery_note")
 }
 
-// An invoice after the delivery («Rechnung», stage 10, step 5, docs/integrations.md, «Рахунки й оплати»): never changed,
-// never deleted, and for now never cancelled or replaced (owner's decision 2027-01-01), so the app gives an order one.
-// CHECK constraints of migration delivery_notes_invoices, which Prisma does not model: the number, the day it is due, the
-// sum and the size of the PDF.
+// What an invoice is for (stage 10, step 6; owner's decisions 2027-01-01). delivery: all that was delivered; prepayment: a
+// part of the sum or all of it, before the delivery; final: all that was delivered, less the prepayment asked for
+enum InvoiceKind {
+  delivery
+  prepayment
+  final
+
+  @@map("invoice_kind")
+}
+
+// An invoice of an order (stage 10, steps 5 and 6, docs/integrations.md, «Рахунки й оплати»): never changed, never deleted,
+// and for now never cancelled or replaced (owner's decision 2027-01-01), so the app gives an order one before the delivery
+// and one after it at the most. CHECK constraints of migrations delivery_notes_invoices and prepayment_invoices, which
+// Prisma does not model: the number, the day it is due, the sum, the size of the PDF, and what each kind is made of.
 model Invoice {
-  id             Int      @id @default(autoincrement())
-  orderId        Int      @map("order_id")
-  deliveryNoteId Int      @map("delivery_note_id")
+  id             Int         @id @default(autoincrement())
+  orderId        Int         @map("order_id")
+  kind           InvoiceKind @default(delivery)
+  // What it is made of: a prepayment of a confirmation, the others of a delivery note; null: of the other one
+  deliveryNoteId Int?        @map("delivery_note_id")
+  confirmationId Int?        @map("confirmation_id")
   // From numbering, in the transaction that writes this row; every kind of invoice takes the one series
-  number         String   @unique
-  issuedOn       DateTime @map("issued_on") @db.Date
+  number         String      @unique
+  issuedOn       DateTime    @map("issued_on") @db.Date
   // The last day to pay it
-  dueOn          DateTime @map("due_on") @db.Date
-  // What the client is to pay, with VAT: that of the content, for the payments to be counted against
-  gross          Decimal  @db.Decimal(14, 2)
-  // InvoiceContent of src/invoices/content.ts: every text and price the PDF has, the client's name and address among
-  // them. Never a cost, a markup or a purchase price.
+  dueOn          DateTime    @map("due_on") @db.Date
+  // What the client is to pay of this one, with VAT, for the payments to be counted against: of a final one what is left
+  // after the prepayment, which may be nothing
+  gross          Decimal     @db.Decimal(14, 2)
+  // InvoiceContent or PrepaymentContent of src/invoices/content.ts: every text and price the PDF has, the client's name and
+  // address among them. Never a cost, a markup or a purchase price.
   content        Json
   pdf            Bytes
-  createdAt      DateTime @default(now()) @map("created_at") @db.Timestamptz
+  createdAt      DateTime    @default(now()) @map("created_at") @db.Timestamptz
 
-  order        ClientOrder      @relation(fields: [orderId], references: [id], onDelete: Restrict)
-  deliveryNote DeliveryNote     @relation(fields: [deliveryNoteId], references: [id], onDelete: Restrict)
+  order        ClientOrder        @relation(fields: [orderId], references: [id], onDelete: Restrict)
+  deliveryNote DeliveryNote?      @relation(fields: [deliveryNoteId], references: [id], onDelete: Restrict)
+  confirmation OrderConfirmation? @relation(fields: [confirmationId], references: [id], onDelete: Restrict)
   payments     InvoicePayment[]
 
   @@index([orderId])
   @@index([deliveryNoteId])
+  @@index([confirmationId])
   @@map("invoice")
 }
 

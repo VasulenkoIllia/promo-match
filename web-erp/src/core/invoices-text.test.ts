@@ -1,6 +1,9 @@
 import { describe, expect, it } from "vitest";
 import { ApiError } from "./api";
-import { deliveryDays, documentDay, invoiceErrorOf, isDayWithin, paymentDayRange, paymentErrorOf, typedAmount, typedPaymentDays } from "./invoices-text";
+import type { InvoiceHead } from "./invoices-api";
+import {
+  deliveryDays, documentDay, invoiceErrorOf, invoiceNote, isDayWithin, paymentDayRange, paymentErrorOf, typedAmount, typedPaymentDays, typedPercent,
+} from "./invoices-text";
 import { wordsIn } from "./words-fixture";
 
 const words = await wordsIn("uk");
@@ -10,6 +13,29 @@ describe("typedPaymentDays", () => {
   it("takes whole days up to a year, nothing among the wrong ones", () => {
     expect(["0", " 14 ", "365"].map(typedPaymentDays)).toEqual([0, 14, 365]);
     expect(["", "366", "-1", "7,5", "тиждень"].map(typedPaymentDays)).toEqual([null, null, null, null, null]);
+  });
+});
+
+describe("typedPercent", () => {
+  it("takes a whole percent up to all of the sum, never none of it", () => {
+    expect(["1", " 60 ", "100"].map(typedPercent)).toEqual([1, 60, 100]);
+    expect(["", "0", "101", "33,3", "-5"].map(typedPercent)).toEqual([null, null, null, null, null]);
+  });
+});
+
+describe("invoiceNote", () => {
+  const head: InvoiceHead = {
+    id: 1, kind: "delivery", number: "RE-1001", issuedOn: "2027-01-05", dueOn: "2027-01-19", confirmationNumber: "AB-1000", deliveryNoteNumber: "LI-1000", percent: null,
+    prepaymentNumber: null, gross: "184.69", state: "unpaid", paid: "0.00", left: "184.69", overpaid: "0.00", payments: [],
+  };
+  it("says what each kind of invoice is of", () => {
+    expect(invoiceNote(words, head)).toContain("за накладною LI-1000");
+    const part = invoiceNote(words, { ...head, kind: "prepayment", deliveryNoteNumber: null, percent: 60 });
+    for (const each of ["60 %", "за підтвердженням AB-1000", "сплатити до"]) expect(part).toContain(each);
+    expect(invoiceNote(words, { ...head, kind: "final", prepaymentNumber: "RE-1000" })).toMatch(/підсумковий.*RE-1000 враховано, сплатити до/);
+  });
+  it("names no day to pay by where nothing is left to pay", () => {
+    expect(invoiceNote(words, { ...head, kind: "final", prepaymentNumber: "RE-1000", gross: "0.00", state: "nothing", left: "0.00" })).not.toContain("сплатити до");
   });
 });
 
@@ -38,11 +64,15 @@ describe("documentDay", () => {
 
 describe("invoiceErrorOf", () => {
   it("has words for each reason, without the server's own line", () => {
-    for (const reason of ["not-approved: x", "not-delivered: x", "invoiced: RE-1", "missing: no-iban", "changed: read again"]) {
+    for (const reason of [
+      "not-approved: x", "not-confirmed: x", "not-delivered: x", "invoiced: RE-1", "prepaid: RE-1", "prepayment-differs: x", "prepayment-exceeds: x", "missing: no-iban",
+      "changed: read again",
+    ]) {
       expect(invoiceErrorOf(failure(409, reason)).detail).toBeNull();
     }
     expect(invoiceErrorOf(failure(409, "invoiced: RE-1")).message(words)).toContain("вже видано");
     expect(invoiceErrorOf(failure(400, "paymentDays: 0 to 365")).message(words)).toContain("365");
+    expect(invoiceErrorOf(failure(400, "percent: it comes to nothing")).message(words)).toContain("від 1 до 100");
     expect(invoiceErrorOf(failure(400, "body must be object")).detail).toBe("body must be object");
   });
 });

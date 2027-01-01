@@ -33,7 +33,11 @@
     "approvedOffer": "Затверджено {{number}}",
     "confirmation": "Підтверджено {{number}}",
     "deliveryNote": "Накладна {{number}}",
-    "invoice": "Рахунок {{number}}: {{state}}",
+    "invoices": {
+      "delivery": "Рахунок {{number}}: {{state}}",
+      "prepayment": "Передоплата {{number}}: {{state}}",
+      "final": "Підсумковий {{number}}: {{state}}"
+    },
     "loading": "Відкриваю замовлення...",
     "gone": "Такого замовлення немає",
     "toList": "До всіх замовлень",

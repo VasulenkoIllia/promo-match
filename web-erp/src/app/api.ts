@@ -47,7 +47,8 @@ import {
 } from "@/core/delivery-notes-api";
 import {
   addPayment as addPaymentCall, changePayment as changePaymentCall, fetchInvoiceDraft as fetchInvoiceDraftCall, fetchInvoices as fetchInvoicesCall,
-  giveInvoice as giveInvoiceCall, type InvoiceTerms, type Payment, type PaymentFields, previewInvoice as previewInvoiceCall, removePayment as removePaymentCall,
+  fetchPrepaymentDraft as fetchPrepaymentDraftCall, giveInvoice as giveInvoiceCall, givePrepayment as givePrepaymentCall, type InvoiceTerms, type Payment, type PaymentFields,
+  type PrepaymentTerms, previewInvoice as previewInvoiceCall, previewPrepayment as previewPrepaymentCall, removePayment as removePaymentCall,
 } from "@/core/invoices-api";
 import {
   type DocumentSettingsChange, fetchDocumentSettings as fetchDocumentSettingsCall, saveDocumentSettings as saveDocumentSettingsCall,
@@ -293,6 +294,9 @@ export const fetchInvoices = (orderId: number, signal: AbortSignal) => guarded((
 export const fetchInvoiceDraft = (orderId: number, signal: AbortSignal) => guarded(() => fetchInvoiceDraftCall(orderId, signal));
 export const previewInvoice = (orderId: number, terms: InvoiceTerms) => guarded(() => previewInvoiceCall(orderId, terms));
 export const giveInvoice = (orderId: number, terms: InvoiceTerms) => guarded(() => giveInvoiceCall(orderId, terms));
+export const fetchPrepaymentDraft = (orderId: number, signal: AbortSignal) => guarded(() => fetchPrepaymentDraftCall(orderId, signal));
+export const previewPrepayment = (orderId: number, terms: PrepaymentTerms) => guarded(() => previewPrepaymentCall(orderId, terms));
+export const givePrepayment = (orderId: number, terms: PrepaymentTerms) => guarded(() => givePrepaymentCall(orderId, terms));
 export const addPayment = (invoiceId: number, payment: PaymentFields, paid: string) => guarded(() => addPaymentCall(invoiceId, payment, paid));
 export const changePayment = (invoiceId: number, seen: Payment, payment: PaymentFields) => guarded(() => changePaymentCall(invoiceId, seen, payment));
 export const removePayment = (invoiceId: number, seen: Payment) => guarded(() => removePaymentCall(invoiceId, seen));

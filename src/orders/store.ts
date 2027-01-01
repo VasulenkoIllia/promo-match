@@ -18,6 +18,8 @@ export const ORDERS_PAGE_SIZE = 50;
 // More would not be read on a screen or in an offer
 export const MAX_ITEMS = 50;
 const UNIQUE_VIOLATION = "P2002";
+// One before the delivery and one after it (src/invoices/store.ts)
+const MAX_INVOICES = 2;
 
 export interface OrdersPage {
   total: number;
@@ -70,7 +72,7 @@ const SUMMARY_SELECT = {
   ...SELECT, approval: { select: { offer: { select: { number: true } } } },
   confirmations: { orderBy: { id: "desc" }, take: 1, select: { number: true } },
   deliveryNotes: { orderBy: { id: "desc" }, take: 1, select: { number: true } },
-  invoices: { orderBy: { id: "desc" }, take: 1, select: { number: true, gross: true, payments: { select: { amount: true } } } },
+  invoices: { orderBy: { id: "asc" }, take: MAX_INVOICES, select: { number: true, kind: true, gross: true, payments: { select: { amount: true } } } },
 } as const satisfies Prisma.ClientOrderSelect;
 
 function whereOf({ words, status }: OrdersQuery): Prisma.ClientOrderWhereInput {

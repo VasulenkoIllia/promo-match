@@ -99,6 +99,13 @@ export function drawPricedProducts(doc: Doc, products: PricedProduct[]): void {
   });
 }
 
+// One row for a part of the sum, which is of no number of pieces
+export function drawLumpSum(doc: Doc, title: string, amount: string): void {
+  drawTable(doc, [{ title, features: null, printNote: null, quantity: 1 }], {
+    columns: columnsWith([QUANTITY, ...PRICES]), texts: () => ["pauschal", moneyText(amount), moneyText(amount)], discountOf: () => null,
+  });
+}
+
 export function drawListedProducts(doc: Doc, products: ListedProduct[]): void {
   drawTable(doc, products, { columns: columnsWith([QUANTITY]), texts: ({ quantity }) => [piecesText(quantity)], discountOf: () => null });
 }

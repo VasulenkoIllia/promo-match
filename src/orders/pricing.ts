@@ -95,3 +95,14 @@ export function orderSums(totals: Decimal[], { isPerson, vatPercent }: PricingTe
   const net = cents(sum.div(withPercent(new Decimal(1), vatPercent)));
   return { net, vat: sum.sub(net), gross: sum };
 }
+
+// What a client is asked for before the delivery: percent of the sum the order is priced by, the net one of an organisation
+// and the one with VAT of a person, rounded to a cent, and the rest of it counted as of any other sum
+export function prepaymentSums({ net, gross }: OrderSums, percent: number, terms: PricingTerms): OrderSums {
+  return orderSums([cents(share(terms.isPerson ? gross : net, new Decimal(percent)))], terms);
+}
+
+// What is left after it: each sum by itself, so the two invoices come to the whole to a cent, in the net and in the VAT too
+export function sumsLeft(whole: OrderSums, asked: OrderSums): OrderSums {
+  return { net: whole.net.sub(asked.net), vat: whole.vat.sub(asked.vat), gross: whole.gross.sub(asked.gross) };
+}

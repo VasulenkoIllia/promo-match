@@ -18,10 +18,13 @@ export class DocumentNotFound extends Error {
 
 // Why an order gives no document after its offer as it is. not-approved: no offer of the order is approved; confirmed: a
 // confirmation is given, so the approval may only be replaced; not-confirmed: no confirmation of what is approved is given;
-// not-delivered: no delivery note of it; invoiced: the order has its invoice; missing: something the document needs is not
-// there (src/documents/parties.ts, MissingParty); changed: the approval or the payments are not as the user saw them, or a
-// document was given since; full: the invoice has all the payments it may have
-export type DocumentConflictReason = "not-approved" | "confirmed" | "not-confirmed" | "not-delivered" | "invoiced" | "missing" | "changed" | "full";
+// not-delivered: no delivery note of it; invoiced: the order has its invoice after the delivery; prepaid: it has the one
+// before it; prepayment-differs, prepayment-exceeds: that one cannot be taken off what is approved now
+// (src/invoices/content.ts, DeductionFault); missing: something the document needs is not there (src/documents/parties.ts,
+// MissingParty); changed: the approval or the payments are not as the user saw them, or a document was given since; full:
+// the invoice has all the payments it may have
+export type DocumentConflictReason = "not-approved" | "confirmed" | "not-confirmed" | "not-delivered" | "invoiced" | "prepaid"
+  | "prepayment-differs" | "prepayment-exceeds" | "missing" | "changed" | "full";
 
 // The message starts with the reason: the screen has its own words for each
 export class DocumentConflict extends Error {

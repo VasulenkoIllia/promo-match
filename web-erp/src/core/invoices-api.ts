@@ -1,5 +1,5 @@
-// The invoice of an order and its payments, stage 10 (src/invoices/routes.ts, docs/integrations.md, «Рахунки й оплати»):
-// the shapes copied from src/invoices/store.ts, payments.ts and content.ts rather than imported. Money is text both ways,
+// The invoices of an order and their payments, stage 10 (src/invoices/routes.ts, docs/integrations.md, «Рахунки й оплати»):
+// the shapes copied from src/invoices/store.ts, prepayment.ts, making.ts and payments.ts rather than imported. Money is text both ways,
 // and every sum is the server's.
 import { call, callForFile, JSON_HEADERS } from "./api";
 import type { ConfirmedProduct } from "./confirmations-api";
@@ -9,11 +9,32 @@ const TIMEOUT_MS = 20_000;
 const PDF_TIMEOUT_MS = 60_000;
 // The API's bounds
 export const MAX_PAYMENT_DAYS = 365;
+// The whole sum, before the delivery
+export const MAX_PREPAYMENT_PERCENT = 100;
 export const MAX_DELIVERY_DAYS = 365;
 export const FIRST_PAYMENT_DAY = "2000-01-01";
 export const MAX_PAYMENT_NOTE_CHARS = 500;
 
-export type PaymentState = "unpaid" | "partly" | "paid" | "overpaid";
+// nothing: it asks for nothing, as a final one after the whole sum was asked for before
+export type PaymentState = "nothing" | "unpaid" | "partly" | "paid" | "overpaid";
+
+// delivery: after the delivery, of all of it; prepayment: before it, of a part or of the whole; final: after it, of what the
+// prepayment left
+export type InvoiceKind = "delivery" | "prepayment" | "final";
+
+interface Sum {
+  net: string;
+  vat: string;
+  gross: string;
+}
+
+interface Balance {
+  state: PaymentState;
+  paid: string;
+  // "0.00" where nothing is left, or nothing paid in excess
+  left: string;
+  overpaid: string;
+}
 
 // EUR, the day as YYYY-MM-DD
 export interface PaymentFields {
@@ -29,40 +50,42 @@ export interface Payment extends PaymentFields {
   version: string;
 }
 
-export interface InvoiceHead {
+export interface InvoiceHead extends Balance {
   id: number;
+  kind: InvoiceKind;
   number: string;
   issuedOn: string;
   // The last day to pay it
   dueOn: string;
-  deliveryNoteNumber: string;
-  // What the client is to pay, with VAT
+  confirmationNumber: string;
+  // null: it was given before the delivery
+  deliveryNoteNumber: string | null;
+  // Of the sum of the order; null: it was given after the delivery
+  percent: number | null;
+  // The number of the prepayment it takes off; null: none
+  prepaymentNumber: string | null;
+  // What the client is to pay of this one, with VAT
   gross: string;
-  state: PaymentState;
-  paid: string;
-  // "0.00" where nothing is left, or nothing paid in excess
-  left: string;
-  overpaid: string;
   // By the day, the newest last
   payments: Payment[];
 }
 
 export interface OrderInvoices {
-  // The newest first
+  // The newest first: one after the delivery and one before it at the most
   invoices: InvoiceHead[];
   // The newest is not of what is approved now
   isOutdated: boolean;
-  // A delivery note of what is approved now is given and no invoice yet, so it can be
+  // A delivery note of what is approved now is given and no invoice after the delivery yet, so it can be
   isReady: boolean;
+  // A confirmation of it is given and no invoice of any kind yet, so the one before the delivery can be
+  isPrepaymentReady: boolean;
 }
 
-// The invoice of an order, as it would go out now
-export interface InvoiceDraft {
+interface CommonDraft {
   orderId: number;
   // The approval as this draft has seen it, given back with the invoice
   version: string;
   issuedOn: string;
-  deliveryNoteNumber: string;
   // A line each
   client: string[];
   // The offer has no street or no city of the client
@@ -70,16 +93,43 @@ export interface InvoiceDraft {
   isPerson: boolean;
   vatPercent: string;
   products: ConfirmedProduct[];
-  sum: { net: string; vat: string; gross: string };
-  deliveredOn: string;
+  // Of the whole order
+  sum: Sum;
   // From the day of the invoice; 0: at once
   paymentDays: number;
   manager: string | null;
   missing: Missing[];
 }
 
+// The invoice after the delivery, as it would go out now
+export interface InvoiceDraft extends CommonDraft {
+  deliveryNoteNumber: string;
+  deliveredOn: string;
+  // What it takes off, and how that is paid so far; null: the client was asked for nothing before
+  prepayment: (Balance & { number: string; percent: number; sum: Sum }) | null;
+  // What is to be paid of it
+  left: Sum;
+}
+
 export interface InvoiceTerms {
   deliveredOn: string;
+  paymentDays: number;
+  version: string;
+}
+
+// The invoice before the delivery, as it would go out now
+export interface PrepaymentDraft extends CommonDraft {
+  confirmationNumber: string;
+  // Of the settings, to begin with
+  percent: number;
+  // What each percent of the sum comes to, from 1 to 100
+  parts: Sum[];
+}
+
+export interface PrepaymentTerms {
+  percent: number;
+  // null: not known yet, and the invoice names none
+  deliveredOn: string | null;
   paymentDays: number;
   version: string;
 }
@@ -99,6 +149,15 @@ export const previewInvoice = (orderId: number, terms: InvoiceTerms) =>
 
 export const giveInvoice = (orderId: number, terms: InvoiceTerms) =>
   call<{ invoice: InvoiceHead }>(`${orderUrl(orderId)}/invoices`, json("POST", terms), PDF_TIMEOUT_MS, []);
+
+export const fetchPrepaymentDraft = (orderId: number, signal: AbortSignal) =>
+  call<PrepaymentDraft>(`${orderUrl(orderId)}/prepayment-invoice`, {}, TIMEOUT_MS, ["products", "missing", "client", "parts"], signal);
+
+export const previewPrepayment = (orderId: number, terms: PrepaymentTerms) =>
+  callForFile(`${orderUrl(orderId)}/prepayment-invoice/preview`, json("POST", terms), PDF_TIMEOUT_MS);
+
+export const givePrepayment = (orderId: number, terms: PrepaymentTerms) =>
+  call<{ invoice: InvoiceHead }>(`${orderUrl(orderId)}/prepayment-invoices`, json("POST", terms), PDF_TIMEOUT_MS, []);
 
 export const invoicePdfUrl = (invoiceId: number): string => `/api/invoices/${invoiceId}/pdf`;
 

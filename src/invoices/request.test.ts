@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { parseInvoice, parsePayment } from "./request.js";
+import { parseInvoice, parsePayment, parsePrepayment } from "./request.js";
 
 const TODAY = "2027-01-02";
 const VERSION = "2027-01-02T10:00:00.000Z";
@@ -13,6 +13,19 @@ describe("parseInvoice", () => {
   it("refuses a day that is none or a year mistyped, and no number of days", () => {
     for (const day of ["2027-02-30", "0207-01-02", "2206-01-02", "2025-12-30"]) expect(() => terms(day)).toThrow("deliveredOn: ");
     expect(() => terms(TODAY, null)).toThrow("paymentDays: give a number");
+  });
+});
+
+describe("parsePrepayment", () => {
+  const terms = (change: object) => parsePrepayment({ percent: 60, deliveredOn: null, paymentDays: 14, version: VERSION, ...change }, TODAY);
+  it("takes a part with no day of the delivery, or with one", () => {
+    expect(terms({})).toEqual({ percent: 60, deliveredOn: null, paymentDays: 14 });
+    expect(terms({ percent: 100, deliveredOn: "2027-01-20", paymentDays: 0 })).toEqual({ percent: 100, deliveredOn: "2027-01-20", paymentDays: 0 });
+  });
+  it("refuses no percent, no number of days and a day that is none", () => {
+    expect(() => terms({ percent: null })).toThrow("percent: give a number");
+    expect(() => terms({ paymentDays: null })).toThrow("paymentDays: give a number");
+    expect(() => terms({ deliveredOn: "2027-02-30" })).toThrow("deliveredOn: ");
   });
 });
 

@@ -6,7 +6,8 @@ type Decimal = Prisma.Decimal;
 
 const CENT_PLACES = 2;
 
-export type PaymentState = "unpaid" | "partly" | "paid" | "overpaid";
+// nothing: it asks for nothing, as a final one after the whole sum was asked for before; not "paid", which nobody has done
+export type PaymentState = "nothing" | "unpaid" | "partly" | "paid" | "overpaid";
 
 // Money as text with a point, in EUR
 export interface Balance {
@@ -21,7 +22,7 @@ export interface Balance {
 export function balanceOf(gross: Decimal, payments: Decimal[]): Balance {
   const paid = payments.reduce((left, right) => left.add(right), new Prisma.Decimal(0));
   const left = gross.sub(paid);
-  const state = left.isNegative() ? "overpaid" : left.isZero() ? "paid" : paid.isZero() ? "unpaid" : "partly";
+  const state = left.isNegative() ? "overpaid" : gross.isZero() ? "nothing" : left.isZero() ? "paid" : paid.isZero() ? "unpaid" : "partly";
   return {
     state, paid: paid.toFixed(CENT_PLACES), left: Prisma.Decimal.max(left, 0).toFixed(CENT_PLACES),
     overpaid: Prisma.Decimal.max(left.neg(), 0).toFixed(CENT_PLACES),

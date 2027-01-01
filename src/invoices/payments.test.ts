@@ -22,6 +22,7 @@ describe("balanceOf", () => {
     expect(balance("999999999999.99", ...Array.from({ length: 3 }, () => "333333333333.33"))).toMatchObject({ state: "paid" });
   });
   it("has nothing left to pay of an invoice for nothing", () => {
-    expect(balance("0.00").state).toBe("paid");
+    expect(balance("0.00")).toEqual({ state: "nothing", paid: "0.00", left: "0.00", overpaid: "0.00" });
+    expect(balance("0.00", "5").state).toBe("overpaid");
   });
 });

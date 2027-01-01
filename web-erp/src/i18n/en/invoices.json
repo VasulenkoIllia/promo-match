@@ -1,22 +1,53 @@
 {
   "invoices": {
     "title": "Invoice for order {{number}}",
+    "finalTitle": "Final invoice for order {{number}}",
     "loading": "Preparing the invoice...",
     "missingTitle": "What the invoice still needs",
     "notDelivered": "A delivery note comes first",
     "notDeliveredHint": "An invoice is issued after a delivery note of what is approved now. Issue the delivery note and come back here.",
     "invoiced": "The invoice is already issued",
     "invoicedHint": "It is on the order's page with its payments. An issued invoice cannot be replaced or cancelled here yet.",
+    "prepaymentDiffers": "The prepayment cannot be taken off",
+    "prepaymentDiffersHint": "The prepayment was asked of another client or with another VAT rate than what is approved now. If that was approved by mistake, approve the right offer again and issue a confirmation and a delivery note. Otherwise make the final invoice outside the system: an issued one cannot be cancelled here yet.",
+    "prepaymentExceeds": "The prepayment is more than the new sum",
+    "prepaymentExceedsHint": "The prepayment invoice is for more than what is approved now. If that was approved by mistake, approve the right offer again and issue a confirmation and a delivery note. Otherwise settle the difference outside the system: an issued invoice cannot be cancelled here yet.",
     "addressMissing": "The offer has no full address of the client, so the invoice will not have it either. To add it, fill in the address under \"Clients\", issue a new offer and approve it.",
     "what": {
       "title": "What the client pays for",
       "from": "By delivery note {{number}}, with the details of the approved offer."
+    },
+    "deduction": {
+      "title": "Prepayment",
+      "sum": "The whole sum with VAT",
+      "asked": "Invoice {{number}}, {{percent}} %",
+      "left": "To be paid of this invoice",
+      "unpaid": "Invoice {{number}} is not paid in full, {{left}} is left. The final invoice takes off what was asked for, not what was paid, so the client pays this rest by invoice {{number}}.",
+      "overpaid": "Invoice {{number}} is overpaid by {{sum}}. The final invoice takes off what was asked for, not what was paid, so it does not count the excess."
+    },
+    "prepayment": {
+      "title": "Prepayment invoice for order {{number}}",
+      "from": "By confirmation {{number}}, with the details of the approved offer. The sum of the whole order is at the bottom.",
+      "notConfirmed": "A confirmation comes first",
+      "notConfirmedHint": "A prepayment invoice is issued after a confirmation of what is approved now. Issue the confirmation and come back here.",
+      "prepaid": "The prepayment invoice is already issued",
+      "prepaidHint": "There is one per order, on the order's page with its payments. After the delivery note issue the final invoice: it takes the prepayment off.",
+      "percent": "Prepayment, %",
+      "percentHint": "Of the whole sum of the order. 100 means all of it before the delivery.",
+      "deliveredOn": "Delivery date, if known",
+      "deliveredOnHint": "Left empty, it is not printed on the invoice.",
+      "sum": "Sum of the invoice",
+      "prepare": "Prepare a prepayment",
+      "giveText": "It gets a number. An issued invoice cannot be changed, replaced or cancelled here yet, and the order gets no second prepayment invoice, so look at the PDF first.",
+      "noSum": "Type a percent to see the sum here.",
+      "giveSum": "A prepayment of {{percent}} %, {{sum}} with VAT."
     },
     "terms": {
       "title": "Terms and preview",
       "deliveredOn": "Delivered on",
       "paymentDays": "Payment term, days",
       "paymentDaysHint": "From the date of the invoice. 0 means payment at once.",
+      "nothingHint": "There is nothing to pay of this invoice, so it does not print the term.",
       "give": "Issue the invoice",
       "giveTitle": "Issue the invoice?",
       "giveText": "It gets a number. An issued invoice cannot be changed, replaced or cancelled here yet, so look at the PDF first.",
@@ -26,18 +57,27 @@
       "unpaid": "Not paid",
       "partly": "Partly paid",
       "paid": "Paid",
-      "overpaid": "Overpaid"
+      "overpaid": "Overpaid",
+      "nothing": "Nothing to pay"
     },
     "list": {
-      "title": "Invoice and payments",
-      "loading": "Reading the invoice...",
-      "empty": "No invoice yet.",
+      "title": "Invoices and payments",
+      "loading": "Reading the invoices...",
+      "empty": "No invoices yet.",
       "prepare": "Prepare the invoice",
+      "prepareFinal": "Prepare the final invoice",
       "open": "{{number}}, open the PDF",
-      "dates": "of {{issued}}, by delivery note {{note}}, to be paid by {{due}}",
+      "dates": {
+        "delivery": "of {{issued}}, by delivery note {{note}}, to be paid by {{due}}",
+        "prepayment": "prepayment of {{percent}} %, of {{issued}}, by confirmation {{confirmation}}, to be paid by {{due}}",
+        "final": "final, of {{issued}}, by delivery note {{note}}, less the prepayment {{prepayment}}, to be paid by {{due}}",
+        "finalNothing": "final, of {{issued}}, by delivery note {{note}}, less the prepayment {{prepayment}}"
+      },
       "gross": "{{sum}} with VAT",
       "outdated": "The invoice is of what was approved before. It cannot be changed or cancelled here yet.",
-      "needsNote": "The invoice can be prepared once a delivery note of what is approved now is issued."
+      "outdatedPrepayment": "The prepayment was asked for by what was approved before. The final invoice takes it off the new sum if the client and the VAT rate are the same and the new sum is no less than the prepayment.",
+      "needsNote": "The invoice after the delivery can be prepared once a delivery note of what is approved now is issued.",
+      "needsConfirmation": "A prepayment invoice can be prepared after a confirmation of what is approved now. The invoice after the delivery needs a delivery note too."
     },
     "payments": {
       "title": "Payments",
@@ -72,6 +112,7 @@
       "full": "The invoice already has 100 payments, no more can be added."
     },
     "invalid": {
+      "percent": "A whole number from 1 to {{max, number}}, and the sum has to be more than nothing.",
       "deliveredOn": "Choose the day of the delivery, within a year of today.",
       "paymentDays": "A whole number from 0 to {{max, number}}.",
       "amount": "A number above 0, with at most two decimals.",
@@ -82,7 +123,11 @@
       "not-delivered": "Something else was approved meanwhile and has no delivery note yet. Issue the delivery note first.",
       "invoiced": "The invoice of this order is already issued. It is on the order's page.",
       "missing": "The invoice still needs something. The list is at the top of the page.",
-      "changed": "The order has changed meanwhile. This is how it is now. Check it and try again."
+      "changed": "The order has changed meanwhile. This is how it is now. Check it and try again.",
+      "not-confirmed": "Something else has been approved meanwhile, and there is no confirmation of it yet. Issue the confirmation first.",
+      "prepaid": "The prepayment invoice of this order is already issued. It is on the order's page.",
+      "prepayment-differs": "The prepayment was asked of another client or with another VAT rate, so it cannot be taken off.",
+      "prepayment-exceeds": "The prepayment invoice is for more than what is approved now, so it cannot be taken off."
     },
     "errors": {
       "400": "Not saved. Check the fields and try again.",

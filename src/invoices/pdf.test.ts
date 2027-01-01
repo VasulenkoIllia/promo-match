@@ -2,14 +2,20 @@ import { describe, expect, it } from "vitest";
 import { drawnBy } from "../documents/drawn-fixture.js";
 import { Prisma } from "../generated/prisma/client.js";
 import { CLIENT, contentOf, orderRow, quantity, SECRETS, SELLER } from "../offers/offer-fixture.js";
-import { type InvoiceContent, invoiceContent } from "./content.js";
-import { renderInvoice } from "./pdf.js";
+import { type InvoiceContent, invoiceContent, prepaymentContent, type PrepaymentContent } from "./content.js";
+import { renderInvoice, renderPrepayment } from "./pdf.js";
 
 const PRICED = [quantity(5, 1000, { markupPercent: null, netPrice: new Prisma.Decimal("2") })];
-const content = (row = orderRow(PRICED), pieces = 1000, paymentDays = 14): InvoiceContent => invoiceContent({
-  deliveryNoteNumber: "LI-1000", offer: { number: "AN-1000", content: contentOf(row), quantities: [pieces] }, seller: SELLER, manager: "Erika Beispiel",
+const from = (row: ReturnType<typeof orderRow>, pieces: number) =>
+  ({ confirmationNumber: "AB-1000", offer: { number: "AN-1000", content: contentOf(row), quantities: [pieces] }, seller: SELLER, manager: "Erika Beispiel" });
+const content = (row = orderRow(PRICED), pieces = 1000, paymentDays = 14, asked: PrepaymentContent | null = null): InvoiceContent => invoiceContent({
+  ...from(row, pieces), deliveryNoteNumber: "LI-1000", prepayment: asked && { number: "RE-0999", issuedOn: "2026-12-20", content: asked },
   terms: { deliveredOn: "2026-12-30", paymentDays },
 });
+const asked = (percent: number, row = orderRow(PRICED), pieces = 1000, deliveredOn: string | null = null, paymentDays = 14): PrepaymentContent =>
+  prepaymentContent({ ...from(row, pieces), terms: { percent, deliveredOn, paymentDays } });
+const drawnBefore = (shown: PrepaymentContent, number: string | null = "RE-1000") =>
+  drawnBy(() => renderPrepayment({ number, issuedOn: "2027-01-02", dueOn: "2027-01-16", content: shown }));
 const drawn = (shown: InvoiceContent, number: string | null = "RE-1000", dueOn = "2027-01-16") =>
   drawnBy(() => renderInvoice({ number, issuedOn: "2027-01-02", dueOn, content: shown }));
 
@@ -43,5 +49,57 @@ describe("renderInvoice", () => {
     const { texts } = await drawn({ ...content(), clientNumber: null }, null);
     expect(texts).toEqual(expect.arrayContaining(["Entwurf", "Rechnung (Entwurf) aus Lieferschein LI-1000"]));
     expect(texts).not.toContain("Ihre Kundennummer");
+  });
+});
+
+const PERSON = { ...CLIENT, kind: "person", companyName: null } as const;
+
+describe("renderPrepayment", () => {
+  it("asks for a part with one row of no pieces, under the name the client's samples give it", async () => {
+    const { pdf, texts } = await drawnBefore(asked(60));
+    expect(pdf.subarray(0, 5).toString()).toBe("%PDF-");
+    for (const line of [
+      "Teilrechnung Nr. RE-1000 aus Auftragsbestätigung AB-1000", "60 % Teilrechnung aus Auftragsbestätigung AB-1000", "pauschal", "1.164,00 EUR", "221,16 EUR", "1.385,16 EUR",
+      "Ihre Kundennummer", "Umsatzsteuer 19 %",
+    ]) expect(texts).toContain(line);
+    expect(texts.join("\n")).toContain("bis zum 16.01.2027 fällig");
+    // No day of the delivery is made up
+    for (const line of ["Lieferdatum", "Tasse", "1.000 Stk"]) expect(texts).not.toContain(line);
+  });
+
+  it("asks for all of it, and says that the goods wait for the money", async () => {
+    const { texts } = await drawnBefore(asked(100, orderRow(PRICED, PERSON), 1000, "2027-01-20", 0), null);
+    expect(texts).toEqual(expect.arrayContaining([
+      "Abschlagsrechnung (Entwurf) aus Auftragsbestätigung AB-1000", "100 % Vorauszahlung gemäß Auftragsbestätigung AB-1000", "Lieferdatum", "20.01.2027", "2.308,60 EUR", "1.940,00 EUR",
+    ]));
+    const all = texts.join("\n");
+    for (const part of ["Zahlbar sofort ohne Abzug. Die Lieferung erfolgt nach vollständigem Zahlungseingang.", "Der Rechnungsbetrag ist sofort fällig."]) expect(all).toContain(part);
+  });
+});
+
+describe("a final invoice", () => {
+  it("names its confirmation, takes off what was asked for before and says what is left", async () => {
+    const { texts } = await drawn(content(orderRow(PRICED, PERSON), 1000, 14, asked(60, orderRow(PRICED, PERSON))));
+    for (const line of [
+      "Schlussrechnung Nr. RE-1000 aus Auftragsbestätigung AB-1000", "Tasse", "2.308,60 EUR", "Verrechnung der Teilrechnungen", "20.12.2026", "RE-0999", "19 %",
+      "1.385,16 EUR", "Summe Teilrechnungen", "Summe Schlussrechnung brutto", "Summe Teilrechnungen brutto", "776,00 EUR", "zzgl. Umsatzsteuer 19 %", "147,44 EUR",
+      "Verbleibende Restforderung brutto", "923,44 EUR",
+    ]) expect(texts).toContain(line);
+    expect(texts.join("\n")).toContain("bis zum 16.01.2027 fällig");
+  });
+
+  it("asks for nothing once the whole sum was asked for before", async () => {
+    const { texts } = await drawn(content(orderRow(PRICED), 1000, 14, asked(100)));
+    expect(texts).toEqual(expect.arrayContaining(["Verrechnung der Abschlagsrechnungen", "Summe Abschlagsrechnungen brutto", "0,00 EUR"]));
+    for (const part of ["überweisen", "fällig", "Zahlungsbedingungen"]) expect(texts.join("\n")).not.toContain(part);
+  });
+
+  it("never shows a cost, a markup, a purchase price or the supplier, nor does the one before the delivery", async () => {
+    const row = orderRow([quantity(5, 100)]);
+    for (const { pdf, texts } of [await drawnBefore(asked(60, row, 100)), await drawn(content(row, 100, 14, asked(60, row, 100)))]) {
+      const all = texts.join("\n");
+      for (const secret of SECRETS) expect(all).not.toContain(secret);
+      expect((all + pdf.toString("latin1")).toLowerCase()).not.toContain("geheimlieferant");
+    }
   });
 });

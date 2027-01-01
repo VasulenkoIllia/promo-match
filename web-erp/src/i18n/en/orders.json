@@ -31,7 +31,11 @@
     "approvedOffer": "{{number}} approved",
     "confirmation": "{{number}} confirmed",
     "deliveryNote": "Delivery note {{number}}",
-    "invoice": "Invoice {{number}}: {{state}}",
+    "invoices": {
+      "delivery": "Invoice {{number}}: {{state}}",
+      "prepayment": "Prepayment {{number}}: {{state}}",
+      "final": "Final invoice {{number}}: {{state}}"
+    },
     "loading": "Opening the order...",
     "gone": "There is no such order",
     "toList": "To all orders",

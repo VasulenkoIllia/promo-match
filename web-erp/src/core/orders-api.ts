@@ -4,7 +4,7 @@
 import { call, JSON_HEADERS } from "./api";
 import type { CatalogPhoto } from "./catalog-api";
 import type { ClientEntry } from "./clients-api";
-import type { PaymentState } from "./invoices-api";
+import type { InvoiceKind, PaymentState } from "./invoices-api";
 
 const ORDERS_TIMEOUT_MS = 20_000;
 const PATH = "/api/orders";
@@ -82,7 +82,8 @@ export type OrderSummary = OrderHead & OrderSum & {
   approvedOffer: string | null;
   confirmation: string | null;
   deliveryNote: string | null;
-  invoice: { number: string; state: PaymentState } | null;
+  // The one before the delivery first, then the one after it, whichever are given
+  invoices: { number: string; kind: InvoiceKind; state: PaymentState }[];
 };
 
 export interface OrdersPage {

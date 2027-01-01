@@ -48,7 +48,7 @@ export interface DeliveryNoteDraft extends DeliveryNoteTerms {
   missing: MissingParty[];
   // The number of the one that holds now; null: this is the first
   replaces: string | null;
-  // The number of the invoice given already, which goes on naming the note it was made of; null: none
+  // The number of the invoice after the delivery given already, which goes on naming the note it was made of; null: none
   invoice: string | null;
 }
 
@@ -66,7 +66,7 @@ interface ConfirmationRow extends Ordered {
 }
 
 // The confirmation that holds; undefined: none is given
-async function newestConfirmation(db: Tx, orderId: number): Promise<ConfirmationRow | undefined> {
+export async function newestConfirmation(db: Tx, orderId: number): Promise<ConfirmationRow | undefined> {
   const [row] = await db.$queryRaw<ConfirmationRow[]>`
     SELECT id, number, content ->> 'deliveryAddress' AS "deliveryAddress", offer_id AS "offerId",
       jsonb_path_query_array(content, '$.products[*].quantity') AS quantities
@@ -92,12 +92,14 @@ async function readDeliveryNotes(db: Tx, orderId: number): Promise<OrderDelivery
   };
 }
 
-interface Source {
+export interface Confirmed {
   approved: Approved;
   confirmation: ConfirmationRow;
 }
 
-async function readSource(db: Tx, orderId: number, userId: number): Promise<Source> {
+// What is approved and the confirmation of it: what a delivery note and an invoice before the delivery are made of.
+// DocumentConflict: there is none
+export async function readConfirmed(db: Tx, orderId: number, userId: number): Promise<Confirmed> {
   const approved = await readApproved(db, orderId, userId);
   const confirmation = await newestConfirmation(db, orderId);
   if (!confirmation || !isSameOrdered(confirmation, approved)) throw new DocumentConflict("not-confirmed", "give a confirmation of what is approved first");
@@ -105,7 +107,7 @@ async function readSource(db: Tx, orderId: number, userId: number): Promise<Sour
 }
 
 // The content of the delivery note, where nothing stops it
-function readyContent({ approved, confirmation }: Source, { deliveryAddress }: DeliveryNoteTerms, version: string): DeliveryNoteContent {
+function readyContent({ approved, confirmation }: Confirmed, { deliveryAddress }: DeliveryNoteTerms, version: string): DeliveryNoteContent {
   const { offer, seller, manager } = approved;
   return deliveryNoteContent({
     confirmationNumber: confirmation.number, offer, seller, manager: readyManager(approved, missingParties(seller, manager), version), deliveryAddress,
@@ -120,9 +122,9 @@ export function createDeliveryNotesService(db: PrismaClient): DeliveryNotesServi
     },
 
     async draft(orderId, userId) {
-      const { approved: { offer, version, seller, manager }, confirmation } = await readSource(db, orderId, userId);
+      const { approved: { offer, version, seller, manager }, confirmation } = await readConfirmed(db, orderId, userId);
       const last = await db.deliveryNote.findFirst({ where: { orderId }, orderBy: { id: "desc" }, select: { confirmationId: true, number: true, content: true } });
-      const invoice = await db.invoice.findFirst({ where: { orderId }, orderBy: { id: "desc" }, select: { number: true } });
+      const invoice = await db.invoice.findFirst({ where: { orderId, kind: { not: "prepayment" } }, orderBy: { id: "desc" }, select: { number: true } });
       // Written by the app alone, in this shape. A correction starts from the note it corrects, until a newer confirmation
       // names another address
       const corrected = last?.confirmationId === confirmation.id ? last.content as unknown as DeliveryNoteContent : null;
@@ -135,12 +137,12 @@ export function createDeliveryNotesService(db: PrismaClient): DeliveryNotesServi
     },
 
     async preview(orderId, terms, version, userId) {
-      const content = readyContent(await readSource(db, orderId, userId), terms, version);
+      const content = readyContent(await readConfirmed(db, orderId, userId), terms, version);
       return renderDeliveryNote({ number: null, issuedOn: today(), content });
     },
 
     issue: (orderId, terms, version, userId) => giveDocument(db, orderId, async (tx) => {
-      const source = await readSource(tx, orderId, userId);
+      const source = await readConfirmed(tx, orderId, userId);
       const content = readyContent(source, terms, version);
       const number = await takeNumber(tx, "delivery_note");
       const issuedOn = today();

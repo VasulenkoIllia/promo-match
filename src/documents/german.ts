@@ -39,11 +39,12 @@ export const otherAddress = (address: string | null, client: Recipient): string 
 // The firm, or the person: a street put right leaves the client the same
 export const addresseeOf = (client: Recipient): string | undefined => addressLines(client)[0];
 
-// Under an invoice: when and where to pay. days: 0, at once
-export function paymentLines(days: number, dueOn: string): string[] {
+// Under an invoice: when and where to pay. days: 0, at once. isBeforeDelivery: the goods wait for the whole sum
+export function paymentLines(days: number, dueOn: string, isBeforeDelivery = false): string[] {
   const isAtOnce = days === 0;
+  const terms = isAtOnce ? "Zahlbar sofort ohne Abzug." : `Zahlung innerhalb von ${days} ${days === 1 ? "Tag" : "Tagen"} ab Rechnungseingang ohne Abzüge.`;
   return [
-    `Zahlungsbedingungen: ${isAtOnce ? "Zahlbar sofort ohne Abzug." : `Zahlung innerhalb von ${days} ${days === 1 ? "Tag" : "Tagen"} ab Rechnungseingang ohne Abzüge.`}`,
+    `Zahlungsbedingungen: ${terms}${isBeforeDelivery ? " Die Lieferung erfolgt nach vollständigem Zahlungseingang." : ""}`,
     "",
     "Bitte überweisen Sie den Rechnungsbetrag unter Angabe der Rechnungsnummer auf das unten angegebene Konto.",
     `Der Rechnungsbetrag ist ${isAtOnce ? "sofort" : `bis zum ${dayText(dueOn)}`} fällig.`,

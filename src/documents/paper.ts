@@ -154,11 +154,18 @@ export function drawDeliveryAddress(doc: Doc, address: string): void {
 // The regards and the name under the lines
 const REGARDS_HEIGHT = 50;
 
+// For what stands over it to be kept on its page
+export const closingHeight = (doc: Doc, lines: string[]): number =>
+  (lines.length ? font(doc, TEXT, SIZE.text).heightOfString(lines.join("\n"), { ...PLAIN, width: WIDTH }) : 0) + REGARDS_HEIGHT;
+
+// lines: none for the regards alone
 export function drawClosing(doc: Doc, lines: string[], manager: string): void {
-  keepTogether(doc, font(doc, TEXT, SIZE.text).heightOfString(lines.join("\n"), { ...PLAIN, width: WIDTH }) + REGARDS_HEIGHT);
-  write(font(doc, TEXT, SIZE.text), lines.join("\n"), LEFT, doc.y, { width: WIDTH });
-  doc.y += 12;
-  write(doc, `${REGARDS}\n${manager}`, LEFT, doc.y, { width: WIDTH });
+  keepTogether(doc, closingHeight(doc, lines));
+  if (lines.length) {
+    write(font(doc, TEXT, SIZE.text), lines.join("\n"), LEFT, doc.y, { width: WIDTH });
+    doc.y += 12;
+  }
+  write(font(doc, TEXT, SIZE.text), `${REGARDS}\n${manager}`, LEFT, doc.y, { width: WIDTH });
 }
 
 // Of the width: the last one takes an IBAN on one line

@@ -37,14 +37,17 @@ export interface DocumentFile {
 
 // What the store of a kind of document does for its routes. OrderNotFound: no such order; DocumentConflict: as it is, the
 // order gives no such document
-export interface IssueService<Terms, Head> {
-  // Those given, the newest first, and whether there may be a next one
-  given(orderId: number): Promise<object>;
+export interface GivingService<Terms, Head> {
   // The next one, as it would go out now
   draft(orderId: number, userId: number): Promise<object>;
   // version: of the draft the user has seen. The same PDF without a number, which it does not take
   preview(orderId: number, terms: Terms, version: string, userId: number): Promise<Buffer>;
   issue(orderId: number, terms: Terms, version: string, userId: number): Promise<Head>;
+}
+
+export interface IssueService<Terms, Head> extends GivingService<Terms, Head> {
+  // Those given, the newest first, and whether there may be a next one
+  given(orderId: number): Promise<object>;
   file(id: number): Promise<DocumentFile | null>;
 }
 
@@ -64,17 +67,13 @@ const fileParamsSchema = {
   type: "object", required: ["documentId"], properties: { documentId: { type: "integer", minimum: 1, maximum: MAX_ID } },
 } as const;
 
-// Behind the login, registered in the signed-in scope of src/app.ts. The log has ids and numbers, never a text, a price or
-// a client
-export function registerIssueRoutes<Body extends { version: string }, Terms, Head extends { id: number; number: string }>(
-  app: FastifyInstance, service: IssueService<Terms, Head>, { one, many, key, draftName, bodySchema, parse }: DocumentKind<Body, Terms>,
+// The next document of a kind: its draft, its preview and the giving. Behind the login, registered in the signed-in scope of
+// src/app.ts. The log has ids and numbers, never a text, a price or a client
+export function registerGivingRoutes<Body extends { version: string }, Terms, Head extends { id: number; number: string }>(
+  app: FastifyInstance, service: GivingService<Terms, Head>, { one, many, key, draftName, bodySchema, parse }: DocumentKind<Body, Terms>,
 ): void {
   const draft = `/api/orders/:orderId/${one}`;
-  const given = `/api/orders/:orderId/${many}`;
   const options = { onRequest: pdfLimit(), bodyLimit: DOCUMENT_BODY_LIMIT_BYTES, schema: { params: orderParamsSchema, body: bodySchema } };
-
-  app.get<{ Params: OrderParams }>(given, { schema: { params: orderParamsSchema } }, (request, reply) =>
-    answer(reply, () => service.given(request.params.orderId)));
 
   app.get<{ Params: OrderParams }>(draft, { schema: { params: orderParamsSchema } }, (request, reply) =>
     answer(reply, () => service.draft(request.params.orderId, signedInUser(request).id)));
@@ -89,7 +88,7 @@ export function registerIssueRoutes<Body extends { version: string }, Terms, Hea
     }
   });
 
-  app.post<{ Params: OrderParams }>(given, options, (request, reply) => answer(reply, async () => {
+  app.post<{ Params: OrderParams }>(`/api/orders/:orderId/${many}`, options, (request, reply) => answer(reply, async () => {
     const body = request.body as Body;
     const { orderId } = request.params;
     const userId = signedInUser(request).id;
@@ -97,6 +96,17 @@ export function registerIssueRoutes<Body extends { version: string }, Terms, Hea
     request.log.info({ userId, orderId, documentId: head.id, number: head.number }, `${one} given`);
     return { [key]: head };
   }, CREATED));
+}
+
+// All of a kind: the next one, as above, those given, and each as its PDF
+export function registerIssueRoutes<Body extends { version: string }, Terms, Head extends { id: number; number: string }>(
+  app: FastifyInstance, service: IssueService<Terms, Head>, kind: DocumentKind<Body, Terms>,
+): void {
+  const { many } = kind;
+  registerGivingRoutes(app, service, kind);
+
+  app.get<{ Params: OrderParams }>(`/api/orders/:orderId/${many}`, { schema: { params: orderParamsSchema } }, (request, reply) =>
+    answer(reply, () => service.given(request.params.orderId)));
 
   app.get<{ Params: { documentId: number } }>(`/api/${many}/:documentId/pdf`, { schema: { params: fileParamsSchema } }, async (request, reply) => {
     const file = await service.file(request.params.documentId);

@@ -7,18 +7,31 @@ import { OrderNotFound } from "../orders/errors.js";
 import { createInvoicesService, type OrderInvoices } from "./store.js";
 
 const TERMS = { deliveredOn: "2027-01-04", paymentDays: 14 };
+const PART = { percent: 60, deliveredOn: null, paymentDays: 14 };
 const conflict = (reason: string) => expect.objectContaining({ name: "DocumentConflict", reason }) as DocumentConflict;
 
-// An order with an offer approved, confirmed and delivered
-async function delivered({ offerId = 1, quantities = [250], ...options }: Parameters<typeof fakeDocuments>[0] & { offerId?: number; quantities?: number[] } = {}) {
+type Options = Parameters<typeof fakeDocuments>[0] & { offerId?: number; quantities?: number[] };
+
+// An order with an offer approved and confirmed
+async function confirmed({ offerId = 1, quantities = [250], ...options }: Options = {}) {
   const made = fakeDocuments(options);
   const notes = createDeliveryNotesService(made.db);
-  const deliver = async () => notes.issue(12, { deliveryAddress: null }, (await notes.draft(12, 1)).version, 1);
+  const service = createInvoicesService(made.db);
   await made.approve(offerId, quantities);
   await made.confirm();
-  await deliver();
-  const service = createInvoicesService(made.db);
-  return { ...made, service, deliver, issue: async () => service.issue(12, TERMS, (await service.draft(12, 1)).version, 1) };
+  return {
+    ...made, service, notes,
+    deliver: async () => notes.issue(12, { deliveryAddress: null }, (await notes.draft(12, 1)).version, 1),
+    ask: async (terms: Partial<typeof PART> = {}) => service.prepayment.issue(12, { ...PART, ...terms }, (await service.prepayment.draft(12, 1)).version, 1),
+    issue: async () => service.issue(12, TERMS, (await service.draft(12, 1)).version, 1),
+  };
+}
+
+// And delivered
+async function delivered(options: Options = {}) {
+  const made = await confirmed(options);
+  await made.deliver();
+  return made;
 }
 
 describe("an invoice", () => {
@@ -92,6 +105,135 @@ describe("an invoice", () => {
     const service = createInvoicesService(fakeDocuments().db);
     await expect(service.draft(12, 1)).rejects.toEqual(conflict("not-approved"));
     await expect(service.given(13)).rejects.toThrow(OrderNotFound);
+  });
+});
+
+describe("an invoice before the delivery", () => {
+  it("is of the percent asked for, of the confirmation, and takes the next number of all the invoices", async () => {
+    const { service, state, ask } = await confirmed();
+    expect(await service.given(12)).toMatchObject({ invoices: [], isReady: false, isPrepaymentReady: true });
+    const draft = await service.prepayment.draft(12, 1);
+    expect(draft).toMatchObject({ confirmationNumber: "AB-1000", percent: 60, paymentDays: 14, missing: [], sum: { gross: "519.44" } });
+    expect(draft.parts[59]).toEqual({ net: "261.90", vat: "49.76", gross: "311.66" });
+    expect(await ask()).toMatchObject({
+      id: 1, kind: "prepayment", number: "RE-1000", confirmationNumber: "AB-1000", deliveryNoteNumber: null, percent: 60, gross: "311.66", state: "unpaid", left: "311.66",
+    });
+    const [given] = state.invoices;
+    expect(given).toMatchObject({ orderId: 12, kind: "prepayment", confirmationId: 1, gross: "311.66", content: { percent: 60, deliveredOn: null } });
+    expect(given).not.toHaveProperty("deliveryNoteId");
+    expect(Buffer.from(given?.pdf ?? []).subarray(0, 5).toString()).toBe("%PDF-");
+    for (const secret of SECRETS) expect(JSON.stringify(given?.content)).not.toContain(secret);
+    expect(await service.given(12)).toMatchObject({ isReady: false, isPrepaymentReady: false, isOutdated: false });
+  });
+
+  it("is one an order: the same request sent again gives no second number", async () => {
+    const { service, state, ask } = await confirmed();
+    const { version } = await service.prepayment.draft(12, 1);
+    await ask();
+    for (const again of [service.prepayment.issue(12, PART, version, 1), service.prepayment.preview(12, PART, version, 1), service.prepayment.draft(12, 1)]) {
+      await expect(again).rejects.toEqual(conflict("prepaid"));
+    }
+    expect([state.invoices.length, state.next.invoice]).toEqual([1, 1001]);
+  });
+
+  it("is given only after a confirmation of what is approved, of the version seen, and not after the invoice of the whole", async () => {
+    const { service, state, approve, confirm, deliver, issue } = await confirmed();
+    const { version } = await service.prepayment.draft(12, 1);
+    await approve(1, [100]);
+    await expect(service.prepayment.draft(12, 1)).rejects.toEqual(conflict("not-confirmed"));
+    expect((await service.given(12)).isPrepaymentReady).toBe(false);
+    await confirm();
+    await expect(service.prepayment.issue(12, PART, version, 1)).rejects.toEqual(conflict("changed"));
+    expect([state.invoices.length, state.next.invoice]).toEqual([0, 1000]);
+    await deliver();
+    await issue();
+    await expect(service.prepayment.draft(12, 1)).rejects.toEqual(conflict("invoiced"));
+  });
+
+  it("takes no number for a preview, without the IBAN, nor for a percent that comes to nothing", async () => {
+    const { service, state } = await confirmed();
+    const { version } = await service.prepayment.draft(12, 1);
+    expect((await service.prepayment.preview(12, PART, version, 1)).subarray(0, 5).toString()).toBe("%PDF-");
+    const poor = await confirmed({ seller: { iban: null } });
+    await expect(poor.ask()).rejects.toEqual(conflict("missing"));
+    const free = await confirmed({ offerId: 6, quantities: [1] });
+    await expect(free.ask({ percent: 10 })).rejects.toMatchObject({ name: "DocumentInputError" });
+    expect([state, poor.state, free.state].map(({ next, invoices }) => [next.invoice, invoices.length])).toEqual([[1000, 0], [1000, 0], [1000, 0]]);
+  });
+});
+
+describe("a final invoice", () => {
+  it("asks for what is left, and the two come to the whole sum", async () => {
+    const { service, state, ask, deliver, issue, notes } = await confirmed();
+    await ask();
+    await deliver();
+    // The one before the delivery names no delivery note: another note may be given beside it without a word
+    expect((await notes.draft(12, 1)).invoice).toBeNull();
+    expect(await service.given(12)).toMatchObject({ isReady: true, isPrepaymentReady: false });
+    await service.addPayment(1, { amount: "300.00", paidOn: "2027-01-03", note: null }, "0.00");
+    expect(await service.draft(12, 1)).toMatchObject({
+      sum: { gross: "519.44" }, left: { net: "174.60", vat: "33.18", gross: "207.78" },
+      prepayment: { number: "RE-1000", percent: 60, state: "partly", left: "11.66", sum: { gross: "311.66" } },
+    });
+    expect(await issue()).toMatchObject({
+      id: 2, kind: "final", number: "RE-1001", deliveryNoteNumber: "LI-1000", confirmationNumber: "AB-1000", prepaymentNumber: "RE-1000", percent: null, gross: "207.78", state: "unpaid",
+    });
+    expect(state.invoices[1]).toMatchObject({ kind: "final", deliveryNoteId: 1, gross: "207.78", content: { sum: { gross: "519.44" }, left: { gross: "207.78" } } });
+    expect(await service.given(12)).toMatchObject({ isReady: false, isPrepaymentReady: false, invoices: [{ number: "RE-1001" }, { number: "RE-1000", left: "11.66" }] });
+    await expect(service.draft(12, 1)).rejects.toEqual(conflict("invoiced"));
+    await expect(service.prepayment.draft(12, 1)).rejects.toEqual(conflict("invoiced"));
+  });
+
+  it("leaves nothing to pay after the whole sum was asked for before, paid or not", async () => {
+    const { service, ask, deliver, issue } = await confirmed({ offerId: 3, quantities: [100] });
+    await ask({ percent: 100 });
+    await deliver();
+    expect(await service.draft(12, 1)).toMatchObject({ prepayment: { state: "unpaid", left: "230.86" } });
+    expect(await issue()).toMatchObject({ kind: "final", gross: "0.00", state: "nothing", left: "0.00" });
+  });
+
+  it("takes what was asked for off the sum of another offer approved since", async () => {
+    const { service, state, ask, approve, confirm, deliver, issue } = await confirmed();
+    await ask();
+    await approve(2, [250]);
+    expect(await service.given(12)).toMatchObject({ isOutdated: true });
+    await confirm();
+    await deliver();
+    expect(await issue()).toMatchObject({ kind: "final", confirmationNumber: "AB-1001", gross: "178.92" });
+    expect(state.invoices.map(({ gross }) => gross)).toEqual(["311.66", "178.92"]);
+  });
+
+  it("names the confirmation that counts, not one replaced since the delivery note", async () => {
+    const { service, ask, confirm, deliver, issue } = await confirmed();
+    await deliver();
+    await confirm({ deliveryAddress: "Lager 2\n20095 Hamburg" });
+    expect(await ask()).toMatchObject({ confirmationNumber: "AB-1001" });
+    expect(await issue()).toMatchObject({ kind: "final", confirmationNumber: "AB-1001", deliveryNoteNumber: "LI-1000" });
+    expect((await service.given(12)).invoices.map(({ confirmationNumber }) => confirmationNumber)).toEqual(["AB-1001", "AB-1001"]);
+  });
+
+  it("names that of the delivery note where the newest confirmation is of another offer", async () => {
+    const { approve, confirm, deliver, issue } = await confirmed();
+    await deliver();
+    await approve(2, [250]);
+    await confirm();
+    await approve(1, [250]);
+    expect(await issue()).toMatchObject({ confirmationNumber: "AB-1000", deliveryNoteNumber: "LI-1000" });
+  });
+
+  it("is not given where the prepayment is more than the whole, or of another client or VAT", async () => {
+    for (const [offerId, quantities, percent, reason] of [
+      [1, [100], 60, "prepayment-exceeds"], [4, [250], 10, "prepayment-differs"], [5, [250], 10, "prepayment-differs"],
+    ] as const) {
+      const { service, state, ask, approve, confirm, deliver } = await confirmed();
+      const { version } = await service.prepayment.draft(12, 1);
+      await ask({ percent });
+      await approve(offerId, [...quantities]);
+      await confirm();
+      await deliver();
+      for (const refused of [service.draft(12, 1), service.preview(12, TERMS, version, 1), service.issue(12, TERMS, version, 1)]) await expect(refused).rejects.toEqual(conflict(reason));
+      expect([state.invoices.length, state.next.invoice]).toEqual([1, 1001]);
+    }
   });
 });
 

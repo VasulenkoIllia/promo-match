@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { Prisma } from "../generated/prisma/client.js";
-import { orderSums, type PricingTerms, quantityAmounts, type QuantityCosts } from "./pricing.js";
+import { orderSums, prepaymentSums, type PricingTerms, quantityAmounts, type QuantityCosts, sumsLeft } from "./pricing.js";
 
 const decimal = (value: string) => new Prisma.Decimal(value);
 const ORGANISATION: PricingTerms = { isPerson: false, vatPercent: decimal("19") };
@@ -96,5 +96,44 @@ describe("orderSums", () => {
     expect(sums(["0.05"], ORGANISATION)).toEqual(["0.05", "0.01", "0.06"]);
     expect(sums(["100"], PERSON)).toEqual(["84.03", "15.97", "100.00"]);
     expect(sums(["100"], { isPerson: true, vatPercent: decimal("0") })).toEqual(["100.00", "0.00", "100.00"]);
+  });
+});
+
+describe("prepaymentSums and sumsLeft", () => {
+  const text = ({ net, vat, gross }: ReturnType<typeof orderSums>) => [net.toFixed(2), vat.toFixed(2), gross.toFixed(2)];
+  const split = (totals: string[], percent: number, terms: PricingTerms) => {
+    const whole = orderSums(totals.map(decimal), terms);
+    const asked = prepaymentSums(whole, percent, terms);
+    return { whole, asked, left: sumsLeft(whole, asked) };
+  };
+
+  it("come to the client's samples: 60 % of a person's and of an organisation's order, and what is left", () => {
+    const person = split(["230.86", "230.86"], 60, PERSON);
+    expect([text(person.asked), text(person.left)]).toEqual([["232.80", "44.23", "277.03"], ["155.20", "29.49", "184.69"]]);
+    const organisation = split(["190", "190"], 60, ORGANISATION);
+    expect([text(organisation.asked), text(organisation.left)]).toEqual([["228.00", "43.32", "271.32"], ["152.00", "28.88", "180.88"]]);
+  });
+
+  it("leave nothing after the whole of it", () => {
+    for (const terms of [ORGANISATION, PERSON]) {
+      const { whole, asked, left } = split(["190.01", "0.07"], 100, terms);
+      expect(text(asked)).toEqual(text(whole));
+      expect(text(left)).toEqual(["0.00", "0.00", "0.00"]);
+    }
+  });
+
+  it("come to the whole to a cent for each percent, never to less than nothing, whatever the rounding", () => {
+    for (const terms of [ORGANISATION, PERSON, { isPerson: true, vatPercent: decimal("7") }, { isPerson: false, vatPercent: decimal("0") }]) {
+      for (const total of ["0.01", "0.03", "1.99", "33.33", "461.72", "1234.57", "99999.99"]) {
+        for (let percent = 1; percent <= 100; percent += 1) {
+          const { whole, asked, left } = split([total], percent, terms);
+          for (const sum of [asked, left]) {
+            expect(sum.net.add(sum.vat).equals(sum.gross)).toBe(true);
+            expect([sum.net, sum.vat, sum.gross].every((value) => !value.isNegative() && value.decimalPlaces() <= 2)).toBe(true);
+          }
+          expect(asked.gross.add(left.gross).equals(whole.gross)).toBe(true);
+        }
+      }
+    }
   });
 });

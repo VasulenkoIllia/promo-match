@@ -1,9 +1,11 @@
-import { type ReactNode, useCallback, useRef, useState } from "react";
-import { Button } from "@/components/ui/button";
+import { useCallback, useRef, useState } from "react";
+import { Link } from "react-router";
+import { Button, buttonVariants } from "@/components/ui/button";
 import { type InvoiceHead, invoicePdfUrl, type OrderInvoices, type Payment } from "@/core/invoices-api";
-import { invoiceErrorOf, PAYMENT_BADGES } from "@/core/invoices-text";
+import { invoiceErrorOf, invoiceNote, PAYMENT_BADGES } from "@/core/invoices-text";
 import { moneyText } from "@/core/orders-text";
 import { dayText, useWords } from "@/core/words";
+import { invoicePath, prepaymentPath } from "@/app/Shell";
 import type { Loaded } from "@/app/use-load";
 import { GivenCard, GivenLine } from "@/documents/GivenCard";
 import { type OpenedPayment, PaymentDialog } from "@/invoices/PaymentDialog";
@@ -72,14 +74,37 @@ function Payments({ invoice, run }: PaymentsProps) {
   );
 }
 
-interface InvoicesCardProps {
-  loaded: Loaded<OrderInvoices>;
-  // Under the list: how to make the invoice
-  children?: ReactNode;
+// How to make the next one, the one before the delivery first, or why there is none yet
+function NextInvoice({ orderId, given: { invoices, isReady, isPrepaymentReady } }: { orderId: number; given: OrderInvoices }) {
+  const { t } = useWords();
+  const isPrepaid = invoices.length > 0;
+  if (invoices.some(({ kind }) => kind !== "prepayment")) return null;
+  const link = buttonVariants({ variant: "outline" });
+  return (
+    <>
+      {isReady ? null : <p className="text-muted-foreground">{t(isPrepaid || isPrepaymentReady ? "invoices.list.needsNote" : "invoices.list.needsConfirmation")}</p>}
+      {isReady || isPrepaymentReady ? (
+        <div className="flex flex-wrap gap-3">
+          {isPrepaymentReady ? <Link to={prepaymentPath(orderId)} className={link}>{t("invoices.prepayment.prepare")}</Link> : null}
+          {isReady ? <Link to={invoicePath(orderId)} className={link}>{t(isPrepaid ? "invoices.list.prepareFinal" : "invoices.list.prepare")}</Link> : null}
+        </div>
+      ) : null}
+    </>
+  );
 }
 
-// The invoice of an order as the PDF the client has, with the payments of it
-export function InvoicesCard({ loaded, children }: InvoicesCardProps) {
+function outdatedText({ invoices: [newest], isOutdated }: OrderInvoices): "outdated" | "outdatedPrepayment" | null {
+  if (!isOutdated) return null;
+  return newest?.kind === "prepayment" ? "outdatedPrepayment" : "outdated";
+}
+
+interface InvoicesCardProps {
+  orderId: number;
+  loaded: Loaded<OrderInvoices>;
+}
+
+// The invoices of an order, each as the PDF the client has, with the payments of it, and how to make the next
+export function InvoicesCard({ orderId, loaded }: InvoicesCardProps) {
   const words = useWords();
   const { t } = words;
   const { replace, recheck } = loaded;
@@ -97,22 +122,20 @@ export function InvoicesCard({ loaded, children }: InvoicesCardProps) {
       loaded={loaded}
       errorOf={invoiceErrorOf}
       words={{ title: t("invoices.list.title"), loading: t("invoices.list.loading"), empty: t("invoices.list.empty") }}
-      warningOf={({ isOutdated }) => (isOutdated ? t("invoices.list.outdated") : null)}
+      warningOf={(given) => {
+        const key = outdatedText(given);
+        return key && t(`invoices.list.${key}`);
+      }}
       linesOf={({ invoices }) => invoices.map((invoice) => (
         <GivenLine key={invoice.id} number={invoice.number} href={invoicePdfUrl(invoice.id)} label={t("invoices.list.open", { number: invoice.number })}
           badge={{ id: invoice.state, label: t(`invoices.states.${invoice.state}`), ...PAYMENT_BADGES[invoice.state] }}
-          note={t("invoices.list.dates", {
-            issued: dayText(words, invoice.issuedOn), note: invoice.deliveryNoteNumber, due: dayText(words, invoice.dueOn),
-          })}
+          note={invoiceNote(words, invoice)}
           aside={t("invoices.list.gross", { sum: moneyText(words, invoice.gross) })}>
           <Payments invoice={invoice} run={run} />
         </GivenLine>
       ))}
     >
-      {({ invoices, isReady }) => {
-        if (isReady) return children;
-        return invoices.length ? null : <p className="text-muted-foreground">{t("invoices.list.needsNote")}</p>;
-      }}
+      {(given) => <NextInvoice orderId={orderId} given={given} />}
     </GivenCard>
   );
 }

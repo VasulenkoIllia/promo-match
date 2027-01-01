@@ -41,13 +41,51 @@ export interface InvoiceTerms {
   paymentDays: number;
 }
 
-export function parseInvoice({ deliveredOn, paymentDays }: InvoiceBody, today: string): InvoiceTerms {
-  if (!isDay(deliveredOn)) throw new DocumentInputError("deliveredOn: not a date");
-  if (deliveredOn < dayAfter(today, -MAX_DELIVERY_DAYS) || deliveredOn > dayAfter(today, MAX_DELIVERY_DAYS)) {
+function checkDeliveryDay(day: string, today: string): void {
+  if (!isDay(day)) throw new DocumentInputError("deliveredOn: not a date");
+  if (day < dayAfter(today, -MAX_DELIVERY_DAYS) || day > dayAfter(today, MAX_DELIVERY_DAYS)) {
     throw new DocumentInputError(`deliveredOn: at most ${MAX_DELIVERY_DAYS} days from today`);
   }
+}
+
+export function parseInvoice({ deliveredOn, paymentDays }: InvoiceBody, today: string): InvoiceTerms {
+  checkDeliveryDay(deliveredOn, today);
   if (paymentDays === null) throw new DocumentInputError("paymentDays: give a number");
   return { deliveredOn, paymentDays };
+}
+
+// The whole sum, before the delivery
+export const MAX_PERCENT = 100;
+
+export const prepaymentBodySchema = {
+  ...invoiceBodySchema, required: ["percent", ...invoiceBodySchema.required],
+  properties: {
+    ...invoiceBodySchema.properties,
+    // null is refused by parsePrepayment, as that of paymentDays
+    percent: { type: ["integer", "null"], minimum: 1, maximum: MAX_PERCENT },
+    deliveredOn: { ...DAY, type: ["string", "null"] },
+  },
+};
+
+export interface PrepaymentBody extends Omit<InvoiceBody, "deliveredOn"> {
+  percent: number | null;
+  deliveredOn: string | null;
+}
+
+// What the user may set before an invoice of a part of the sum, or of all of it, is given
+export interface PrepaymentTerms {
+  // Of the sum of the order, whole percents
+  percent: number;
+  // The day the goods are to come; null: not known yet, and the invoice names none
+  deliveredOn: string | null;
+  paymentDays: number;
+}
+
+export function parsePrepayment({ percent, deliveredOn, paymentDays }: PrepaymentBody, today: string): PrepaymentTerms {
+  if (percent === null) throw new DocumentInputError("percent: give a number");
+  if (deliveredOn !== null) checkDeliveryDay(deliveredOn, today);
+  if (paymentDays === null) throw new DocumentInputError("paymentDays: give a number");
+  return { percent, deliveredOn, paymentDays };
 }
 
 export const invoiceParamsSchema = { type: "object", required: ["invoiceId"], properties: { invoiceId: ID } } as const;

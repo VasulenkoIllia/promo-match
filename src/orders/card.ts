@@ -2,7 +2,7 @@
 // (src/orders/pricing.ts). Money and percents go out as text. Pure.
 import type { ClientEntry } from "../clients/store.js";
 import type { Prisma } from "../generated/prisma/client.js";
-import type { ClientOrderStatus } from "../generated/prisma/enums.js";
+import type { ClientOrderStatus, InvoiceKind } from "../generated/prisma/enums.js";
 import { balanceOf, type PaymentState } from "../invoices/payments.js";
 import { thumbUrl } from "../photos/thumbs.js";
 import { ORDER_CURRENCY, orderSums, type PricingTerms, quantityAmounts } from "./pricing.js";
@@ -125,7 +125,8 @@ export type OrderSummary = OrderHead & OrderSum & {
   approvedOffer: string | null;
   confirmation: string | null;
   deliveryNote: string | null;
-  invoice: { number: string; state: PaymentState } | null;
+  // The one before the delivery first, then the one after it, whichever are given
+  invoices: { number: string; kind: InvoiceKind; state: PaymentState }[];
 };
 
 const COST_PLACES = 4;
@@ -202,17 +203,17 @@ export interface SummaryRow extends Omit<OrderRow, "updatedAt"> {
   // The newest one alone, of each
   confirmations: { number: string }[];
   deliveryNotes: { number: string }[];
-  invoices: { number: string; gross: Decimal; payments: { amount: Decimal }[] }[];
+  // In the order given
+  invoices: { number: string; kind: InvoiceKind; gross: Decimal; payments: { amount: Decimal }[] }[];
 }
 
 export function orderSummary(order: SummaryRow): OrderSummary {
-  const [invoice] = order.invoices;
   return {
     id: order.id, status: order.status, createdAt: order.createdAt.toISOString(), client: order.client,
     products: order.items.slice(0, SHOWN_PRODUCTS).map((item) => item.name), productsTotal: order.items.length,
     approvedOffer: order.approval?.offer.number ?? null, confirmation: order.confirmations[0]?.number ?? null,
     deliveryNote: order.deliveryNotes[0]?.number ?? null,
-    invoice: invoice ? { number: invoice.number, state: balanceOf(invoice.gross, invoice.payments.map(({ amount }) => amount)).state } : null,
+    invoices: order.invoices.map(({ number, kind, gross, payments }) => ({ number, kind, state: balanceOf(gross, payments.map(({ amount }) => amount)).state })),
     ...sumOf(order),
   };
 }
