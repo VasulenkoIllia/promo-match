@@ -63,9 +63,9 @@ function navOf(role: Role, t: Translate, ownCount: number | undefined): NavGroup
         icon: MODULE_ICONS.F1, badge: ownCount, mobile: true,
       },
       { id: "comparisons", label: t("nav.comparisons"), href: PATHS.comparisons, icon: MODULE_ICONS.LC12 },
-      { id: "orders", label: t("nav.orders"), href: PATHS.orders, icon: MODULE_ICONS.B3 },
+      { id: "orders", label: t("nav.orders"), href: PATHS.orders, icon: MODULE_ICONS.B3, mobile: true },
       { id: "clients", label: t("nav.clients"), href: PATHS.clients, icon: MODULE_ICONS.B1 },
-      { id: "suppliers", label: t("nav.suppliers"), shortLabel: t("nav.suppliersShort"), href: PATHS.suppliers, icon: MODULE_ICONS.F4, mobile: true },
+      { id: "suppliers", label: t("nav.suppliers"), href: PATHS.suppliers, icon: MODULE_ICONS.F4 },
     ],
   };
   if (role !== "admin") return [main];

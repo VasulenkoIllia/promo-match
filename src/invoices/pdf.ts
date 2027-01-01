@@ -2,7 +2,7 @@
 // «Schlussrechnung» where the client was asked for a part before, and that one. Drawn from their contents alone
 // (src/invoices/content.ts), on the paper all the documents share (src/documents/paper.ts).
 import { dayText, moneyText, paymentLines, percentText } from "../documents/german.js";
-import { type Column, type Doc, drawClosing, drawHead, drawHeader, drawOpening, drawRow, drawSum, keepTogether, PRODUCT_GAP, renderPaper, ROW, WIDTH } from "../documents/paper.js";
+import { type Column, type Doc, drawClosing, drawHead, drawHeader, drawOpening, drawRow, drawSum, keepTogether, PRODUCT_GAP, renderPaper, ROW, rowHeight, WIDTH } from "../documents/paper.js";
 import { drawLumpSum, drawPricedProducts, TOTAL_WIDTH } from "../documents/product-table.js";
 import type { InvoiceContent, PrepaymentContent } from "./content.js";
 import { MAX_PERCENT } from "./request.js";
@@ -90,9 +90,9 @@ const DEDUCTED_COLUMNS: Column[] = [
 const DEDUCTED_SUM_COLUMNS: Column[] = [{ title: "", width: REST_WIDTH, isLeft: true }, ...MONEY_COLUMNS];
 const LEFT_COLUMNS: Column[] = [{ title: "Beschreibung", width: WIDTH - TOTAL_WIDTH, isLeft: true }, { title: "Betrag", width: TOTAL_WIDTH }];
 
-// A heading over a table, kept on a page with all of its rows
-function drawTitled(doc: Doc, title: string, rows: number, draw: () => void): void {
-  keepTogether(doc, ROW * (rows + 1));
+// A heading over a table, kept on a page with all of its rows; height: of these
+function drawTitled(doc: Doc, title: string, height: number, draw: () => void): void {
+  keepTogether(doc, ROW + height);
   drawRow(doc, [{ title, width: WIDTH, isLeft: true }], [title], { isBold: true });
   draw();
   doc.y += PRODUCT_GAP;
@@ -104,12 +104,15 @@ function drawDeduction(doc: Doc, content: FinalContent): void {
   const { prepayment: { number, issuedOn, percent, sum: asked }, sum, left, vatPercent, confirmationNumber } = content;
   const names = `${prepaymentWords({ percent, confirmationNumber }).name}en`;
   const askedTexts = [asked.net, asked.vat, asked.gross].map(moneyText);
-  drawTitled(doc, `Verrechnung der ${names}`, 3, () => {
+  const askedRow = [dayText(issuedOn), number, percentText(vatPercent), ...askedTexts];
+  // A number with a long prefix takes more lines than one
+  const height = rowHeight(doc, DEDUCTED_COLUMNS, askedRow);
+  drawTitled(doc, `Verrechnung der ${names}`, ROW * 2 + height, () => {
     drawHeader(doc, DEDUCTED_COLUMNS);
-    drawRow(doc, DEDUCTED_COLUMNS, [dayText(issuedOn), number, percentText(vatPercent), ...askedTexts]);
+    drawRow(doc, DEDUCTED_COLUMNS, askedRow, { height });
     drawRow(doc, DEDUCTED_SUM_COLUMNS, [`Summe ${names}`, ...askedTexts], { isBold: true });
   });
-  drawTitled(doc, "Schlussrechnung", 6, () => {
+  drawTitled(doc, "Schlussrechnung", ROW * 6, () => {
     drawHeader(doc, LEFT_COLUMNS);
     drawRow(doc, LEFT_COLUMNS, ["Summe Schlussrechnung brutto", moneyText(sum.gross)]);
     drawRow(doc, LEFT_COLUMNS, [`Summe ${names} brutto`, moneyText(asked.gross)]);

@@ -245,10 +245,14 @@ export function statusErrorText(failure: ApiFailure, words: (status: number) => 
   return { message: words(failure.status), detail: failure.detail };
 }
 
+// The statuses of the own products whose words name the whole reason: the server's English line would only repeat it
+const SAID_WHOLE: readonly number[] = [404, 409, 504];
+
 export function ownProductErrorText(failure: ApiFailure): ErrorText {
-  return statusErrorText(failure, (status) => (isOneOf(OWN_PRODUCT_STATUSES, status)
+  const text = statusErrorText(failure, (status) => (isOneOf(OWN_PRODUCT_STATUSES, status)
     ? ({ t }) => t(`errors.own.${status}`)
     : defaultStatusText(status)));
+  return failure.kind === "status" && SAID_WHOLE.includes(failure.status) ? { ...text, detail: null } : text;
 }
 
 // A failure of the API in the given words; anything else is the page's own bug, for the console

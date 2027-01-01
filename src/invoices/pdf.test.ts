@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { drawnBy } from "../documents/drawn-fixture.js";
+import { ROW } from "../documents/paper.js";
 import { Prisma } from "../generated/prisma/client.js";
 import { CLIENT, contentOf, orderRow, quantity, SECRETS, SELLER } from "../offers/offer-fixture.js";
 import { type InvoiceContent, invoiceContent, prepaymentContent, type PrepaymentContent } from "./content.js";
@@ -92,6 +93,21 @@ describe("a final invoice", () => {
       "Verbleibende Restforderung brutto", "923,44 EUR",
     ]) expect(texts).toContain(line);
     expect(texts.join("\n")).toContain("bis zum 16.01.2027 fällig");
+  });
+
+  it("prints the whole number of the one before, on more lines where the column has no room for it", async () => {
+    const shown = content(orderRow(PRICED), 1000, 14, asked(60));
+    // The longest prefix the settings take, with no place to break it, and the longest number
+    for (const number of ["TEST-RE-2027-1006", "RECHNUNGENFIRMA2027X999999998"]) {
+      const { lines } = await drawn({ ...shown, prepayment: shown.prepayment && { ...shown.prepayment, number } });
+      const start = lines.findIndex(({ text }) => text === "20.12.2026") + 1;
+      const end = lines.findIndex(({ text }, index) => index > start && text === "19 %");
+      const inCell = lines.slice(start, end);
+      expect(inCell.map(({ text }) => text).join("")).toBe(number);
+      // The row is as high as its number: the sum under it is a whole row lower than the last line
+      const sum = lines.find(({ text }) => text === "Summe Teilrechnungen");
+      expect((sum?.y ?? 0) - (inCell.at(-1)?.y ?? 0)).toBeCloseTo(ROW);
+    }
   });
 
   it("says what is left on the first page while there is room, though the closing has none", async () => {

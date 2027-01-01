@@ -19,11 +19,15 @@ describe("quantities", () => {
   it("takes one whole number", () => {
     expect(["250", " 1 000 ", "0", "1,5", "", "1000001"].map(typedQuantity)).toEqual([250, 1000, undefined, undefined, undefined, undefined]);
   });
-  it("takes several, ascending and once each, or says what is wrong", () => {
-    expect(typedOrderQuantities("500, 100, 100")).toEqual([100, 500]);
+  it("takes several, ascending, or says what is wrong", () => {
+    expect(typedOrderQuantities("500, 100; 250")).toEqual([100, 250, 500]);
     expect(typedOrderQuantities(" ")).toBe("none");
     expect(typedOrderQuantities("100, x")).toBe("notNumbers");
     expect(typedOrderQuantities("1,2,3,4,5,6,7,8,9,10,11")).toBe("tooMany");
+  });
+  it("says a quantity is repeated rather than taking it once", () => {
+    for (const text of ["250, 250", "100, 250, 0250", "1,2,3,4,5,6,7,8,9,10,10"]) expect([text, typedOrderQuantities(text)]).toEqual([text, "twice"]);
+    expect(typedOrderQuantities("250,")).toEqual([250]);
   });
 });
 

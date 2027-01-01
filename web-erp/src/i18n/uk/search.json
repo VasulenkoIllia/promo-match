@@ -47,7 +47,9 @@
   "query": {
     "heading": "Опис",
     "placeholder": "Наприклад: червона керамічна чашка з логотипом",
-    "hint": "Будь-якою мовою. Новий рядок: Shift+Enter."
+    "hint": "Будь-якою мовою. Новий рядок: Shift+Enter.",
+    "typed": "{{typed, number}} з {{max, number}} знаків",
+    "full": "{{max, number}} з {{max, number}} знаків, далі не вміщується"
   },
   "filters": {
     "sources": "Постачальники",

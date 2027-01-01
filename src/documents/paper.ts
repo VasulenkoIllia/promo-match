@@ -108,16 +108,24 @@ export interface Column {
   isLeft?: boolean;
 }
 
-export function drawRow(doc: Doc, columns: Column[], texts: string[], { isBold = false, isBand = false } = {}): void {
+// Of a plain row with a text that may not fit its column: ROW, and what the lines after the first add
+export function rowHeight(doc: Doc, columns: Column[], texts: string[]): number {
+  font(doc, TEXT, SIZE.text);
+  const heights = columns.map(({ width }, index) => doc.heightOfString(texts[index] ?? "", { ...PLAIN, width: width - 2 * PAD }));
+  return ROW + Math.max(0, ...heights.map((height) => height - doc.currentLineHeight(true)));
+}
+
+// What has no room in its column and the height is cut off
+export function drawRow(doc: Doc, columns: Column[], texts: string[], { isBold = false, isBand = false, height = ROW } = {}): void {
   const { y } = doc;
-  if (isBand) doc.rect(LEFT, y, WIDTH, ROW).fill(BAND);
+  if (isBand) doc.rect(LEFT, y, WIDTH, height).fill(BAND);
   font(doc, isBold ? BOLD : TEXT, SIZE.text);
   let x = LEFT;
   columns.forEach(({ width, isLeft }, index) => {
-    write(doc, texts[index] ?? "", x + PAD, y + 2, { width: width - 2 * PAD, align: isLeft ? "left" : "right", height: ROW });
+    write(doc, texts[index] ?? "", x + PAD, y + 2, { width: width - 2 * PAD, align: isLeft ? "left" : "right", height });
     x += width;
   });
-  doc.y = y + ROW;
+  doc.y = y + height;
 }
 
 export const drawHeader = (doc: Doc, columns: Column[]): void => drawRow(doc, columns, columns.map(({ title }) => title), { isBold: true, isBand: true });

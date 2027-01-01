@@ -4,8 +4,8 @@ import type { SearchSettings } from "@/core/search-settings";
 import type { Words } from "@/core/words";
 import { wordsIn } from "@/core/words-fixture";
 import {
-  createSingleFlight, EMPTY_FILTERS, formIssue, initialModel, isPageSearchKey, isSearchKey, isStaleSearch, resultsViewOf, type ResultsView, type SearchForm, searchBody,
-  searchFailure, type SearchState, type ShownSearch, shownOf,
+  createSingleFlight, EMPTY_FILTERS, formIssue, initialModel, isPageSearchKey, isSearchKey, isStaleSearch, MAX_TEXT_CHARS, resultsViewOf, type ResultsView, type SearchForm, searchBody,
+  searchFailure, type SearchState, type ShownSearch, shownOf, textCount,
 } from "./search-form";
 
 const form = (overrides: Partial<SearchForm<string>> = {}): SearchForm<string> => ({
@@ -28,6 +28,14 @@ describe("formIssue", () => {
       .toBe("Мінімальний залишок: ціле число від 1 до 10\u00a0000\u00a0000.");
     expect(formIssue(form({ photos: ["a"] }))).toBeNull();
     expect(formIssue(form({ query: "mug" }))).toBeNull();
+  });
+});
+
+describe("textCount", () => {
+  it("counts what is typed and says when no more fits", () => {
+    expect([0, 12, MAX_TEXT_CHARS - 1, MAX_TEXT_CHARS].map((length) => said(textCount("a".repeat(length))))).toEqual([
+      "0 з 1\u00a0000 знаків", "12 з 1\u00a0000 знаків", "999 з 1\u00a0000 знаків", "1\u00a0000 з 1\u00a0000 знаків, далі не вміщується",
+    ]);
   });
 });
 

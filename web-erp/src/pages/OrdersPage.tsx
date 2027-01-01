@@ -176,6 +176,8 @@ export function OrdersPage() {
         ) : (
           <DataTable
             label={t("orders.listLabel")}
+            // On a phone the rows are cards, and the kit keeps the sum at the right edge there too, apart from the other fields
+            className="[&_dl>div]:text-start"
             columns={columns}
             rows={page?.items}
             isPending={state.kind === "loading"}

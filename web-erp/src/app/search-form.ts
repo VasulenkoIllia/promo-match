@@ -111,6 +111,13 @@ export function formIssue<Photo>(form: Pick<SearchForm<Photo>, "query" | "photos
   return parseMinStock(form.filters.minStock) === "invalid" ? minStockInvalid : null;
 }
 
+// The text field takes no more than the bound, so a longer paste is cut: said as the field fills
+export const isTextFull = (text: string): boolean => text.length >= MAX_TEXT_CHARS;
+
+export const textCount = (text: string): Message => ({ t }) => (isTextFull(text)
+  ? t("query.full", { max: MAX_TEXT_CHARS })
+  : t("query.typed", { typed: text.length, max: MAX_TEXT_CHARS }));
+
 export const minStockInvalid: Message = ({ t }) => t("filters.minStockInvalid", { max: MAX_MIN_STOCK });
 
 // The body of a search from the form, or what is missing from it. encode: a photo in its frame as a data URL of a JPEG.

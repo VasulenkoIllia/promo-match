@@ -36,6 +36,7 @@ function Models({ product, onPick }: PickProps & { product: OwnProductItem }) {
   const pick = (modelId: number | null, about: string | null) => onPick({ ownProductId: product.id, modelId, name: product.name, about, quantities: [] });
   return (
     <div className="space-y-3 rounded-md border p-3">
+      <p className="text-sm font-medium">{t("orders.add.ownBoughtAs")}</p>
       {models.length ? (
         <ul className="divide-y" aria-label={t("orders.add.ownModels", { name: product.name })}>
           {models.map((model) => {
@@ -86,7 +87,7 @@ function Products({ query, onPick }: PickProps & { query: OwnProductsQuery }) {
         <ul className="divide-y" aria-label={t("orders.add.ownList")}>
           {shown.map((product) => (
             <ProductLine key={product.id} photo={product.cover} name={product.name} about={[product.code, product.category?.name].filter(Boolean).join(" · ")} action={{
-              label: t("orders.add.ownShow"), name: t("orders.add.ownShowOf", { name: product.name }), isExpanded: openId === product.id,
+              label: t("orders.add.choose"), name: t("orders.add.ownChooseOf", { name: product.name }), isExpanded: openId === product.id,
               onPress: () => setOpenId(openId === product.id ? null : product.id),
             }}>
               {openId === product.id ? <Models product={product} onPick={onPick} /> : null}

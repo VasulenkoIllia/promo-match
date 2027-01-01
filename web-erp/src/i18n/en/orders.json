@@ -160,8 +160,8 @@
       "ownNone": "I found nothing in our range.",
       "ownFirst": "The first {{shown}} of {{total}}. Add a word to see the rest.",
       "ownFound": "Found: {{total}}",
-      "ownShow": "What we buy it as",
-      "ownShowOf": "What we buy it as: {{name}}",
+      "ownBoughtAs": "What we buy it as",
+      "ownChooseOf": "Choose: {{name}}",
       "ownModels": "Suppliers' products for «{{name}}»",
       "ownNoModels": "No supplier's product on sale is linked to this one. You will type the purchase price by hand.",
       "ownAlone": "Without a supplier's product",
@@ -184,6 +184,7 @@
       "quantitiesIssues": {
         "none": "Type at least one quantity.",
         "notNumbers": "Whole numbers only, separated by commas, with no spaces inside a number.",
+        "twice": "A quantity is repeated. Type each one once.",
         "tooMany": "At most {{max, number}} quantities."
       },
       "submit": "Add to the order",

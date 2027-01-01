@@ -18,6 +18,13 @@
   display: none;
 }
 
+/* The phone's bottom menu gives each item the width of its own name: in the kit's equal fifths «Замовлення», the longest
+ * one (src/app/Shell.tsx), is cut on a phone of 390 px, while «Ще» stands half empty */
+[data-slot="bottom-nav"] li {
+  flex: auto;
+  min-width: var(--touch-min);
+}
+
 /* While «Нагору» floats (src/search/ToTopButton.tsx), what the keyboard brings into view stops above it (WCAG 2.4.11), as
  * the kit does for its save bar: the catalogue's «Наступна сторінка» stood wholly under it. Not for the button of the
  * search page kept hidden under another one (src/app/Shell.tsx) */

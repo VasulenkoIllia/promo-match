@@ -70,8 +70,8 @@ describe("the words of the settings", () => {
   it("keeps the capitals of a name inside a sentence", () => {
     expect(changedNoteText(uk, ["isFeatureCheck"], { ...defaults, isFeatureCheck: true }))
       .toBe("Пошук ішов зі зміненими налаштуваннями: перевіряти ознаки через Claude (увімкнено).");
-    expect(beforeSwitchesText(uk, "photo-heavier")).toBe("До перемикачів: фото важливіше");
-    expect(beforeSwitchesText(en, false)).toBe("Before the switches: off");
+    expect(beforeSwitchesText(uk, "photo-heavier")).toBe("Початково: фото важливіше");
+    expect(beforeSwitchesText(en, false)).toBe("Originally: off");
   });
 
   it("names the refusals of a save in the page's own words and any other status by its number", () => {

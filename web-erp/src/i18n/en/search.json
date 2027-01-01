@@ -47,7 +47,9 @@
   "query": {
     "heading": "Description",
     "placeholder": "For example: red ceramic mug with a logo",
-    "hint": "Any language. New line: Shift+Enter."
+    "hint": "Any language. New line: Shift+Enter.",
+    "typed": "{{typed, number}} of {{max, number}} characters",
+    "full": "{{max, number}} of {{max, number}} characters, no more fits"
   },
   "filters": {
     "sources": "Suppliers",

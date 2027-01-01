@@ -7,6 +7,7 @@ import { Spinner } from "@/components/ui/spinner";
 import { Switch } from "@/components/ui/switch";
 import { Textarea } from "@/components/ui/textarea";
 import type { PhotoChoiceState } from "@/hooks/use-photo-choice";
+import { announce } from "@/lib/announce";
 import { optionsOfKinds, SCOPE_KINDS, type SearchOptions } from "@/core/api";
 import { type FilterState, parseMinStock, type SharedCategoryEntry } from "@/core/format";
 import { type ErrorText, errorTextFor, searchErrorText } from "@/core/text";
@@ -14,7 +15,7 @@ import type { SearchSettingsChoice } from "@/core/useSearchSettings";
 import { type Message, useWords } from "@/core/words";
 import { ErrorNote } from "@/app/ErrorNote";
 import { ScopeSwitch } from "@/app/ScopeSwitch";
-import { isSearchKey, MAX_TEXT_CHARS } from "@/app/search-form";
+import { isSearchKey, isTextFull, MAX_TEXT_CHARS, textCount } from "@/app/search-form";
 import type { LoadState } from "@/app/use-load";
 import { Filters } from "./Filters";
 
@@ -63,6 +64,12 @@ export function QueryPanel(props: QueryPanelProps) {
     onSearch();
   };
 
+  // The counter changes with every key, so only the field filling up is read out
+  const changeQuery = (next: string) => {
+    onQuery(next);
+    if (isTextFull(next) && !isTextFull(query)) announce(textCount(next)(words));
+  };
+
   // A held Enter searches once
   const onQueryKeyDown = (event: KeyboardEvent<HTMLTextAreaElement>) => {
     const { key, shiftKey, keyCode, nativeEvent } = event;
@@ -97,11 +104,14 @@ export function QueryPanel(props: QueryPanelProps) {
           maxLength={MAX_TEXT_CHARS}
           placeholder={t("query.placeholder")}
           value={query}
-          aria-describedby={`${queryId}-hint`}
-          onChange={(event) => onQuery(event.target.value)}
+          aria-describedby={`${queryId}-hint ${queryId}-count`}
+          onChange={(event) => changeQuery(event.target.value)}
           onKeyDown={onQueryKeyDown}
         />
-        <FieldDescription id={`${queryId}-hint`}>{t("query.hint")}</FieldDescription>
+        <div className="flex flex-wrap justify-between gap-x-4 gap-y-1">
+          <FieldDescription id={`${queryId}-hint`} className="nth-last-2:mt-0">{t("query.hint")}</FieldDescription>
+          <FieldDescription id={`${queryId}-count`} className="tabular-nums">{textCount(query)(words)}</FieldDescription>
+        </div>
       </Field>
       {/* Under the text it is about, apart from the filters, to be turned on and off at hand (owner's request 2026-12-22):
           «Шукати» stands below every filter, two screens down on a laptop */}

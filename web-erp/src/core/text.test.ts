@@ -227,12 +227,18 @@ describe("the filters' words", () => {
 });
 
 describe("ownProductErrorText", () => {
-  it("explains a taken name in its own words and keeps the server's detail apart", () => {
+  it("explains a taken name in its own words alone", () => {
     const taken = ownProductErrorText({ kind: "status", status: 409, detail: "another own product has this name or code" });
     expect(taken.message(uk)).toBe("Свій товар з такою назвою чи артикулом уже є, можливо, в архіві.");
-    expect(taken.detail).toBe("another own product has this name or code");
+    expect(taken.detail).toBeNull();
     expect(ownProductErrorText({ kind: "status", status: 404, detail: "x" }).message(uk)).toBe("Не знайшов цей товар чи модель.");
     expect(ownProductErrorText({ kind: "status", status: 418, detail: null }).message(uk)).toContain("418");
+  });
+
+  it("keeps the server's line only where the words do not name the whole reason", () => {
+    const detailOf = (status: number) => ownProductErrorText({ kind: "status", status, detail: "x" }).detail;
+    expect([404, 409, 504].map(detailOf)).toEqual([null, null, null]);
+    expect([400, 403, 418, 500].map(detailOf)).toEqual(["x", "x", "x", "x"]);
   });
 
   it("does not speak of the search's photo, filters or budget", () => {

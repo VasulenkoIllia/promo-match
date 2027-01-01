@@ -1,6 +1,6 @@
 // The fields of an order as typed and as shown (pages/OrderPage.tsx), and the list's address. Pure: no sum is computed
 // here, all of them come from the server.
-import { ownQuantities } from "./price-choice";
+import { typedEach } from "./price-choice";
 import { wholeIn } from "./catalog-query";
 import { ORDER_STATUSES, type OrdersQuery, type OrderStatus } from "./orders-api";
 import { isOneOf } from "./text";
@@ -46,13 +46,15 @@ export function typedQuantity(text: string): number | undefined {
   return wholeIn(text.replaceAll(/\s/g, ""), 1, MAX_QUANTITY) ?? undefined;
 }
 
-export type OrderQuantitiesIssue = "none" | "notNumbers" | "tooMany";
+export type OrderQuantitiesIssue = "none" | "notNumbers" | "twice" | "tooMany";
 
 // As typed, "100, 250, 500": the quantities ascending, or what is wrong with them
 export function typedOrderQuantities(text: string): number[] | OrderQuantitiesIssue {
-  const quantities = ownQuantities(text);
+  const quantities = typedEach(text);
   if (quantities === null) return "notNumbers";
   if (!quantities.length) return "none";
+  // Said rather than taken as one: a slip for another quantity reads the same
+  if (new Set(quantities).size < quantities.length) return "twice";
   return quantities.length > MAX_ORDER_QUANTITIES ? "tooMany" : quantities.sort((left, right) => left - right);
 }
 
