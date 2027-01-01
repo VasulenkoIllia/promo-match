@@ -20,9 +20,11 @@ interface ItemProps {
   orderId: number;
   item: OfferDraftItem;
   run: RunChange<OfferDraft>;
+  // Of a text (SavedField.tsx)
+  onRefused: () => () => void;
 }
 
-function TextEdit({ orderId, item, run, textKey, onReset }: ItemProps & { textKey: OfferText; onReset: () => void }) {
+function TextEdit({ orderId, item, run, onRefused, textKey, onReset }: ItemProps & { textKey: OfferText; onReset: () => void }) {
   const { t } = useWords();
   const { isPending, error, act } = useOrderAction(run, offerErrorOf);
   const { itemId, name, texts, changed } = item;
@@ -49,6 +51,7 @@ function TextEdit({ orderId, item, run, textKey, onReset }: ItemProps & { textKe
         invalidText={t(`offers.invalid.${textKey}`, { max: OFFER_TEXT_CHARS[textKey] })}
         errorOf={offerErrorOf}
         onSave={(text) => run(() => changeOfferText(orderId, itemId, textKey, text))}
+        onRefused={onRefused}
       />
       {WITH_DEFAULT.has(textKey) && changed.includes(textKey) ? (
         <Button type="button" size="sm" variant="ghost" className="relative touch-target" disabled={isPending} focusableWhenDisabled

@@ -80,6 +80,8 @@ export type OrderSummary = OrderHead & OrderSum & {
   productsTotal: number;
   // The numbers of the offer approved and of the documents made of it that hold; null: none
   approvedOffer: string | null;
+  // Of what is approved, where the order has no sum for its several quantities; null: it has one, or nothing is approved
+  approvedSum: { net: string; vat: string; gross: string } | null;
   confirmation: string | null;
   deliveryNote: string | null;
   // The one before the delivery first, then the one after it, whichever are given

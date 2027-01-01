@@ -63,6 +63,9 @@ export function senderLine({ name, street, postalCode, city }: Seller): string {
   return joined([name, street, joined([postalCode, city])], " - ");
 }
 
+// In groups of four, as it is printed for people (ISO 13616)
+const ibanText = (iban: string): string => iban.replaceAll(/.{4}(?=.)/g, "$& ");
+
 // The columns at the foot of each page, without what the settings do not have
 export function footerColumns(seller: Seller): string[][] {
   const labelled = (label: string, value: string | null) => (value ? [`${label} ${value}`] : []);
@@ -70,6 +73,6 @@ export function footerColumns(seller: Seller): string[][] {
     [seller.name ?? "", seller.street ?? "", joined([seller.postalCode, seller.city]), seller.country ?? ""].filter(Boolean),
     [...labelled("Tel.", seller.phone), ...labelled("E-Mail", seller.email), ...labelled("Web", seller.website)],
     [...labelled("USt.-ID", seller.vatId), ...labelled("Steuer-Nr.", seller.taxNumber), ...labelled("Inhaber/-in", seller.owner)],
-    [...labelled("Bank", seller.bankName), ...labelled("IBAN", seller.iban), ...labelled("BIC", seller.bic)],
+    [...labelled("Bank", seller.bankName), ...labelled("IBAN", seller.iban && ibanText(seller.iban)), ...labelled("BIC", seller.bic)],
   ];
 }

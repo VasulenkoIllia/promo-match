@@ -5,6 +5,7 @@
     "missingTitle": "What the delivery note still needs",
     "notConfirmed": "A confirmation comes first",
     "notConfirmedHint": "A delivery note is issued after a confirmation of what is approved now. Issue the confirmation and come back here.",
+    "addressMissing": "The offer has no full address of the client, so the delivery note will not have it either. Check that the delivery address below is filled in. To add the client's own, fill it in under \"Clients\", issue a new offer, approve it and issue a new confirmation.",
     "what": {
       "title": "What is delivered",
       "from": "By confirmation {{number}}, the whole quantity ordered."

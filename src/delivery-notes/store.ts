@@ -7,7 +7,7 @@ import { DocumentConflict } from "../documents/errors.js";
 import { addressLines } from "../documents/german.js";
 import type { IssueService } from "../documents/issue-routes.js";
 import { takeNumber } from "../documents/numbering.js";
-import { type MissingParty, missingParties } from "../documents/parties.js";
+import { isAddressMissing, type MissingParty, missingParties } from "../documents/parties.js";
 import type { ListedProduct } from "../documents/product-table.js";
 import type { Prisma, PrismaClient } from "../generated/prisma/client.js";
 import { deliveredProducts, type DeliveryNoteContent, deliveryNoteContent } from "./content.js";
@@ -42,6 +42,8 @@ export interface DeliveryNoteDraft extends DeliveryNoteTerms {
   confirmationNumber: string;
   // The client as the offer has it, a line each
   client: string[];
+  // The offer has no street or no city of the client, so the note has no address of theirs either
+  isAddressMissing: boolean;
   products: ListedProduct[];
   manager: string | null;
   // What there is no delivery note without
@@ -130,6 +132,7 @@ export function createDeliveryNotesService(db: PrismaClient): DeliveryNotesServi
       const corrected = last?.confirmationId === confirmation.id ? last.content as unknown as DeliveryNoteContent : null;
       return {
         orderId, version, issuedOn: today(), confirmationNumber: confirmation.number, client: addressLines(offer.content.client),
+        isAddressMissing: isAddressMissing(offer.content.client),
         products: deliveredProducts(offer), manager, missing: missingParties(seller, manager), replaces: last?.number ?? null,
         invoice: invoice?.number ?? null,
         deliveryAddress: (corrected ?? confirmation).deliveryAddress,

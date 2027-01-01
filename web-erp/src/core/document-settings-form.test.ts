@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { ApiError } from "./api";
 import type { DocumentSettings } from "./document-settings-api";
-import { checkedSettingsOf, documentSettingsErrorOf, refusedFieldOf, settingsDraftOf } from "./document-settings-form";
+import { checkedSettingsOf, documentSettingsErrorOf, freeNumbersOf, refusedFieldsOf, settingsDraftOf } from "./document-settings-form";
 import { wordsIn } from "./words-fixture";
 
 const uk = await wordsIn("uk");
@@ -52,16 +52,16 @@ describe("checkedSettingsOf", () => {
   });
 });
 
-describe("refusedFieldOf", () => {
+describe("refusedFieldsOf", () => {
   it("finds the field the server names", () => {
-    expect(refusedFieldOf(refusal("iban: the check digits do not match"))).toEqual({ iban: "iban" });
-    expect(refusedFieldOf(refusal("client: number 1009 is given already, go on from 1010 or above"))).toEqual({ "client.nextNumber": "taken" });
+    expect(refusedFieldsOf(refusal("iban: the check digits do not match"))).toEqual({ iban: "iban" });
+    expect(refusedFieldsOf(refusal("client: number 1009 is given already, go on from 1010 or above"))).toEqual({ "client.nextNumber": "taken" });
   });
 
   it("names none for any other failure", () => {
-    expect(refusedFieldOf(refusal("body must have required property 'settings'"))).toEqual({});
-    expect(refusedFieldOf(refusal("iban: x", 500))).toEqual({});
-    expect(refusedFieldOf(new Error("iban: x"))).toEqual({});
+    expect(refusedFieldsOf(refusal("body must have required property 'settings'"))).toEqual({});
+    expect(refusedFieldsOf(refusal("iban: x", 500))).toEqual({});
+    expect(refusedFieldsOf(new Error("iban: x"))).toEqual({});
   });
 });
 
@@ -74,6 +74,16 @@ describe("documentSettingsErrorOf", () => {
   it("says from which number to go on", () => {
     const taken = documentSettingsErrorOf(refusal("client: number K-1009 is given already, go on from 1010 or above"));
     expect([taken.message(uk), taken.detail]).toEqual(["Не збережено. Такий номер уже видано, вільні від 1010.", null]);
+  });
+
+  it("names every series refused at once, each with its free number", () => {
+    const taken = refusal("client: number 1009 is given already, go on from 1010 or above\ninvoice: number RE-1004 is given already, go on from 1005 or above");
+    expect(refusedFieldsOf(taken)).toEqual({ "client.nextNumber": "taken", "invoice.nextNumber": "taken" });
+    expect(freeNumbersOf(taken)).toEqual({ client: "1010", invoice: "1005" });
+    const text = documentSettingsErrorOf(taken);
+    expect([text.message(uk), text.detail]).toEqual([
+      "Не збережено. Такі номери вже видано. Вільні: Номер клієнта (Kundennummer) від 1010; Рахунок (Rechnung) від 1005.", null,
+    ]);
   });
 
   it("keeps the server's line of a series refused for another reason", () => {

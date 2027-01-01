@@ -23,6 +23,9 @@ interface SavedFieldProps<T> {
   rows?: number;
   inputMode?: "decimal" | "text" | "url";
   maxLength?: number;
+  // Called once the field has refused what is typed in it, or its save has failed; what it gives back, once that is over.
+  // A function that stays the same
+  onRefused?: () => () => void;
 }
 
 // Held from the first key to the save, so leaving the page asks (LeaveGuard.tsx). In a ref: whoever waits for the save
@@ -43,10 +46,15 @@ function useUnsavedHold(isNothingTyped: boolean) {
   return { hold, release };
 }
 
+// Before the next press is handled: a button may ask whether a field is refused
+function useRefusedReport(isRefused: boolean, onRefused?: () => () => void) {
+  useLayoutEffect(() => (isRefused ? onRefused?.() : undefined), [isRefused, onRefused]);
+}
+
 // A number or a text of an order saved as the person leaves the field or presses Enter, so the sums follow at once. While
 // nothing is typed it shows the order's own value; a value refused stays as typed, with the reason under it.
 export function SavedField<T>({
-  label, value, parse, invalidText, onSave, errorOf, hint, className, rows, inputMode = "decimal", maxLength,
+  label, value, parse, invalidText, onSave, errorOf, hint, className, rows, inputMode = "decimal", maxLength, onRefused,
 }: SavedFieldProps<T>) {
   const words = useWords();
   const id = useId();
@@ -66,6 +74,7 @@ export function SavedField<T>({
   }, []);
   const note = isInvalid ? invalidText : error?.message(words);
   const isNumber = inputMode === "decimal";
+  useRefusedReport(isInvalid || error !== null, onRefused);
 
   // The order got another value by another way (the price list's button, the markup against the price): what failed here
   // before it is out of date

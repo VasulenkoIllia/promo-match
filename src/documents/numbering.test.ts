@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { Prisma } from "../generated/prisma/client.js";
 import { DocumentSettingsError } from "./errors.js";
-import { type Series, setSeries, takeNumber } from "./numbering.js";
+import { type Series, setAllSeries, setSeries, takeNumber } from "./numbering.js";
 
 // One series held in memory; highest is what the numbers given with its prefix came to
 function fakeTransaction(series: Series, highest: number | null = null) {
@@ -27,6 +27,22 @@ describe("takeNumber", () => {
     expect(await takeNumber(tx, "offer")).toBe("AN-1003");
     expect(await takeNumber(tx, "offer")).toBe("AN-1004");
     expect(row.nextNumber).toBe(1005);
+  });
+});
+
+describe("setAllSeries", () => {
+  it("names every series refused at once, a line each", async () => {
+    const { tx } = fakeTransaction({ prefix: "", nextNumber: 1010 }, 1009);
+    await expect(setAllSeries(tx, { invoice: { nextNumber: 1000 }, offer: { nextNumber: 2000 }, client: { nextNumber: 1000 } })).rejects.toEqual(
+      new DocumentSettingsError("client: number 1009 is given already, go on from 1010 or above\ninvoice: number 1009 is given already, go on from 1010 or above"));
+  });
+
+  it("sets those it takes, and lets any other failure through", async () => {
+    const { tx, row } = fakeTransaction({ prefix: "RE-", nextNumber: 1000 });
+    await setAllSeries(tx, { invoice: { nextNumber: 1017 } });
+    expect(row.nextNumber).toBe(1017);
+    const broken = { ...tx, $queryRaw: () => Promise.reject(new Error("no connection")) } as unknown as Prisma.TransactionClient;
+    await expect(setAllSeries(broken, { invoice: { nextNumber: 1018 } })).rejects.toThrow("no connection");
   });
 });
 

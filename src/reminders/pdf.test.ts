@@ -22,7 +22,7 @@ describe("renderReminder", () => {
       "Muster GmbH\nHerrn Max Muster\nWeg 2\n12345 Musterstadt\nDeutschland",
     ]) expect(texts).toContain(line);
     const all = texts.join("\n");
-    for (const part of ["Sehr geehrter Herr Muster,", "ausstehenden Forderungen", "als gegenstandslos", "IBAN DE89370400440532013000"]) expect(all).toContain(part);
+    for (const part of ["Sehr geehrter Herr Muster,", "ausstehenden Forderungen", "als gegenstandslos", "IBAN DE89 3704 0044 0532 0130 00"]) expect(all).toContain(part);
   });
 
   it("is called «Mahnung» from the second on, and a preview a draft", async () => {

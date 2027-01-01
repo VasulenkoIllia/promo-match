@@ -4,7 +4,7 @@
 // changes and, for now, is never cancelled or replaced. The payments are written by hand, several an invoice, and more than
 // it asks for too.
 import { type Approved, checkOrder, giveDocument, isSameOrdered, MAX_GIVEN, type Ordered, readApproved, readyManager, type Tx } from "../documents/approved.js";
-import { dayAfter, today } from "../documents/days.js";
+import { dayAfter, dayOf, today } from "../documents/days.js";
 import { DocumentConflict, DocumentNotFound } from "../documents/errors.js";
 import type { GivingService, IssueService } from "../documents/issue-routes.js";
 import { takeNumber } from "../documents/numbering.js";
@@ -134,8 +134,6 @@ async function newestDeliveryNote(db: Tx, orderId: number): Promise<NoteRow | un
 }
 
 interface InvoiceRow extends Ordered, Omit<InvoiceHead, keyof Balance | "payments" | "isOverdue" | "reminders" | "nextReminder"> {}
-
-const dayOf = (date: Date): string => date.toISOString().slice(0, 10);
 
 export async function readInvoices(db: Tx, orderId: number): Promise<OrderInvoices> {
   const approval = await db.offerApproval.findUnique({ where: { orderId }, select: { offerId: true, quantities: true } });

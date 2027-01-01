@@ -39,6 +39,8 @@ export interface DeliveryNoteDraft {
   confirmationNumber: string;
   // A line each
   client: string[];
+  // The offer has no street or no city of the client, so the note has no address of theirs either
+  isAddressMissing: boolean;
   products: ListedProduct[];
   // null: the client's own
   deliveryAddress: string | null;

@@ -24,7 +24,7 @@ function Invoice({ draft, heading, recheck }: DraftShown<InvoiceDraft>) {
       <PageHeader title={t(prepayment ? "invoices.finalTitle" : "invoices.title", { number: orderId })} headingRef={heading}
         description={<Link to={orderPath(orderId)} className={LINK}>{t("documents.toOrder")}</Link>} />
       <MissingNote orderId={orderId} title={t("invoices.missingTitle")} missing={missing} />
-      {isAddressMissing ? <AddressNote /> : null}
+      {isAddressMissing ? <AddressNote text={t("invoices.addressMissing")} /> : null}
       <OrderedCard title={t("invoices.what.title")} from={t("invoices.what.from", { number: deliveryNoteNumber })} client={client} products={products}
         prices={{ isPerson, vatPercent, sum }} />
       {prepayment ? <DeductionCard draft={draft} prepayment={prepayment} /> : null}

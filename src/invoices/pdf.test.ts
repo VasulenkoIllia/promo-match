@@ -29,7 +29,7 @@ describe("renderInvoice", () => {
       "Muster GmbH\nHerrn Max Muster\nWeg 2\n12345 Musterstadt\nDeutschland", "1/1",
     ]) expect(texts).toContain(line);
     const all = texts.join("\n");
-    for (const part of ["innerhalb von 14 Tagen", "bis zum 16.01.2027 fällig", "USt.-ID DE000000000", "IBAN DE89370400440532013000"]) expect(all).toContain(part);
+    for (const part of ["innerhalb von 14 Tagen", "bis zum 16.01.2027 fällig", "USt.-ID DE000000000", "IBAN DE89 3704 0044 0532 0130 00"]) expect(all).toContain(part);
   });
 
   it("shows a person the prices with VAT, and asks for the money at once where no days are given", async () => {
@@ -66,6 +66,13 @@ describe("renderPrepayment", () => {
     for (const line of ["Tasse", "1.000 Stk"]) expect(texts).not.toContain(line);
   });
 
+  it("keeps a long number whole in its title and in its row", async () => {
+    const { lines } = await drawnBefore({ ...asked(60), confirmationNumber: "TEST-AB-1008" }, "TEST-RE-1006");
+    const texts = lines.map(({ text }) => text);
+    expect(texts).toEqual(expect.arrayContaining(["Teilrechnung Nr. TEST-RE-1006 aus Auftragsbestätigung", "TEST-AB-1008", "Auftragsbestätigung TEST-AB-1008"]));
+    expect(texts.filter((text) => text.endsWith("-"))).toEqual([]);
+  });
+
   it("asks for all of it, and says that the goods wait for the money", async () => {
     const { texts } = await drawnBefore(asked(100, orderRow(PRICED, PERSON), 1000, "2027-01-20", 0), null);
     expect(texts).toEqual(expect.arrayContaining([
@@ -87,8 +94,27 @@ describe("a final invoice", () => {
     expect(texts.join("\n")).toContain("bis zum 16.01.2027 fällig");
   });
 
-  it("asks for nothing once the whole sum was asked for before", async () => {
+  it("says what is left on the first page while there is room, though the closing has none", async () => {
+    const pagesOf = async (row: ReturnType<typeof orderRow>) => {
+      const quantities = row.items.map(() => 1000);
+      const shared = { ...from(row, 1000), offer: { number: "AN-1000", content: contentOf(row), quantities } };
+      const before = prepaymentContent({ ...shared, terms: { percent: 60, deliveredOn: "2027-01-20", paymentDays: 14 } });
+      const { lines } = await drawn(invoiceContent({
+        ...shared, deliveryNoteNumber: "LI-1000", prepayment: { number: "RE-0999", issuedOn: "2026-12-20", content: before }, terms: { deliveredOn: "2026-12-30", paymentDays: 14 },
+      }));
+      const pageOf = (start: string) => lines.find(({ text }) => text.startsWith(start))?.page;
+      return ["Summe Schlussrechnung", "Verbleibende Restforderung", "Zahlungsbedingungen", "Mit freundlichen"].map(pageOf);
+    };
+    const row = orderRow(PRICED);
+    expect(await pagesOf(row)).toEqual([1, 1, 2, 2]);
+    // No room for the table: it goes on whole
+    const [item] = row.items;
+    expect(await pagesOf({ ...row, items: item ? [1, 2, 3, 4].map((id) => ({ ...item, id })) : [] })).toEqual([2, 2, 2, 2]);
+  });
+
+  it("asks for nothing once the whole sum was asked for before, on one page", async () => {
     const { texts } = await drawn(content(orderRow(PRICED), 1000, 14, asked(100)));
+    expect(texts).toContain("1/1");
     expect(texts).toEqual(expect.arrayContaining(["Verrechnung der Abschlagsrechnungen", "Summe Abschlagsrechnungen brutto", "0,00 EUR"]));
     for (const part of ["überweisen", "fällig", "Zahlungsbedingungen"]) expect(texts.join("\n")).not.toContain(part);
   });

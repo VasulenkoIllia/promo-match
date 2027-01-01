@@ -61,19 +61,35 @@ export function DocumentActions({ isOff, words, labels, check, onStopped, previe
   const { t } = useWords();
   const [working, setWorking] = useState<Work | null>(null);
   const [error, setError] = useState<ErrorText | null>(null);
+  // What was wrong with the fields only after the question: a save on its way then has failed
+  const [notSent, setNotSent] = useState<ErrorText | null>(null);
   const [isAsking, setIsAsking] = useState(false);
   // What was confirmed stays in the question while it closes: the words may be of the next document by then
   const [confirmed, setConfirmed] = useState<Asked | null>(null);
   const wrong = wrongOf(check);
   // A press was stopped by it, and it is not put right yet
   const [isStopped, setIsStopped] = useState(false);
-  if (isStopped && !wrong) setIsStopped(false);
-  const shown = isStopped ? wrong : error;
+  const isWrong = wrong !== null;
+  const [wasWrong, setWasWrong] = useState(isWrong);
+  if (wasWrong !== isWrong) {
+    setWasWrong(isWrong);
+    // Put right: the words about it go, whichever press brought them. What the server said stays until the next press
+    if (!isWrong) {
+      setIsStopped(false);
+      setNotSent(null);
+    }
+  }
+  const shown = isStopped ? wrong : notSent ?? error;
   const isDisabled = isOff || working !== null;
   const question = confirmed ?? words;
 
-  const isRight = (): boolean => {
+  const clear = () => {
     setError(null);
+    setNotSent(null);
+  };
+
+  const isRight = (): boolean => {
+    clear();
     if (!wrong) return true;
     setIsStopped(true);
     onStopped?.();
@@ -84,12 +100,12 @@ export function DocumentActions({ isOff, words, labels, check, onStopped, previe
   const work = async (kind: Work, send: () => Promise<void>): Promise<boolean> => {
     if (isDisabled) return false;
     setWorking(kind);
-    setError(null);
+    clear();
     try {
       await send();
       return true;
     } catch (caught) {
-      if (caught instanceof NotSent) setError(caught.text);
+      if (caught instanceof NotSent) setNotSent(caught.text);
       else {
         const failed = errorOf(caught);
         setError(failed);

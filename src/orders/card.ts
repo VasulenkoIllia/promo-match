@@ -1,6 +1,7 @@
 // An order as the screen shows it (docs/integrations.md, «Замовлення»): what the database keeps with every sum computed
 // (src/orders/pricing.ts). Money and percents go out as text. Pure.
 import type { ClientEntry } from "../clients/store.js";
+import { type ApprovedOffer, confirmedOrder } from "../confirmations/content.js";
 import type { Prisma } from "../generated/prisma/client.js";
 import type { ClientOrderStatus, InvoiceKind } from "../generated/prisma/enums.js";
 import { balanceOf, isOverdue, type PaymentState } from "../invoices/payments.js";
@@ -123,6 +124,8 @@ export type OrderSummary = OrderHead & OrderSum & {
   productsTotal: number;
   // The numbers of the offer approved and of the documents made of it that hold (src/documents/approved.ts); null: none
   approvedOffer: string | null;
+  // Of what is approved, where the order has no sum for its several quantities; null: it has one, or nothing is approved
+  approvedSum: { net: string; vat: string; gross: string } | null;
   confirmation: string | null;
   deliveryNote: string | null;
   // The one before the delivery first, then the one after it, whichever are given
@@ -199,7 +202,7 @@ export function orderCard(order: OrderRow): OrderCard {
 const SHOWN_PRODUCTS = 3;
 
 export interface SummaryRow extends Omit<OrderRow, "updatedAt"> {
-  approval: { offer: { number: string } } | null;
+  approval: ApprovedOffer | null;
   // The newest one alone, of each
   confirmations: { number: string }[];
   deliveryNotes: { number: string }[];
@@ -214,12 +217,15 @@ function invoiceSummary({ number, kind, gross, dueOn, payments }: SummaryRow["in
 
 // day: today, YYYY-MM-DD
 export function orderSummary(order: SummaryRow, day: string): OrderSummary {
+  const { approval } = order;
+  const own = sumOf(order);
   return {
     id: order.id, status: order.status, createdAt: order.createdAt.toISOString(), client: order.client,
     products: order.items.slice(0, SHOWN_PRODUCTS).map((item) => item.name), productsTotal: order.items.length,
-    approvedOffer: order.approval?.offer.number ?? null, confirmation: order.confirmations[0]?.number ?? null,
+    approvedOffer: approval?.number ?? null, approvedSum: approval && own.noSum === "several-quantities" ? confirmedOrder(approval).sum : null,
+    confirmation: order.confirmations[0]?.number ?? null,
     deliveryNote: order.deliveryNotes[0]?.number ?? null,
     invoices: order.invoices.map((invoice) => invoiceSummary(invoice, day)),
-    ...sumOf(order),
+    ...own,
   };
 }

@@ -1,5 +1,6 @@
 import PDFDocument from "pdfkit";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { drawnBy } from "../documents/drawn-fixture.js";
 import type { PricedProduct } from "../documents/product-table.js";
 import { Prisma } from "../generated/prisma/client.js";
 import { CLIENT, contentOf, orderRow, quantity, SECRETS, SELLER } from "../offers/offer-fixture.js";
@@ -42,6 +43,13 @@ describe("renderConfirmation", () => {
     ]) expect(texts).toContain(line);
     expect(texts).toContain("Muster GmbH\nHerrn Max Muster\nWeg 2\n12345 Musterstadt\nDeutschland");
     expect(pages).toEqual(["1/1"]);
+  });
+
+  it("keeps a long number whole in its title", async () => {
+    const shown = { ...content(), offerNumber: "TEST-AN-1004" };
+    const { lines } = await drawnBy(() => renderConfirmation({ number: "TEST-AB-1005", issuedOn: "2027-01-02", content: shown }));
+    const texts = lines.map(({ text }) => text);
+    expect(texts).toEqual(expect.arrayContaining(["Auftragsbestätigung Nr. TEST-AB-1005 aus Angebot", "TEST-AN-1004"]));
   });
 
   it("leaves out the delivery the user has not set", async () => {

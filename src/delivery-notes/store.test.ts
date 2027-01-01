@@ -31,6 +31,18 @@ describe("a delivery note", () => {
     for (const secret of [...SECRETS, "1.80", "436.50", "519.44"]) expect(content).not.toContain(secret);
   });
 
+  it("says where the offer has no address of the client, and is given all the same", async () => {
+    const { service } = await confirmed();
+    expect((await service.draft(12, 1)).isAddressMissing).toBe(false);
+    const made = fakeDocuments();
+    await made.approve(3, [100]);
+    await made.confirm();
+    const unaddressed = createDeliveryNotesService(made.db);
+    const { isAddressMissing, version } = await unaddressed.draft(12, 1);
+    expect(isAddressMissing).toBe(true);
+    expect((await unaddressed.issue(12, { deliveryAddress: null }, version, 1)).number).toBe("LI-1000");
+  });
+
   it("is given only after a confirmation of what is approved", async () => {
     const { service, state, approve, confirm } = await confirmed(undefined, false);
     const refused = async () => {

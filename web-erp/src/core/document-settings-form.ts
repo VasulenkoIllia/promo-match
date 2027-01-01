@@ -93,13 +93,40 @@ export function checkedSettingsOf(stored: DocumentSettings, draft: SettingsDraft
   };
 }
 
-// The field a refusal names: the server's own checks start with it, "iban: ..." or "client: ..." for a series
+interface Refusal {
+  // What the server's line starts with
+  field: string;
+  line: string;
+}
+
+// The server's own checks start with the field, "iban: ..." or "client: ..." for a series, a line for each series refused
 // (src/documents/settings.ts, numbering.ts); none for any other failure
-export function refusedFieldOf(error: unknown): FieldIssues {
-  if (!(error instanceof ApiError) || error.failure.kind !== "status" || error.failure.status !== 400) return {};
-  const field = /^(\w+): /.exec(error.failure.detail ?? "")?.[1] ?? "";
-  if (field === "iban" || field === "bic" || field === "email") return { [field]: field };
-  return isOneOf(NUMBERED_KINDS, field) ? { [`${field}.nextNumber`]: "taken" } : {};
+function refusalsOf(error: unknown): Refusal[] {
+  if (!(error instanceof ApiError) || error.failure.kind !== "status" || error.failure.status !== 400) return [];
+  return (error.failure.detail ?? "").split("\n").map((line) => ({ field: /^(\w+): /.exec(line)?.[1] ?? "", line }));
+}
+
+// The fields a refusal names
+export function refusedFieldsOf(error: unknown): FieldIssues {
+  const issues: FieldIssues = {};
+  for (const { field } of refusalsOf(error)) {
+    if (field === "iban" || field === "bic" || field === "email") issues[field] = field;
+    else if (isOneOf(NUMBERED_KINDS, field)) issues[`${field}.nextNumber`] = "taken";
+  }
+  return issues;
+}
+
+// The first free number, as the refusal of one given already ends (src/documents/numbering.ts)
+const FREE_FROM = /, go on from (\d+) or above$/;
+
+// The same of each series refused, where its line has one
+export function freeNumbersOf(error: unknown): Partial<Record<NumberedKind, string>> {
+  const free: Partial<Record<NumberedKind, string>> = {};
+  for (const { field, line } of refusalsOf(error)) {
+    const number = FREE_FROM.exec(line)?.[1];
+    if (number !== undefined && isOneOf(NUMBERED_KINDS, field)) free[field] = number;
+  }
+  return free;
 }
 
 const SETTINGS_STATUSES = [400, 403] as const;
@@ -110,15 +137,21 @@ function documentSettingsErrorText(failure: ApiFailure): ErrorText {
     : defaultStatusText(status)));
 }
 
-// The first free number, as the refusal of one given already ends (src/documents/numbering.ts)
-const FREE_FROM = /, go on from (\d+) or above$/;
-
 // Where the refusal names a field, the field says what is wrong with it, and the server's own line adds nothing but the
-// number to go on from, which is said here
+// number to go on from, which is said here, for each series refused
 export function documentSettingsErrorOf(error: unknown): ErrorText {
   const text = errorTextFor(error, documentSettingsErrorText);
-  const [issue] = Object.values(refusedFieldOf(error));
-  if (issue !== "taken") return issue ? { ...text, detail: null } : text;
-  const number = FREE_FROM.exec(text.detail ?? "")?.[1];
-  return number === undefined ? text : { message: ({ t }) => t("documents.errors.taken", { number }), detail: null };
+  const issues = Object.values(refusedFieldsOf(error));
+  if (!issues.includes("taken")) return issues.length ? { ...text, detail: null } : text;
+  const numbers = freeNumbersOf(error);
+  const free = NUMBERED_KINDS.flatMap((kind) => (numbers[kind] === undefined ? [] : [{ kind, number: numbers[kind] }]));
+  const [first] = free;
+  if (!first || free.length < refusalsOf(error).length) return text;
+  if (free.length === 1) return { message: ({ t }) => t("documents.errors.taken", { number: first.number }), detail: null };
+  return {
+    message: ({ t }) => t("documents.errors.takenMany", {
+      series: free.map(({ kind, number }) => t("documents.errors.takenSeries", { series: t(`documents.kinds.${kind}`), number })).join("; "),
+    }),
+    detail: null,
+  };
 }

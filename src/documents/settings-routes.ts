@@ -2,7 +2,8 @@
 // alone (the admin scope of src/app.ts):
 //   GET   /api/admin/document-settings   { settings, numbering }
 //   PATCH /api/admin/document-settings   { settings?, numbering? }: those changed, the rest stay; 200 with all of them,
-//                                        400 for a value out of its range, a wrong IBAN or a number given already
+//                                        400 for a value out of its range, a wrong IBAN or a number given already, a line for
+//                                        each series that has
 // The log names the fields saved, never their values: they are bank details.
 import type { FastifyInstance } from "fastify";
 import { signedInUser } from "../auth/routes.js";

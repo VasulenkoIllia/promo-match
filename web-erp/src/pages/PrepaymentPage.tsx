@@ -23,7 +23,7 @@ function Prepayment({ draft, heading, recheck }: DraftShown<PrepaymentDraft>) {
       <PageHeader title={t("invoices.prepayment.title", { number: orderId })} headingRef={heading}
         description={<Link to={orderPath(orderId)} className={LINK}>{t("documents.toOrder")}</Link>} />
       <MissingNote orderId={orderId} title={t("invoices.missingTitle")} missing={missing} />
-      {isAddressMissing ? <AddressNote /> : null}
+      {isAddressMissing ? <AddressNote text={t("invoices.addressMissing")} /> : null}
       <OrderedCard title={t("invoices.what.title")} from={t("invoices.prepayment.from", { number: confirmationNumber })} client={client} products={products}
         prices={{ isPerson, vatPercent, sum }} />
       {/* One an order: what was given and its payments are on the order's page */}

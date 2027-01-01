@@ -13,12 +13,13 @@ import { DeliveryNoteTermsCard } from "@/delivery-notes/DeliveryNoteTermsCard";
 import { DraftLoader, type DraftShown, OrderGone } from "@/documents/DraftLoader";
 import { MissingNote } from "@/documents/MissingNote";
 import { OrderedCard } from "@/documents/OrderedCard";
+import { AddressNote } from "@/invoices/AddressNote";
 
 const LINK = "relative touch-target text-sm text-primary underline-offset-4 hover:underline";
 
 function DeliveryNote({ draft, heading, recheck }: DraftShown<DeliveryNoteDraft>) {
   const { t } = useWords();
-  const { orderId, missing, confirmationNumber, client, products } = draft;
+  const { orderId, missing, confirmationNumber, client, isAddressMissing, products } = draft;
   const given = useLoad(useCallback((signal: AbortSignal) => fetchDeliveryNotes(orderId, signal), [orderId]));
   // Given, or maybe given with only the answer lost
   const refresh = () => {
@@ -30,6 +31,7 @@ function DeliveryNote({ draft, heading, recheck }: DraftShown<DeliveryNoteDraft>
       <PageHeader title={t("deliveryNotes.title", { number: orderId })} headingRef={heading}
         description={<Link to={orderPath(orderId)} className={LINK}>{t("documents.toOrder")}</Link>} />
       <MissingNote orderId={orderId} title={t("deliveryNotes.missingTitle")} missing={missing} />
+      {isAddressMissing ? <AddressNote text={t("deliveryNotes.addressMissing")} /> : null}
       <OrderedCard title={t("deliveryNotes.what.title")} from={t("deliveryNotes.what.from", { number: confirmationNumber })} client={client} products={products} prices={null} />
       <DeliveryNoteTermsCard draft={draft} onGiven={refresh} onFailed={refresh} />
       <DeliveryNotesCard loaded={given} />

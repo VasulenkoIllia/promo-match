@@ -5,7 +5,7 @@ import type { Approved, Tx } from "../documents/approved.js";
 import { today } from "../documents/days.js";
 import { addressLines } from "../documents/german.js";
 import type { Sum } from "../documents/paper.js";
-import { type MissingParty, missingForInvoice } from "../documents/parties.js";
+import { isAddressMissing, type MissingParty, missingForInvoice } from "../documents/parties.js";
 import type { PricedProduct } from "../documents/product-table.js";
 import type { InvoiceKind } from "../generated/prisma/enums.js";
 import type { InvoiceContent, PrepaymentContent } from "./content.js";
@@ -36,7 +36,7 @@ export interface CommonDraft {
 export function commonDraft(orderId: number, { offer, version, seller, manager }: Approved): CommonDraft {
   const { client, vatPercent } = offer.content;
   return {
-    orderId, version, issuedOn: today(), client: addressLines(client), isAddressMissing: client.street === null || client.city === null,
+    orderId, version, issuedOn: today(), client: addressLines(client), isAddressMissing: isAddressMissing(client),
     isPerson: client.kind === "person", vatPercent, ...confirmedOrder(offer), manager, missing: missingForInvoice(seller, manager),
   };
 }

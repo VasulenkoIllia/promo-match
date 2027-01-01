@@ -1,7 +1,7 @@
 // The series of numbers of the clients and the documents (docs/integrations.md, «Документи»): a prefix and the next
 // number of each, set by the admin. A number is given once and never again.
 import { Prisma } from "../generated/prisma/client.js";
-import type { NumberedKind } from "../generated/prisma/enums.js";
+import { NumberedKind } from "../generated/prisma/enums.js";
 import { DocumentSettingsError } from "./errors.js";
 
 // The one after it still fits the CHECK of the column, 999999999
@@ -41,6 +41,24 @@ async function highestGiven(tx: Prisma.TransactionClient, kind: NumberedKind, pr
     SELECT max(substr(number, ${start}::integer)::integer) AS highest FROM ${table}
     WHERE starts_with(number, ${prefix}) AND substr(number, ${start}::integer) ~ '^[0-9]{1,9}$'`;
   return row?.highest ?? null;
+}
+
+// The series changed, each as setSeries takes it. DocumentSettingsError names every one it refuses, a line each, so that
+// the numbers taken are put right at once and not one a save
+export async function setAllSeries(tx: Prisma.TransactionClient, changes: Partial<Record<NumberedKind, Partial<Series>>>): Promise<void> {
+  const refusals: string[] = [];
+  // In one order for every save, so two at once wait for each other instead of deadlocking
+  for (const kind of Object.values(NumberedKind)) {
+    const change = changes[kind];
+    if (!change) continue;
+    try {
+      await setSeries(tx, kind, change);
+    } catch (error) {
+      if (!(error instanceof DocumentSettingsError)) throw error;
+      refusals.push(error.message);
+    }
+  }
+  if (refusals.length) throw new DocumentSettingsError(refusals.join("\n"));
 }
 
 // Sets a series to go on from a number above every one it has given: a lower one would come to a number that is taken

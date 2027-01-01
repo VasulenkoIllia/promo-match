@@ -12,6 +12,11 @@ describe("the German of a document", () => {
     expect(addressLines({ ...CLIENT, kind: "person", companyName: null, salutation: null, street: null, city: null, postalCode: null })).toEqual(["Max Muster", "Deutschland"]);
     expect(footerColumns({ ...SELLER, phone: null, bankName: null, iban: null, bic: null })).toMatchObject([{}, ["E-Mail info@example.test", "Web example.test"], {}, []]);
   });
+  it("prints the IBAN in groups of four, whatever its length", () => {
+    const ibanOf = (iban: string) => footerColumns({ ...SELLER, iban })[3]?.[1];
+    expect(ibanOf("DE89370400440532013000")).toBe("IBAN DE89 3704 0044 0532 0130 00");
+    expect(ibanOf("AT611904300234573201")).toBe("IBAN AT61 1904 3002 3457 3201");
+  });
   it("names an address to deliver to only where it is not the client's own", () => {
     expect(otherAddress("Muster GmbH\nHerrn Max Muster\nWeg 2\n12345 Musterstadt\nDeutschland", CLIENT)).toBeNull();
     expect([otherAddress("Lager 5\n54321 Hafen", CLIENT), otherAddress(null, CLIENT)]).toEqual(["Lager 5\n54321 Hafen", null]);

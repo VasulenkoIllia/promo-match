@@ -11,6 +11,8 @@ import { DocumentActions, NotSent } from "@/documents/DocumentActions";
 
 interface OfferTermsCardProps {
   draft: OfferDraft;
+  // A field above says what is wrong with what stands in it
+  isTextRefused: boolean;
   // Once the fields of the page are saved, the version of the order they gave; null: one of them was not taken
   saved: () => Promise<string | null>;
   onGiven: () => void;
@@ -19,7 +21,7 @@ interface OfferTermsCardProps {
 }
 
 // What the offer says of itself, its preview, and the button that gives it a number for good
-export function OfferTermsCard({ draft, saved, onGiven, onFailed }: OfferTermsCardProps) {
+export function OfferTermsCard({ draft, isTextRefused, saved, onGiven, onFailed }: OfferTermsCardProps) {
   const { t } = useWords();
   const id = useId();
   const { orderId, manager, missing, hasSum, issuedOn } = draft;
@@ -28,14 +30,17 @@ export function OfferTermsCard({ draft, saved, onGiven, onFailed }: OfferTermsCa
 
   const range = validUntilDays(issuedOn);
   const isDayRight = isDayWithin(validUntil, range);
-  const checkDay = () => {
+  const unsaved = () => new NotSent((words) => words.t("offers.terms.unsaved"));
+  const check = () => {
+    if (isTextRefused) throw unsaved();
     if (!isDayRight) throw new NotSent((words) => words.t("offers.invalid.validUntil"));
   };
-  // NotSent: the day is not right, or a field above is not saved and the offer would go out without what stands in it
+  // NotSent: what check says, or a save still on its way then has failed, and the offer would go out without what stands
+  // in the field
   const terms = async (): Promise<OfferTerms> => {
-    checkDay();
+    check();
     const version = await saved();
-    if (version === null) throw new NotSent((words) => words.t("offers.terms.unsaved"));
+    if (version === null) throw unsaved();
     return { validUntil, productionTime: productionTime.trim() || null, version };
   };
 
@@ -64,7 +69,7 @@ export function OfferTermsCard({ draft, saved, onGiven, onFailed }: OfferTermsCa
           </div>
         )}
         {missing.length ? null : <p className="text-muted-foreground">{t(hasSum ? "offers.terms.withSum" : "offers.terms.noSum")}</p>}
-        <DocumentActions isOff={missing.length > 0} check={checkDay} preview={async () => previewOffer(orderId, await terms())} give={give}
+        <DocumentActions isOff={missing.length > 0} check={check} preview={async () => previewOffer(orderId, await terms())} give={give}
           errorOf={offerErrorOf} onFailed={onFailed}
           words={{ give: t("offers.terms.give"), title: t("offers.terms.giveTitle"), text: t("offers.terms.giveText") }} />
       </CardContent>

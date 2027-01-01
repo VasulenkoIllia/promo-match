@@ -51,7 +51,16 @@ function useColumns(): DataTableColumn<OrderSummary>[] {
       },
       {
         id: "sum", header: t("orders.columns.sum"), align: "end", minWidth: 9,
-        cell: ({ sum, noSum }) => (sum ? moneyText(words, sum.gross) : <span className="text-muted-foreground">{t(`orders.sum.noneShort.${noSum}`)}</span>),
+        cell: ({ sum, noSum, approvedSum }) => {
+          if (sum) return moneyText(words, sum.gross);
+          if (!approvedSum) return <span className="text-muted-foreground">{t(`orders.sum.noneShort.${noSum}`)}</span>;
+          return (
+            <span>
+              {moneyText(words, approvedSum.gross)}
+              <span className="block text-muted-foreground">{t("orders.sum.approved")}</span>
+            </span>
+          );
+        },
       },
       {
         id: "status", header: t("orders.columns.status"), minWidth: 8,

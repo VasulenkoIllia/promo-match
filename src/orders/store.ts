@@ -5,6 +5,7 @@ import { CLIENT_SELECT, clientHasWord } from "../clients/store.js";
 import { today } from "../documents/days.js";
 import { readPriceDefaults } from "../documents/settings.js";
 import type { Prisma, PrismaClient } from "../generated/prisma/client.js";
+import type { OfferContent } from "../offers/content.js";
 import { prismaCode } from "../own-products/store.js";
 import { type OrderCard, orderCard, type OrderSummary, orderSummary } from "./card.js";
 import { OrderConflict, OrderNotFound } from "./errors.js";
@@ -70,11 +71,19 @@ const SELECT = {
 } as const satisfies Prisma.ClientOrderSelect;
 
 const SUMMARY_SELECT = {
-  ...SELECT, approval: { select: { offer: { select: { number: true } } } },
+  ...SELECT, approval: { select: { quantities: true, offer: { select: { number: true, content: true } } } },
   confirmations: { orderBy: { id: "desc" }, take: 1, select: { number: true } },
   deliveryNotes: { orderBy: { id: "desc" }, take: 1, select: { number: true } },
   invoices: { orderBy: { id: "asc" }, take: MAX_INVOICES, select: { number: true, kind: true, gross: true, dueOn: true, payments: { select: { amount: true } } } },
 } as const satisfies Prisma.ClientOrderSelect;
+
+type SummaryRead = Prisma.ClientOrderGetPayload<{ select: typeof SUMMARY_SELECT }>;
+
+function summaryOf({ approval, ...row }: SummaryRead, day: string): OrderSummary {
+  // Written by the app alone, in this shape
+  const approved = approval && { ...approval.offer, content: approval.offer.content as unknown as OfferContent, quantities: approval.quantities };
+  return orderSummary({ ...row, approval: approved }, day);
+}
 
 function whereOf({ words, status }: OrdersQuery): Prisma.ClientOrderWhereInput {
   return {
@@ -208,7 +217,7 @@ export function createOrdersService(db: PrismaClient): OrdersService {
           where, select: SUMMARY_SELECT, orderBy: { id: "desc" }, skip: (query.page - 1) * ORDERS_PAGE_SIZE, take: ORDERS_PAGE_SIZE,
         }),
       ]);
-      return { total, page: query.page, pageSize: ORDERS_PAGE_SIZE, items: rows.map((row) => orderSummary(row, today())) };
+      return { total, page: query.page, pageSize: ORDERS_PAGE_SIZE, items: rows.map((row) => summaryOf(row, today())) };
     },
 
     create: (clientId) => db.$transaction(async (tx) => {

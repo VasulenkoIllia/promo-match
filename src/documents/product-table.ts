@@ -4,7 +4,7 @@
 import { moneyText, piecesText } from "./german.js";
 import {
   BOLD, type Column, type Doc, DISCOUNT_ROW, drawDiscount, drawHeader, drawRow, font, GAP, GREY, hasDiscount, keepTogether, LAST_Y, LEFT, PAD, pages,
-  PLAIN, ROW, SIZE, TEXT, WIDTH, write,
+  PLAIN, ROW, SIZE, TEXT, WHOLE_NUMBERS, WIDTH, write,
 } from "./paper.js";
 
 const NUMBERS = { place: 34, quantity: 76, unitPrice: 84, total: 92 } as const;
@@ -54,14 +54,16 @@ interface Table<Product extends ListedProduct> {
   // Under the numbers of its columns
   texts: (product: Product) => string[];
   discountOf: (product: Product) => { percent: string; amount: string } | null;
+  // Of a title that names a document
+  titleOptions?: PDFKit.Mixins.TextOptions;
 }
 
-function drawTable<Product extends ListedProduct>(doc: Doc, products: Product[], { columns, texts, discountOf }: Table<Product>): void {
+function drawTable<Product extends ListedProduct>(doc: Doc, products: Product[], { columns, texts, discountOf, titleOptions }: Table<Product>): void {
   const titleWidth = (columns[1]?.width ?? 0) - 2 * PAD;
   const heightOf = (product: Product): number => {
     const options = { ...PLAIN, width: titleWidth };
     const details = detailsOf(product);
-    const height = font(doc, BOLD, SIZE.text).heightOfString(product.title, options)
+    const height = font(doc, BOLD, SIZE.text).heightOfString(product.title, { ...options, ...titleOptions })
       + (details ? font(doc, TEXT, SIZE.note).heightOfString(details, options) : 0);
     return Math.max(height + 2, ROW + (discountOf(product) ? DISCOUNT_ROW : 0));
   };
@@ -71,7 +73,7 @@ function drawTable<Product extends ListedProduct>(doc: Doc, products: Product[],
     drawRow(doc, columns, [`${index + 1}.`, "", ...texts(product)]);
     const discount = discountOf(product);
     if (discount) drawDiscount(doc, discount.percent, discount.amount, DISCOUNT.x, y + ROW - 2, DISCOUNT.width);
-    write(font(doc, BOLD, SIZE.text), product.title, TITLE_X, y + 2, { width: titleWidth });
+    write(font(doc, BOLD, SIZE.text), product.title, TITLE_X, y + 2, { ...titleOptions, width: titleWidth });
     const details = detailsOf(product);
     if (details) write(font(doc, TEXT, SIZE.note, GREY), details, TITLE_X, doc.y, { width: titleWidth });
     // Texts longer than a page end on the next one
@@ -103,6 +105,7 @@ export function drawPricedProducts(doc: Doc, products: PricedProduct[]): void {
 export function drawLumpSum(doc: Doc, title: string, amount: string): void {
   drawTable(doc, [{ title, features: null, printNote: null, quantity: 1 }], {
     columns: columnsWith([QUANTITY, ...PRICES]), texts: () => ["pauschal", moneyText(amount), moneyText(amount)], discountOf: () => null,
+    titleOptions: WHOLE_NUMBERS,
   });
 }
 

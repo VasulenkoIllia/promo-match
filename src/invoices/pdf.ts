@@ -2,7 +2,7 @@
 // «Schlussrechnung» where the client was asked for a part before, and that one. Drawn from their contents alone
 // (src/invoices/content.ts), on the paper all the documents share (src/documents/paper.ts).
 import { dayText, moneyText, paymentLines, percentText } from "../documents/german.js";
-import { closingHeight, type Column, type Doc, drawClosing, drawHead, drawHeader, drawOpening, drawRow, drawSum, keepTogether, PRODUCT_GAP, renderPaper, ROW, WIDTH } from "../documents/paper.js";
+import { type Column, type Doc, drawClosing, drawHead, drawHeader, drawOpening, drawRow, drawSum, keepTogether, PRODUCT_GAP, renderPaper, ROW, WIDTH } from "../documents/paper.js";
 import { drawLumpSum, drawPricedProducts, TOTAL_WIDTH } from "../documents/product-table.js";
 import type { InvoiceContent, PrepaymentContent } from "./content.js";
 import { MAX_PERCENT } from "./request.js";
@@ -90,26 +90,26 @@ const DEDUCTED_COLUMNS: Column[] = [
 const DEDUCTED_SUM_COLUMNS: Column[] = [{ title: "", width: REST_WIDTH, isLeft: true }, ...MONEY_COLUMNS];
 const LEFT_COLUMNS: Column[] = [{ title: "Beschreibung", width: WIDTH - TOTAL_WIDTH, isLeft: true }, { title: "Betrag", width: TOTAL_WIDTH }];
 
-// A heading over a table, kept on a page with all of its rows, and with so much of what is under it
-function drawTitled(doc: Doc, title: string, { rows, under = 0 }: { rows: number; under?: number }, draw: () => void): void {
-  keepTogether(doc, ROW * (rows + 1) + under);
+// A heading over a table, kept on a page with all of its rows
+function drawTitled(doc: Doc, title: string, rows: number, draw: () => void): void {
+  keepTogether(doc, ROW * (rows + 1));
   drawRow(doc, [{ title, width: WIDTH, isLeft: true }], [title], { isBold: true });
   draw();
   doc.y += PRODUCT_GAP;
 }
 
-// What the client was asked for before, and what is left of the sum. That and the closing go to the next page together
-// where there is no room for both, as in the client's samples
-function drawDeduction(doc: Doc, content: FinalContent, closing: string[]): void {
+// What the client was asked for before, and what is left of the sum: on the page of the products while there is room,
+// whether the closing goes to the next one or not (owner's decision 2027-01-01)
+function drawDeduction(doc: Doc, content: FinalContent): void {
   const { prepayment: { number, issuedOn, percent, sum: asked }, sum, left, vatPercent, confirmationNumber } = content;
   const names = `${prepaymentWords({ percent, confirmationNumber }).name}en`;
   const askedTexts = [asked.net, asked.vat, asked.gross].map(moneyText);
-  drawTitled(doc, `Verrechnung der ${names}`, { rows: 3 }, () => {
+  drawTitled(doc, `Verrechnung der ${names}`, 3, () => {
     drawHeader(doc, DEDUCTED_COLUMNS);
     drawRow(doc, DEDUCTED_COLUMNS, [dayText(issuedOn), number, percentText(vatPercent), ...askedTexts]);
     drawRow(doc, DEDUCTED_SUM_COLUMNS, [`Summe ${names}`, ...askedTexts], { isBold: true });
   });
-  drawTitled(doc, "Schlussrechnung", { rows: 6, under: PRODUCT_GAP + closingHeight(doc, closing) }, () => {
+  drawTitled(doc, "Schlussrechnung", 6, () => {
     drawHeader(doc, LEFT_COLUMNS);
     drawRow(doc, LEFT_COLUMNS, ["Summe Schlussrechnung brutto", moneyText(sum.gross)]);
     drawRow(doc, LEFT_COLUMNS, [`Summe ${names} brutto`, moneyText(asked.gross)]);
@@ -130,7 +130,7 @@ export function renderInvoice(paper: InvoicePaper<InvoiceContent>): Promise<Buff
     draw: (doc) => {
       drawPricedProducts(doc, products);
       drawSum(doc, sum, vatPercent, TOTAL_WIDTH);
-      if (final) drawDeduction(doc, final, closing);
+      if (final) drawDeduction(doc, final);
     },
     closing,
   });

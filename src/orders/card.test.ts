@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { Prisma } from "../generated/prisma/client.js";
-import { type ItemRow, orderCard, type OrderRow, orderSummary, type QuantityRow, sumOf } from "./card.js";
+import { type ItemRow, orderCard, type OrderRow, orderSummary, type QuantityRow, type SummaryRow, sumOf } from "./card.js";
 
 const decimal = (value: string) => new Prisma.Decimal(value);
 const CLIENT = {
@@ -76,7 +76,30 @@ describe("sumOf", () => {
   });
 });
 
+// 250 pieces of the two offered at 2.00 and 1.80, less 3 %
+const APPROVED: NonNullable<SummaryRow["approval"]> = {
+  number: "AN-1001", quantities: [250], content: {
+    client: { ...CLIENT }, vatPercent: "19.00",
+    products: [{ discountPercent: "3.00", prices: [
+      { quantity: 100, unitPrice: "2.00", discountAmount: "6.00", net: "194.00", gross: "230.86" },
+      { quantity: 250, unitPrice: "1.80", discountAmount: "13.50", net: "436.50", gross: "519.44" },
+    ] }],
+  } as unknown as NonNullable<SummaryRow["approval"]>["content"],
+};
+
 describe("orderSummary", () => {
+  it("has the sum approved in place of the one several quantities leave it without, and no other", () => {
+    const given = { confirmations: [], deliveryNotes: [], invoices: [] };
+    const offered = [itemRow([quantityRow(100, { netPrice: decimal("2") }), quantityRow(250, { netPrice: decimal("1.8") })])];
+    const single = [itemRow([quantityRow(100, { netPrice: decimal("2") })])];
+    const sums = (items: ItemRow[], approval: SummaryRow["approval"]) => orderSummary({ ...orderRow(items), ...given, approval }, "2027-01-20");
+    expect(sums(offered, APPROVED)).toMatchObject({ sum: null, noSum: "several-quantities", approvedSum: { net: "436.50", vat: "82.94", gross: "519.44" } });
+    expect(sums(offered, null)).toMatchObject({ noSum: "several-quantities", approvedSum: null });
+    // Its own sum, and a price still missing, are of the order as it is now
+    expect(sums(single, APPROVED)).toMatchObject({ sum: { gross: "238.00" }, approvedSum: null });
+    expect(sums([itemRow([quantityRow(100)])], APPROVED)).toMatchObject({ noSum: "no-price", approvedSum: null });
+  });
+
   it("names the first three products and counts them all", () => {
     const items = ["A", "B", "C", "D"].map((name) => itemRow([quantityRow(1)], { name }));
     expect(orderSummary({ ...orderRow(items), approval: null, confirmations: [], deliveryNotes: [], invoices: [] }, "2027-01-20")).toMatchObject({
@@ -91,7 +114,7 @@ describe("orderSummary", () => {
       { number: "RE-1004", kind: "final" as const, gross: new Prisma.Decimal("0"), dueOn: new Date("2027-01-19"), payments: [] },
     ];
     const row = {
-      ...orderRow([]), approval: { offer: { number: "AN-1001" } }, confirmations: [{ number: "AB-1002" }], deliveryNotes: [{ number: "LI-1004" }], invoices,
+      ...orderRow([]), approval: APPROVED, confirmations: [{ number: "AB-1002" }], deliveryNotes: [{ number: "LI-1004" }], invoices,
     };
     expect(orderSummary(row, "2027-01-20")).toMatchObject({
       approvedOffer: "AN-1001", confirmation: "AB-1002", deliveryNote: "LI-1004",

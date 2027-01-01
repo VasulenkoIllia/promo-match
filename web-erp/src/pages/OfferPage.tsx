@@ -1,4 +1,4 @@
-import { type RefObject, useCallback, useRef } from "react";
+import { type RefObject, useCallback, useRef, useState } from "react";
 import { Link, useParams } from "react-router";
 import { PageHeader } from "@/components/erp/page-header";
 import { LoadingFallback, PageState } from "@/components/erp/page-state";
@@ -47,6 +47,12 @@ function Offer({ draft, heading, onDraft, recheck }: OfferProps) {
     recheck();
   }, [recheck]);
   const { run, settled } = useOrderChanges<OfferDraft>(onAnswer, readAgain);
+  // How many texts above have refused what is typed in them
+  const [refused, setRefused] = useState(0);
+  const onRefused = useCallback(() => {
+    setRefused((count) => count + 1);
+    return () => setRefused((count) => count - 1);
+  }, []);
   const refresh = () => {
     readAgain();
     void given.refresh();
@@ -59,10 +65,10 @@ function Offer({ draft, heading, onDraft, recheck }: OfferProps) {
       {items.length ? (
         <section aria-label={t("offers.products")} className="min-w-0 space-y-4">
           <h2 className="text-lg font-semibold">{t("offers.products")}</h2>
-          {items.map((item) => <OfferItemCard key={item.itemId} orderId={orderId} item={item} run={run} />)}
+          {items.map((item) => <OfferItemCard key={item.itemId} orderId={orderId} item={item} run={run} onRefused={onRefused} />)}
         </section>
       ) : null}
-      <OfferTermsCard draft={draft} onGiven={refresh}
+      <OfferTermsCard draft={draft} isTextRefused={refused > 0} onGiven={refresh}
         // A text refused by its field was not sent at all, so nothing failed: it is only still unsaved
         saved={async () => (await settled() && !hasUnsavedChanges() ? version.current ?? draft.version : null)}
         // It may have been given with only the answer lost

@@ -43,6 +43,9 @@ export const DISCOUNT_ROW = 12;
 // Without ligatures: a reader that copies or searches the text would get one f for the two of "Öffner"
 export const PLAIN = { features: { liga: false } as unknown as PDFKit.Mixins.OpenTypeFeatures[] };
 
+// Broken at its spaces alone: after a hyphen too, as pdfkit does, a number would be torn in two. The types have no such value
+export const WHOLE_NUMBERS = { lineBreak: "whitespace" as unknown as boolean };
+
 export const font = (doc: Doc, name: string, size: number, color = BLACK): Doc => doc.font(name).fontSize(size).fillColor(color);
 
 export const write = (doc: Doc, text: string, x: number, y: number, options: PDFKit.Mixins.TextOptions): Doc =>
@@ -90,7 +93,7 @@ export function drawHead(doc: Doc, { seller, client, details, portrait }: Head):
 }
 
 export function drawOpening(doc: Doc, title: string, client: Recipient, intro: string): void {
-  write(font(doc, BOLD, SIZE.title), title, LEFT, doc.y, { width: WIDTH - PORTRAIT - GAP });
+  write(font(doc, BOLD, SIZE.title), title, LEFT, doc.y, { ...WHOLE_NUMBERS, width: WIDTH - PORTRAIT - GAP });
   doc.y += 12;
   write(font(doc, TEXT, SIZE.text), greeting(client), LEFT, doc.y, { width: WIDTH });
   doc.y += 6;
@@ -151,21 +154,18 @@ export function drawDeliveryAddress(doc: Doc, address: string): void {
   doc.y += PRODUCT_GAP;
 }
 
-// The regards and the name under the lines
-const REGARDS_HEIGHT = 50;
-
-// For what stands over it to be kept on its page
-export const closingHeight = (doc: Doc, lines: string[]): number =>
-  (lines.length ? font(doc, TEXT, SIZE.text).heightOfString(lines.join("\n"), { ...PLAIN, width: WIDTH }) : 0) + REGARDS_HEIGHT;
+const CLOSING_GAP = 12;
 
 // lines: none for the regards alone
 export function drawClosing(doc: Doc, lines: string[], manager: string): void {
-  keepTogether(doc, closingHeight(doc, lines));
-  if (lines.length) {
-    write(font(doc, TEXT, SIZE.text), lines.join("\n"), LEFT, doc.y, { width: WIDTH });
-    doc.y += 12;
-  }
-  write(font(doc, TEXT, SIZE.text), `${REGARDS}\n${manager}`, LEFT, doc.y, { width: WIDTH });
+  const texts = [...(lines.length ? [lines.join("\n")] : []), `${REGARDS}\n${manager}`];
+  font(doc, TEXT, SIZE.text);
+  // As high as it is: with more the regards would go to a page of their own though there is room
+  keepTogether(doc, texts.reduce((height, text) => height + doc.heightOfString(text, { ...PLAIN, width: WIDTH }), CLOSING_GAP * (texts.length - 1)));
+  texts.forEach((text, index) => {
+    if (index > 0) doc.y += CLOSING_GAP;
+    write(font(doc, TEXT, SIZE.text), text, LEFT, doc.y, { width: WIDTH });
+  });
 }
 
 // Of the width: the last one takes an IBAN on one line

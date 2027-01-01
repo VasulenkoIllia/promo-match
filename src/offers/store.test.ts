@@ -1,5 +1,6 @@
 import sharp from "sharp";
 import { describe, expect, it, vi } from "vitest";
+import { dayAfter } from "../documents/days.js";
 import type { PrismaClient } from "../generated/prisma/client.js";
 import { OfferConflict, OfferNotFound } from "./errors.js";
 import { orderRow, quantity, SECRETS, SELLER } from "./offer-fixture.js";
@@ -89,6 +90,7 @@ function fake({ sellerName = SELLER.name, managerName = "Erika Beispiel", isPric
       },
     },
     offer: {
+      findFirst: () => Promise.resolve(state.offers.at(-1) ?? null),
       create: ({ data }: { data: Record<string, unknown> }) => {
         state.offers.push(data);
         return Promise.resolve({ id: state.offers.length });
@@ -168,6 +170,21 @@ describe("issue", () => {
     } });
     await expect(made.service.issue(12, TERMS, VERSION, 1)).rejects.toEqual(conflict("changed"));
     expect([made.state.offers.length, made.state.nextNumber]).toEqual([0, 1000]);
+  });
+});
+
+describe("the last day of the next offer", () => {
+  const given = async (validUntil?: string) => {
+    const { service } = fake();
+    if (validUntil !== undefined) await service.issue(12, { ...TERMS, validUntil }, VERSION, 1);
+    return service.draft(12, 1);
+  };
+
+  it("is that of the offer before it, until that day is over", async () => {
+    const { issuedOn, validUntil } = await given();
+    expect(validUntil).toBe(dayAfter(issuedOn, 14));
+    for (const ahead of [0, 30]) expect((await given(dayAfter(issuedOn, ahead))).validUntil).toBe(dayAfter(issuedOn, ahead));
+    expect((await given(dayAfter(issuedOn, -1))).validUntil).toBe(validUntil);
   });
 });
 

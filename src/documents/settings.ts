@@ -2,9 +2,9 @@
 // decision 2026-12-31: every changing thing has a default, and a document may differ from it). Saved by an admin; a
 // document keeps what it was issued with.
 import type { Prisma, PrismaClient } from "../generated/prisma/client.js";
-import { NumberedKind } from "../generated/prisma/enums.js";
+import type { NumberedKind } from "../generated/prisma/enums.js";
 import { DocumentSettingsError } from "./errors.js";
-import { type Series, setSeries } from "./numbering.js";
+import { type Series, setAllSeries } from "./numbering.js";
 
 const ROW_ID = 1;
 
@@ -40,7 +40,7 @@ export interface DocumentSettingsChange {
 
 export interface DocumentSettingsService {
   read(): Promise<DocumentSettingsAnswer>;
-  // DocumentSettingsError: a number the series has given already
+  // DocumentSettingsError: a number given already, a line for each series that has
   save(change: DocumentSettingsChange, userId: number): Promise<DocumentSettingsAnswer>;
 }
 
@@ -128,11 +128,7 @@ export function createDocumentSettingsService(db: PrismaClient): DocumentSetting
     async save({ settings, numbering }, userId) {
       await db.$transaction(async (tx) => {
         await tx.documentSettings.update({ where: { id: ROW_ID }, data: { ...settings, updatedById: userId }, select: { id: true } });
-        // In one order for every save, so two at once wait for each other instead of deadlocking
-        for (const kind of Object.values(NumberedKind)) {
-          const series = numbering?.[kind];
-          if (series) await setSeries(tx, kind, series);
-        }
+        await setAllSeries(tx, numbering ?? {});
       });
       return read();
     },

@@ -132,6 +132,7 @@
         "several-quantities": "There is no total: a product has several quantities. It appears once each product has one.",
         "no-price": "There is no total: not every product has a price."
       },
+      "approved": "approved",
       "noneShort": {
         "no-items": "no products",
         "several-quantities": "several quantities",

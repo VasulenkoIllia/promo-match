@@ -22,6 +22,9 @@ export interface Recipient {
   country: string | null;
 }
 
+// Of an address on a document: no street or no city. An invoice and a delivery note go out all the same, and their page says so
+export const isAddressMissing = ({ street, city }: Pick<Recipient, "street" | "city">): boolean => street === null || city === null;
+
 // What a document does not go out without. Every one: our name, and that of the user who gives it. An invoice: our address
 // and a tax number too, which the law asks of it (§ 14 UStG), and the IBAN its text sends the client to
 export type MissingParty = "no-seller" | "no-manager" | "no-address" | "no-tax-number" | "no-iban";

@@ -152,7 +152,8 @@
       "prefix": "Only Latin letters, digits, dots, hyphens, slashes or underscores.",
       "iban": "Check the IBAN: its check digits do not match.",
       "bic": "A BIC has 8 or 11 characters.",
-      "taken": "This number has been given already. Enter a higher one."
+      "taken": "This number has been given already. Enter a higher one.",
+      "takenFrom": "This number has been given already, go on from {{number}}."
     },
     "save": "Save",
     "saving": "Saving...",
@@ -161,6 +162,8 @@
     "errors": {
       "400": "Not saved. Check the marked fields.",
       "taken": "Not saved. This number has been given already, go on from {{number}}.",
+      "takenMany": "Not saved. These numbers have been given already. Go on from: {{series}}.",
+      "takenSeries": "{{series}} {{number}}",
       "403": "Only an administrator can change these settings."
     },
     "actions": {

@@ -2,7 +2,7 @@
 // says of a product is edited with the order and goes into every next one; an offer given is a row that never changes, its
 // PDF in it. A preview is the same PDF with no number.
 import { shownText } from "../catalog/shown-texts.js";
-import { dayAfter, today } from "../documents/days.js";
+import { dayAfter, dayOf, today } from "../documents/days.js";
 import { takeNumber } from "../documents/numbering.js";
 import { type Seller, SELLER_SELECT } from "../documents/parties.js";
 import { mapSettled } from "../embeddings/batch.js";
@@ -63,7 +63,7 @@ export interface OfferDraft {
   orderId: number;
   // When the order or its client changed last: what the preview and the offer are asked for with
   version: string;
-  // YYYY-MM-DD, both
+  // YYYY-MM-DD, both. validUntil: as the offer before it, unless that day is over
   issuedOn: string;
   validUntil: string;
   productionTime: string | null;
@@ -208,10 +208,12 @@ async function readSource(db: Tx, orderId: number, userId: number): Promise<Sour
 const cataloguePhoto = ({ id, url, thumbSha256 }: { id: number; url: string; thumbSha256: string | null }): CataloguePhoto =>
   ({ photoId: id, url, thumbUrl: thumbUrl(thumbSha256) });
 
-function draftOf({ order, version, seller, defaults, manager, items }: Source): OfferDraft {
+// lastUntil: the last day of the offer before this one; null: this is the first
+function draftOf({ order, version, seller, defaults, manager, items }: Source, lastUntil: string | null): OfferDraft {
   const issuedOn = today();
   return {
-    orderId: order.id, version, issuedOn, validUntil: dayAfter(issuedOn, defaults.offerValidDays),
+    orderId: order.id, version, issuedOn,
+    validUntil: lastUntil !== null && lastUntil >= issuedOn ? lastUntil : dayAfter(issuedOn, defaults.offerValidDays),
     productionTime: defaults.productionTime,
     manager: { name: manager.name, photoUrl: manager.photoSha256 === null ? null : `${PROFILE_PHOTO_PATH}${manager.photoSha256}.jpg` },
     missing: missingOf(order, seller, manager.name), hasSum: order.sum !== null,
@@ -318,7 +320,10 @@ async function addPhoto(tx: Tx, at: OrderItemParams, jpeg: Buffer, userId: numbe
 }
 
 export function createOffersService(db: PrismaClient, readPicture: PictureReader, log: OfferLog): OffersService {
-  const draft = async (orderId: number, userId: number) => draftOf(await readSource(db, orderId, userId));
+  const draft = async (orderId: number, userId: number) => {
+    const last = await db.offer.findFirst({ where: { orderId }, orderBy: { id: "desc" }, select: { validUntil: true } });
+    return draftOf(await readSource(db, orderId, userId), last && dayOf(last.validUntil));
+  };
 
   // One change of an order at a time, as src/orders/store.ts has it; the order's version moves on
   async function change(at: OrderItemParams, userId: number, work: (tx: Tx) => Promise<void>): Promise<OfferDraft> {

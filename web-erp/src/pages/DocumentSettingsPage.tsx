@@ -8,8 +8,8 @@ import {
   type DocumentSettings, NUMBERED_KINDS, type NumberedKind, SETTING_NUMBERS, type SettingNumber, type SettingText,
 } from "@/core/document-settings-api";
 import {
-  checkedSettingsOf, documentSettingsErrorOf, type FieldId, type FieldIssues, MAX_PREFIX_CHARS, MAX_SETTING_TEXT_CHARS, NUMBER_RULES,
-  type NumberRule, refusedFieldOf, SERIES_RULE, type SettingsDraft, settingsDraftOf,
+  checkedSettingsOf, documentSettingsErrorOf, type FieldId, type FieldIssues, freeNumbersOf, MAX_PREFIX_CHARS, MAX_SETTING_TEXT_CHARS, NUMBER_RULES,
+  type NumberRule, refusedFieldsOf, SERIES_RULE, type SettingsDraft, settingsDraftOf,
 } from "@/core/document-settings-form";
 import type { ErrorText } from "@/core/text";
 import { useWords } from "@/core/words";
@@ -30,12 +30,15 @@ type SaveState = { kind: "idle" } | { kind: "saving" } | { kind: "saved" } | { k
 function useSettingsForm(stored: DocumentSettings, onSaved: (saved: DocumentSettings) => void) {
   const [touched, setTouched] = useState<Partial<SettingsDraft>>({});
   const [issues, setIssues] = useState<FieldIssues>({});
+  // Of the series last refused: under each field until it is changed, as the words of the save go with the first change
+  const [free, setFree] = useState<ReturnType<typeof freeNumbersOf>>({});
   const [save, setSave] = useState<SaveState>({ kind: "idle" });
   const draft: SettingsDraft = { ...settingsDraftOf(stored), ...touched };
 
   const edit = (id: FieldId, value: string) => {
     setTouched((now) => ({ ...now, [id]: value }));
-    setIssues((now) => ({ ...now, [id]: undefined }));
+    // A number taken with one prefix may be free with another
+    setIssues((now) => ({ ...now, [id]: undefined, ...(id.endsWith(".prefix") ? { [id.replace(".prefix", ".nextNumber")]: undefined } : {}) }));
     setSave((now) => (now.kind === "saving" ? now : { kind: "idle" }));
   };
 
@@ -58,14 +61,15 @@ function useSettingsForm(stored: DocumentSettings, onSaved: (saved: DocumentSett
       setSave({ kind: "saved" });
       return {};
     } catch (error) {
-      const refused = refusedFieldOf(error);
+      const refused = refusedFieldsOf(error);
       setIssues(refused);
+      setFree(freeNumbersOf(error));
       setSave({ kind: "error", error: documentSettingsErrorOf(error) });
       return refused;
     }
   };
 
-  return { draft, edit, issues, save, submit };
+  return { draft, edit, issues, free, save, submit };
 }
 
 function Section({ title, hint, children }: { title: string; hint?: string; children: ReactNode }) {
@@ -84,7 +88,7 @@ function SettingsForm({ stored, onSaved }: { stored: DocumentSettings; onSaved: 
   const { t } = useWords();
   const id = useId();
   const form = useRef<HTMLFormElement>(null);
-  const { draft, edit, issues, save, submit } = useSettingsForm(stored, onSaved);
+  const { draft, edit, issues, free, save, submit } = useSettingsForm(stored, onSaved);
   const isSaving = save.kind === "saving";
 
   const onSubmit = async (event: SubmitEvent<HTMLFormElement>) => {
@@ -119,7 +123,7 @@ function SettingsForm({ stored, onSaved }: { stored: DocumentSettings; onSaved: 
             error={issueText(prefix)} onChange={(value) => edit(prefix, value)} />
           <TextField id={`${id}-${next}`} label={t("documents.nextNumber")} value={draft[next]} inputMode="numeric" autoComplete="off"
             hint={t("documents.nextHint", { number: `${draft[prefix].trim()}${draft[next].trim()}` })}
-            error={issueText(next, SERIES_RULE)} onChange={(value) => edit(next, value)} />
+            error={issues[next] === "taken" && free[kind] !== undefined ? t("documents.issues.takenFrom", { number: free[kind] }) : issueText(next, SERIES_RULE)} onChange={(value) => edit(next, value)} />
         </div>
       </div>
     );
